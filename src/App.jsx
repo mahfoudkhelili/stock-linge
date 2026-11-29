@@ -2859,10 +2859,17 @@ export default function App() {
         doc.setFontSize(promoSize);
         while(doc.getTextWidth('PROMOTION')>usable && promoSize>16){promoSize-=1;doc.setFontSize(promoSize);}
         doc.text('PROMOTION',center,Math.max(10,height*0.13),{align:'center'});
-        const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,2);
+        const nameText=String(product.name||'');
         let nameSize=Math.max(12,Math.min(28,width*0.25));
+        let nameLines=[];
+        doc.setFont('helvetica','bold');
+        while(nameSize>=4){
+          doc.setFontSize(nameSize);
+          nameLines=doc.splitTextToSize(nameText,usable);
+          if(nameLines.length<=2 && nameLines.every(line=>doc.getTextWidth(line)<=usable)) break;
+          nameSize-=0.5;
+        }
         doc.setFontSize(nameSize);
-        while(nameLines.some(line=>doc.getTextWidth(line)>usable) && nameSize>10){nameSize-=1;doc.setFontSize(nameSize);}
         const nameY=Math.max(height*0.23,height*0.16);
         doc.text(nameLines,center,nameY,{align:'center',lineHeightFactor:1.05});
         const tableY=Math.min(height*0.58,nameY+nameLines.length*nameSize*0.36+height*0.12);
