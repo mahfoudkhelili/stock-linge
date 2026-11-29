@@ -2859,7 +2859,7 @@ export default function App() {
         doc.setFontSize(promoSize);
         while(doc.getTextWidth('PROMOTION')>usable && promoSize>16){promoSize-=1;doc.setFontSize(promoSize);}
         doc.text('PROMOTION',center,Math.max(10,height*0.13),{align:'center'});
-        const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,3);
+        const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,2);
         let nameSize=Math.max(12,Math.min(28,width*0.25));
         doc.setFontSize(nameSize);
         while(nameLines.some(line=>doc.getTextWidth(line)>usable) && nameSize>10){nameSize-=1;doc.setFontSize(nameSize);}
