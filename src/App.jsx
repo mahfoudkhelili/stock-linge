@@ -2850,7 +2850,7 @@ export default function App() {
         const oldPrice = carpet ? Number(product.sale_length)*Number(product.retail_price) : Number(product.retail_price);
         const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
         const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
-        const roundedDiscount = Math.round(discount / 5) * 5;
+        const roundedDiscount = Math.ceil(discount / 5) * 5;
         doc.setFont('helvetica','normal');
         doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
         doc.text('Africha Shop',center,Math.max(7,height*0.09),{align:'center'});
