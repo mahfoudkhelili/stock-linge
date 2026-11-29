@@ -645,6 +645,14 @@ export default function App() {
   const [moquetteSearch, setMoquetteSearch] = useState('');
   const [moquetteLines, setMoquetteLines] = useState([]);
   const [moquetteAddQuantities, setMoquetteAddQuantities] = useState({});
+  const [soldeSearch, setSoldeSearch] = useState('');
+  const [soldeLines, setSoldeLines] = useState([]);
+  const [soldeWidth, setSoldeWidth] = useState('100');
+  const [soldeHeight, setSoldeHeight] = useState('100');
+  const [soldeTapisSearch, setSoldeTapisSearch] = useState('');
+  const [soldeTapisLines, setSoldeTapisLines] = useState([]);
+  const [soldeTapisWidth, setSoldeTapisWidth] = useState('100');
+  const [soldeTapisHeight, setSoldeTapisHeight] = useState('100');
   const [hideLabelPrice, setHideLabelPrice] = useState(false);
   const [barcodeSearch, setBarcodeSearch] = useState('');
   const [barcodeLines, setBarcodeLines] = useState([]);
@@ -2801,6 +2809,90 @@ export default function App() {
       window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
       setMessage('PDF Prix moquette mosquée prêt au téléchargement : ' + total + ' étiquette(s).');
     } catch (error) { window.alert('Erreur création PDF Prix moquette mosquée : ' + (error?.message || error)); }
+    finally { setPdfBusy(false); }
+  }
+
+
+  function addSoldeLine(product) {
+    if (!product) return;
+    setSoldeLines(current => current.some(line => String(line.id)===String(product.id) && line.catalog_source===product.catalog_source)
+      ? current : [...current, {...product, sale_price:''}]);
+  }
+  function addSoldeTapisLine(product) {
+    if (!product) return;
+    setSoldeTapisLines(current => current.some(line => String(line.id)===String(product.id) && line.catalog_source===product.catalog_source)
+      ? current : [...current, {...product, sale_unit_price:'', sale_length:''}]);
+  }
+  async function makeSoldePdf(kind) {
+    if (pdfBusy) return;
+    const carpet = kind === 'tapis';
+    const lines = carpet ? soldeTapisLines : soldeLines;
+    const width = Number(carpet ? soldeTapisWidth : soldeWidth);
+    const height = Number(carpet ? soldeTapisHeight : soldeHeight);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 20 || height < 20 || width > 500 || height > 500) {
+      window.alert('Les dimensions doivent être comprises entre 20 et 500 mm.'); return;
+    }
+    if (!lines.length) { window.alert('Ajoutez au moins un produit.'); return; }
+    const invalid = lines.find(line => carpet
+      ? !(Number(line.sale_length)>0) || !(Number(line.sale_unit_price)>=0) || !Number.isFinite(Number(line.retail_price))
+      : !(Number(line.sale_price)>=0) || !Number.isFinite(Number(line.retail_price)));
+    if (invalid) { window.alert(carpet ? 'Saisissez une longueur et un prix de solde au mètre pour chaque produit.' : 'Saisissez le prix de solde pour chaque produit.'); return; }
+    setPdfBusy(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({orientation:'portrait',unit:'mm',format:[width,height]});
+      const margin = Math.max(4, Math.min(8, width*0.06));
+      const center = width/2;
+      const usable = width - margin*2;
+      lines.forEach((product,index) => {
+        if (index) doc.addPage([width,height],'portrait');
+        const oldPrice = carpet ? Number(product.sale_length)*Number(product.retail_price) : Number(product.retail_price);
+        const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
+        const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
+        const fitText = (value,maxSize,minSize,maxWidth) => {
+          let size=maxSize; doc.setFontSize(size);
+          while(doc.getTextWidth(value)>maxWidth && size>minSize){size-=1;doc.setFontSize(size);}
+          return size;
+        };
+        doc.setFont('helvetica','normal');
+        doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
+        doc.text('Africha Shop',center,Math.max(7,height*0.09),{align:'center'});
+        doc.setFont('helvetica','bold');
+        const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,3);
+        let nameSize=Math.max(12,Math.min(28,width*0.25));
+        doc.setFontSize(nameSize);
+        while(nameLines.some(line=>doc.getTextWidth(line)>usable) && nameSize>10){nameSize-=1;doc.setFontSize(nameSize);}
+        const nameY=Math.max(height*0.25, height*0.16);
+        doc.text(nameLines,center,nameY,{align:'center',lineHeightFactor:1.05});
+        let y=Math.min(height*0.55,nameY+nameLines.length*nameSize*0.36+height*0.08);
+        if(carpet){
+          doc.setFont('helvetica','normal');doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
+          doc.text('Largeur : '+String((String(product.name||'').trim().split(/\\s+/).find(word=>/^\\d+(?:[.,]\\d+)?$/.test(word))||'—'))+' mm',center,y,{align:'center'}); y+=height*0.09;
+          doc.text('Longueur : '+Number(product.sale_length)+' m',center,y,{align:'center'}); y+=height*0.10;
+        }
+        const rowGap=Math.max(8,Math.min(17,height*0.15));
+        doc.setFont('helvetica','normal');doc.setFontSize(Math.max(7,Math.min(11,width*0.10)));
+        doc.text('Ancien prix',margin,y);
+        doc.text(oldPrice.toLocaleString('fr-FR',{maximumFractionDigits:2})+' DA',width-margin,y+rowGap*0.55,{align:'right'});
+        y+=rowGap*1.35;
+        doc.setFont('helvetica','bold');
+        const saleLabel='PRIX DE SOLDE';
+        doc.setFontSize(Math.max(9,Math.min(15,width*0.14)));
+        doc.text(saleLabel,margin,y);
+        const saleText=salePrice.toLocaleString('fr-FR',{maximumFractionDigits:2})+' DA';
+        fitText(saleText,Math.max(20,Math.min(44,width*0.43)),12,usable*0.58);
+        doc.text(saleText,width-margin,y+rowGap*0.55,{align:'right'});
+        y+=rowGap*1.4;
+        doc.setFont('helvetica','bold');
+        const discountText=discount.toFixed(1).replace('.',',')+' %';
+        fitText(discountText,Math.max(22,Math.min(48,width*0.48)),12,usable);
+        doc.text('REMISE : '+discountText,center,Math.min(height-margin,y),{align:'center'});
+      });
+      const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');
+      a.href=url;a.download=(carpet?'ticket-solde-tapis-':'ticket-solde-')+new Date().toISOString().slice(0,10)+'.pdf';
+      a.style.display='none';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setMessage('PDF Ticket Solde prêt : '+lines.length+' ticket(s).');
+    } catch(error) { window.alert('Erreur création Ticket Solde : '+(error?.message||error)); }
     finally { setPdfBusy(false); }
   }
 
@@ -6113,6 +6205,41 @@ export default function App() {
                     <button type="button" style={styles.button} disabled={pdfBusy||moquetteLines.length===0||moquetteLines.reduce((sum,line)=>sum+Math.max(0,Number(line.quantity)||0),0)>500} onClick={makeMoquettePdf}>{pdfBusy?'Préparation…':'Générer PDF Prix moquette mosquée'}</button>
                     <button type="button" style={styles.secondary} onClick={()=>{setMoquetteLines([]);setMoquetteSearch('');}}>Vider la sélection</button>
                   </div>
+                </div>
+
+                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                  <h2>Ticket Solde</h2>
+                  <p className="ls-muted">Ancien prix depuis Détail. Saisissez le nouveau prix ; la remise est calculée automatiquement.</p>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,marginBottom:10}}>
+                    <label>Largeur (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeWidth} onChange={e=>setSoldeWidth(e.target.value)}/></label>
+                    <label>Hauteur (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeHeight} onChange={e=>setSoldeHeight(e.target.value)}/></label>
+                  </div>
+                  <ClearableSearchInput style={{...styles.field,marginTop:4}} value={soldeSearch} onChange={e=>setSoldeSearch(e.target.value)} placeholder="Rechercher un produit…"/>
+                  {soldeSearch.trim() && <div className="ls-table-wrap" style={{marginTop:8}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Prix détail</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {catalogProducts.filter(p=>productMatchesSearch(p,soldeSearch)).slice(0,25).map(p=><tr key={p.catalog_source+':'+p.id}><td style={styles.td}>{p.name}</td><td style={styles.td}>{Number(p.retail_price||0).toLocaleString('fr-FR')} DA</td><td style={styles.td}><button type="button" style={styles.button} onClick={()=>addSoldeLine(p)}>Ajouter</button></td></tr>)}
+                    {catalogProducts.filter(p=>productMatchesSearch(p,soldeSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
+                  </tbody></table></div>}
+                  {soldeLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {soldeLines.map(line=>{const old=Number(line.retail_price)||0;const sale=Number(line.sale_price);const discount=old>0&&Number.isFinite(sale)?Math.max(0,(old-sale)/old*100):0;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{old.toLocaleString('fr-FR')} DA</td><td style={styles.td}><input type="number" min="0" style={{...styles.field,width:110}} value={line.sale_price} onChange={e=>setSoldeLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount.toFixed(1)} %</strong></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
+                  </tbody></table></div>}
+                  <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeLines.length} onClick={()=>makeSoldePdf('standard')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeLines([]);setSoldeSearch('');}}>Vider</button></div>
+                </div>
+                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                  <h2>Ticket Solde Tapis Moquette</h2>
+                  <p className="ls-muted">La longueur et le prix de solde sont saisis au mètre. Les anciens et nouveaux totaux ainsi que la remise sont calculés automatiquement.</p>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,marginBottom:10}}>
+                    <label>Largeur ticket (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeTapisWidth} onChange={e=>setSoldeTapisWidth(e.target.value)}/></label>
+                    <label>Hauteur ticket (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeTapisHeight} onChange={e=>setSoldeTapisHeight(e.target.value)}/></label>
+                  </div>
+                  <ClearableSearchInput style={{...styles.field,marginTop:4}} value={soldeTapisSearch} onChange={e=>setSoldeTapisSearch(e.target.value)} placeholder="Rechercher une moquette…"/>
+                  {soldeTapisSearch.trim() && <div className="ls-table-wrap" style={{marginTop:8}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Prix détail / m</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {catalogProducts.filter(p=>productMatchesSearch(p,soldeTapisSearch)).slice(0,25).map(p=><tr key={p.catalog_source+':'+p.id}><td style={styles.td}>{p.name}</td><td style={styles.td}>{Number(p.retail_price||0).toLocaleString('fr-FR')} DA</td><td style={styles.td}><button type="button" style={styles.button} onClick={()=>addSoldeTapisLine(p)}>Ajouter</button></td></tr>)}
+                    {catalogProducts.filter(p=>productMatchesSearch(p,soldeTapisSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
+                  </tbody></table></div>}
+                  {soldeTapisLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Largeur</th><th style={styles.th}>Longueur</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {soldeTapisLines.map(line=>{const widthText=String(line.name||'').trim().split(/\s+/).find(word=>/^\d+(?:[.,]\d+)?$/.test(word))||'—';const length=Number(line.sale_length);const old=length*(Number(line.retail_price)||0);const sale=length*(Number(line.sale_unit_price)||0);const discount=old>0?Math.max(0,(old-sale)/old*100):0;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{widthText}</td><td style={styles.td}><input type="number" min="0.01" step="0.01" style={{...styles.field,width:85}} value={line.sale_length} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_length:e.target.value}:x))}/></td><td style={styles.td}>{old.toLocaleString('fr-FR',{maximumFractionDigits:2})} DA</td><td style={styles.td}><input type="number" min="0" step="0.01" style={{...styles.field,width:100}} value={line.sale_unit_price} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_unit_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount.toFixed(1)} %</strong></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeTapisLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
+                  </tbody></table></div>}
+                  <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeTapisLines.length} onClick={()=>makeSoldePdf('tapis')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde Tapis'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeTapisLines([]);setSoldeTapisSearch('');}}>Vider</button></div>
                 </div>
                 <h3 style={{marginTop:28}}>Mes documents d’étiquettes / Historique</h3>
                 {documentsLoading ? <p className="ls-muted">Chargement de l’historique…</p> : savedPdfDocuments.filter(d=>d.doc_type==='labels').length===0 ? <p className="ls-muted">Aucun document enregistré.</p> : <><div className="ls-toolbar" style={{marginBottom:10}}><label style={{display:'inline-flex',alignItems:'center',gap:6}}><input type="checkbox" checked={savedPdfDocuments.filter(d=>d.doc_type==='labels').length>0 && selectedLabelDocuments.length===savedPdfDocuments.filter(d=>d.doc_type==='labels').length} onChange={e=>setSelectedLabelDocuments(e.target.checked?savedPdfDocuments.filter(d=>d.doc_type==='labels').map(d=>d.id):[])} /> Tout sélectionner</label><button type="button" style={styles.secondary} disabled={!selectedLabelDocuments.length} onClick={()=>deleteSelectedPdfDocuments('labels',selectedLabelDocuments,setSelectedLabelDocuments)}>Supprimer la sélection ({selectedLabelDocuments.length})</button></div><div className="ls-table-wrap"><table className="ls-table"><thead><tr><th style={styles.th}>Choix</th><th style={styles.th}>Date</th><th style={styles.th}>Document</th><th style={styles.th}>Nombre d’étiquettes</th><th style={styles.th}>Consulter</th><th style={styles.th}>Action</th></tr></thead><tbody>{savedPdfDocuments.filter(d=>d.doc_type==='labels').map(d=><tr key={d.id}><td style={styles.td}><input type="checkbox" checked={selectedLabelDocuments.includes(d.id)} onChange={e=>setSelectedLabelDocuments(current=>e.target.checked?[...current,d.id]:current.filter(id=>id!==d.id))} /></td><td style={styles.td}>{d.document_date}</td><td style={styles.td}>{d.title || 'Étiquettes prix'}</td><td style={styles.td}>{Number(d.total||0)}</td><td style={styles.td}><details><summary style={{cursor:'pointer',fontWeight:700}}>Voir les étiquettes</summary><div style={{minWidth:220,paddingTop:8}}>{(Array.isArray(d.items)?d.items:[]).map((item,index)=><div key={item.product_id || index} style={{padding:'6px 0',borderBottom:'1px solid #e5eaf0'}}><strong>{item.name}</strong><div className="ls-muted">{item.quantity} étiquette(s) · {Number(item.retail_price||0).toFixed(2)} DA</div></div>)}</div></details></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>deleteSavedPdfDocument(d.id)}>Supprimer</button></td></tr>)}</tbody></table></div></>}
