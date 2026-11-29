@@ -2855,9 +2855,9 @@ export default function App() {
         const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
         const roundedDiscount = Math.ceil(discount / 5) * 5;
         doc.setFont('helvetica','bold');
-        let promoSize=Math.max(16,Math.min(32,width*0.29));
+        let promoSize=Math.max(20,Math.min(44,width*0.40));
         doc.setFontSize(promoSize);
-        while(doc.getTextWidth('PROMOTION')>usable && promoSize>12){promoSize-=1;doc.setFontSize(promoSize);}
+        while(doc.getTextWidth('PROMOTION')>usable && promoSize>16){promoSize-=1;doc.setFontSize(promoSize);}
         doc.text('PROMOTION',center,Math.max(10,height*0.13),{align:'center'});
         const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,3);
         let nameSize=Math.max(12,Math.min(28,width*0.25));
