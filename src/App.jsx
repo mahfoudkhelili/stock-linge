@@ -2860,7 +2860,7 @@ export default function App() {
         while(doc.getTextWidth('PROMOTION')>usable && promoSize>16){promoSize-=1;doc.setFontSize(promoSize);}
         doc.text('PROMOTION',center,Math.max(10,height*0.13),{align:'center'});
         const nameText=String(product.name||'');
-        let nameSize=Math.max(12,Math.min(28,width*0.25));
+        let nameSize=Math.max(12,Math.min(22,width*0.25));
         let nameLines=[];
         doc.setFont('helvetica','bold');
         while(nameSize>=4){
