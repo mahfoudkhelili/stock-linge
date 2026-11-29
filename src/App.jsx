@@ -21,8 +21,8 @@ function productMatchesSearch(product, query) {
   const searchableText = normalizeProductSearch(String(product?.name || '') + ' ' + String(product?.product_ref || '') + ' ' + String(product?.reference_1 || ''));
   const words = searchableText.split(/\s+/).filter(Boolean);
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
-  // Every typed token may match the beginning of any word, in any order.
-  return tokens.every((token) => words.some((word) => word.startsWith(token)));
+  // Match the same way as Tous les produits: each token may occur anywhere in a word.
+  return tokens.every((token) => words.some((word) => word.startsWith(token) || word.includes(token)));
 }
 
 
