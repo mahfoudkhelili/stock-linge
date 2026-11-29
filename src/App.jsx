@@ -2816,12 +2816,12 @@ export default function App() {
   function addSoldeLine(product) {
     if (!product) return;
     setSoldeLines(current => current.some(line => String(line.id)===String(product.id) && line.catalog_source===product.catalog_source)
-      ? current : [...current, {...product, sale_price:''}]);
+      ? current : [...current, {...product, sale_price:'', quantity:1}]);
   }
   function addSoldeTapisLine(product) {
     if (!product) return;
     setSoldeTapisLines(current => current.some(line => String(line.id)===String(product.id) && line.catalog_source===product.catalog_source)
-      ? current : [...current, {...product, sale_unit_price:'', sale_length:''}]);
+      ? current : [...current, {...product, sale_unit_price:'', sale_length:'', quantity:1}]);
   }
   async function makeSoldePdf(kind) {
     if (pdfBusy) return;
@@ -2833,6 +2833,8 @@ export default function App() {
       window.alert('Les dimensions doivent être comprises entre 20 et 500 mm.'); return;
     }
     if (!lines.length) { window.alert('Ajoutez au moins un produit.'); return; }
+    const totalTickets = lines.reduce((sum,line)=>sum+Math.max(0,Math.floor(Number(line.quantity)||0)),0);
+    if (lines.some(line=>!Number.isInteger(Number(line.quantity))||Number(line.quantity)<1) || totalTickets>500) { window.alert('Indiquez un nombre de tickets entre 1 et 500 au total.'); return; }
     const invalid = lines.find(line => carpet
       ? String(line.sale_length||'').trim()==='' || !(Number(line.sale_length)>0) || String(line.sale_unit_price??'').trim()==='' || !(Number(line.sale_unit_price)>=0) || !Number.isFinite(Number(line.retail_price))
       : String(line.sale_price??'').trim()==='' || !(Number(line.sale_price)>=0) || !Number.isFinite(Number(line.retail_price)));
@@ -2845,7 +2847,8 @@ export default function App() {
       const usable = width - margin*2;
       const center = width/2;
       const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
-      lines.forEach((product,index) => {
+      const ticketItems = lines.flatMap(product=>Array.from({length:Math.floor(Number(product.quantity)||1)},()=>product));
+      ticketItems.forEach((product,index) => {
         if (index) doc.addPage([width,height],'portrait');
         const oldPrice = carpet ? Number(product.sale_length)*Number(product.retail_price) : Number(product.retail_price);
         const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
@@ -2896,7 +2899,7 @@ export default function App() {
       const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');
       a.href=url;a.download=(carpet?'ticket-solde-tapis-':'ticket-solde-')+new Date().toISOString().slice(0,10)+'.pdf';
       a.style.display='none';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-      setMessage('PDF Ticket Solde prêt : '+lines.length+' ticket(s).');
+      setMessage('PDF Ticket Solde prêt : '+ticketItems.length+' ticket(s).');
     } catch(error) { window.alert('Erreur création Ticket Solde : '+(error?.message||error)); }
     finally { setPdfBusy(false); }
   }
@@ -6224,8 +6227,8 @@ export default function App() {
                     {catalogProducts.filter(p=>productMatchesSearch(p,soldeSearch)).slice(0,25).map(p=><tr key={p.catalog_source+':'+p.id}><td style={styles.td}>{p.name}</td><td style={styles.td}>{Number(p.retail_price||0).toLocaleString('fr-FR')} DA</td><td style={styles.td}><button type="button" style={styles.button} onClick={()=>addSoldeLine(p)}>Ajouter</button></td></tr>)}
                     {catalogProducts.filter(p=>productMatchesSearch(p,soldeSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
                   </tbody></table></div>}
-                  {soldeLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Action</th></tr></thead><tbody>
-                    {soldeLines.map(line=>{const old=Number(line.retail_price)||0;const sale=Number(line.sale_price);const entered=String(line.sale_price??'').trim()!=='';const discount=entered&&old>0&&Number.isFinite(sale)?Math.max(0,(old-sale)/old*100):null;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{old.toLocaleString('fr-FR')} DA</td><td style={styles.td}><input type="number" min="0" style={{...styles.field,width:110}} value={line.sale_price} onChange={e=>setSoldeLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount===null?'—':discount.toFixed(1)+' %'}</strong></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
+                  {soldeLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Nombre</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {soldeLines.map(line=>{const old=Number(line.retail_price)||0;const sale=Number(line.sale_price);const entered=String(line.sale_price??'').trim()!=='';const discount=entered&&old>0&&Number.isFinite(sale)?Math.max(0,(old-sale)/old*100):null;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{old.toLocaleString('fr-FR')} DA</td><td style={styles.td}><input type="number" min="0" style={{...styles.field,width:110}} value={line.sale_price} onChange={e=>setSoldeLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount===null?'—':discount.toFixed(1)+' %'}</strong></td><td style={styles.td}><input type="number" min="1" max="500" step="1" style={{...styles.field,width:72}} value={line.quantity??1} onChange={e=>setSoldeLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,quantity:e.target.value}:x))}/></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
                   </tbody></table></div>}
                   <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeLines.length} onClick={()=>makeSoldePdf('standard')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeLines([]);setSoldeSearch('');}}>Vider</button></div>
                 </div>
@@ -6241,8 +6244,8 @@ export default function App() {
                     {catalogProducts.filter(p=>productMatchesSearch(p,soldeTapisSearch)).slice(0,25).map(p=><tr key={p.catalog_source+':'+p.id}><td style={styles.td}>{p.name}</td><td style={styles.td}>{Number(p.retail_price||0).toLocaleString('fr-FR')} DA</td><td style={styles.td}><button type="button" style={styles.button} onClick={()=>addSoldeTapisLine(p)}>Ajouter</button></td></tr>)}
                     {catalogProducts.filter(p=>productMatchesSearch(p,soldeTapisSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
                   </tbody></table></div>}
-                  {soldeTapisLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Largeur</th><th style={styles.th}>Longueur</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Action</th></tr></thead><tbody>
-                    {soldeTapisLines.map(line=>{const widthText=String(line.name||'').trim().split(/\s+/).find(word=>/^\d+(?:[.,]\d+)?$/.test(word))||'—';const length=Number(line.sale_length);const old=length*(Number(line.retail_price)||0);const sale=length*(Number(line.sale_unit_price)||0);const entered=String(line.sale_length??'').trim()!==''&&String(line.sale_unit_price??'').trim()!=='';const discount=entered&&old>0?Math.max(0,(old-sale)/old*100):null;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{widthText}</td><td style={styles.td}><input type="number" min="0.01" step="0.01" style={{...styles.field,width:85}} value={line.sale_length} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_length:e.target.value}:x))}/></td><td style={styles.td}>{old.toLocaleString('fr-FR',{maximumFractionDigits:2})} DA</td><td style={styles.td}><input type="number" min="0" step="0.01" style={{...styles.field,width:100}} value={line.sale_unit_price} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_unit_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount===null?'—':discount.toFixed(1)+' %'}</strong></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeTapisLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
+                  {soldeTapisLines.length>0 && <div className="ls-table-wrap" style={{marginTop:10}}><table className="ls-table"><thead><tr><th style={styles.th}>Produit</th><th style={styles.th}>Largeur</th><th style={styles.th}>Longueur</th><th style={styles.th}>Ancien prix</th><th style={styles.th}>Prix de solde</th><th style={styles.th}>Remise %</th><th style={styles.th}>Nombre</th><th style={styles.th}>Action</th></tr></thead><tbody>
+                    {soldeTapisLines.map(line=>{const widthText=String(line.name||'').trim().split(/\s+/).find(word=>/^\d+(?:[.,]\d+)?$/.test(word))||'—';const length=Number(line.sale_length);const old=length*(Number(line.retail_price)||0);const sale=length*(Number(line.sale_unit_price)||0);const entered=String(line.sale_length??'').trim()!==''&&String(line.sale_unit_price??'').trim()!=='';const discount=entered&&old>0?Math.max(0,(old-sale)/old*100):null;return <tr key={line.catalog_source+':'+line.id}><td style={styles.td}>{line.name}</td><td style={styles.td}>{widthText}</td><td style={styles.td}><input type="number" min="0.01" step="0.01" style={{...styles.field,width:85}} value={line.sale_length} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_length:e.target.value}:x))}/></td><td style={styles.td}>{old.toLocaleString('fr-FR',{maximumFractionDigits:2})} DA</td><td style={styles.td}><input type="number" min="0" step="0.01" style={{...styles.field,width:100}} value={line.sale_unit_price} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,sale_unit_price:e.target.value}:x))}/></td><td style={styles.td}><strong>{discount===null?'—':discount.toFixed(1)+' %'}</strong></td><td style={styles.td}><input type="number" min="1" max="500" step="1" style={{...styles.field,width:72}} value={line.quantity??1} onChange={e=>setSoldeTapisLines(current=>current.map(x=>x.id===line.id&&x.catalog_source===line.catalog_source?{...x,quantity:e.target.value}:x))}/></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>setSoldeTapisLines(current=>current.filter(x=>!(x.id===line.id&&x.catalog_source===line.catalog_source)))}>Retirer</button></td></tr>})}
                   </tbody></table></div>}
                   <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeTapisLines.length} onClick={()=>makeSoldePdf('tapis')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde Tapis'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeTapisLines([]);setSoldeTapisSearch('');}}>Vider</button></div>
                 </div>
