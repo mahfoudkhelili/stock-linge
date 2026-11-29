@@ -2854,10 +2854,11 @@ export default function App() {
         const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
         const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
         const roundedDiscount = Math.ceil(discount / 5) * 5;
-        doc.setFont('helvetica','normal');
-        doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
-        doc.text('Africha Shop',center,Math.max(7,height*0.09),{align:'center'});
         doc.setFont('helvetica','bold');
+        let promoSize=Math.max(16,Math.min(32,width*0.29));
+        doc.setFontSize(promoSize);
+        while(doc.getTextWidth('PROMOTION')>usable && promoSize>12){promoSize-=1;doc.setFontSize(promoSize);}
+        doc.text('PROMOTION',center,Math.max(10,height*0.13),{align:'center'});
         const nameLines=doc.splitTextToSize(String(product.name||''),usable).slice(0,3);
         let nameSize=Math.max(12,Math.min(28,width*0.25));
         doc.setFontSize(nameSize);
@@ -2876,7 +2877,9 @@ export default function App() {
         const headerHeight=Math.max(10,Math.min(17,height*0.16));
         const valueHeight=Math.max(16,Math.min(28,height*0.25));
         const tableHeight=headerHeight+valueHeight;
-        const safeTableY=Math.min(tableY,Math.max(margin,height-margin-tableHeight));
+        const footerSize=Math.max(7,Math.min(11,width*0.10));
+        const footerSpace=footerSize*0.55+margin;
+        const safeTableY=Math.min(tableY,Math.max(margin,height-margin-tableHeight-footerSpace));
         for(let col=0;col<headers.length;col++){
           const x=margin+col*colWidth;
           doc.setDrawColor(70,85,100);doc.setLineWidth(0.25);
@@ -2895,6 +2898,9 @@ export default function App() {
           while(valueLines.some(line=>doc.getTextWidth(line)>colWidth-3)&&valueSize>4.5){valueSize-=0.5;doc.setFontSize(valueSize);}
           doc.text(valueLines,x+colWidth/2,safeTableY+headerHeight+valueHeight*0.52,{align:'center',lineHeightFactor:1.1});
         }
+        doc.setFont('helvetica','normal');
+        doc.setFontSize(footerSize);
+        doc.text('Africha Shop',center,height-margin,{align:'center'});
       });
       const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');
       a.href=url;a.download=(carpet?'ticket-solde-tapis-':'ticket-solde-')+new Date().toISOString().slice(0,10)+'.pdf';
