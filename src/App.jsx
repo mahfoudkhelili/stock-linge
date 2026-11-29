@@ -2841,19 +2841,15 @@ export default function App() {
     try {
       const { jsPDF } = await import('jspdf');
       const doc = new jsPDF({orientation:'portrait',unit:'mm',format:[width,height]});
-      const margin = Math.max(4, Math.min(8, width*0.06));
-      const center = width/2;
+      const margin = Math.max(3, Math.min(8, width*0.06));
       const usable = width - margin*2;
+      const center = width/2;
+      const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
       lines.forEach((product,index) => {
         if (index) doc.addPage([width,height],'portrait');
         const oldPrice = carpet ? Number(product.sale_length)*Number(product.retail_price) : Number(product.retail_price);
         const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
-        const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
-        const fitText = (value,maxSize,minSize,maxWidth) => {
-          let size=maxSize; doc.setFontSize(size);
-          while(doc.getTextWidth(value)>maxWidth && size>minSize){size-=1;doc.setFontSize(size);}
-          return size;
-        };
+        const discount = oldPrice > 0 ? (oldPrice-salePrice)/oldPrice*100 : 0;
         doc.setFont('helvetica','normal');
         doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
         doc.text('Africha Shop',center,Math.max(7,height*0.09),{align:'center'});
@@ -2862,31 +2858,39 @@ export default function App() {
         let nameSize=Math.max(12,Math.min(28,width*0.25));
         doc.setFontSize(nameSize);
         while(nameLines.some(line=>doc.getTextWidth(line)>usable) && nameSize>10){nameSize-=1;doc.setFontSize(nameSize);}
-        const nameY=Math.max(height*0.25, height*0.16);
+        const nameY=Math.max(height*0.23,height*0.16);
         doc.text(nameLines,center,nameY,{align:'center',lineHeightFactor:1.05});
-        let y=Math.min(height*0.55,nameY+nameLines.length*nameSize*0.36+height*0.08);
-        if(carpet){
-          doc.setFont('helvetica','normal');doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
-          doc.text('Largeur : '+String((String(product.name||'').trim().split(/\\s+/).find(word=>/^\\d+(?:[.,]\\d+)?$/.test(word))||'—'))+' mm',center,y,{align:'center'}); y+=height*0.09;
-          doc.text('Longueur : '+Number(product.sale_length)+' m',center,y,{align:'center'}); y+=height*0.10;
+        const tableY=Math.min(height*0.58,nameY+nameLines.length*nameSize*0.36+height*0.12);
+        const headers = carpet
+          ? ['Largeur','Longueur','Ancien prix','Prix de solde','Remise %']
+          : ['Ancien prix','Prix de solde','Remise %'];
+        const widthValue = String(product.name||'').trim().split(/\s+/).find(word=>/^\d+(?:[.,]\d+)?$/.test(word))||'—';
+        const values = carpet
+          ? [widthValue+' mm',String(product.sale_length)+' m',money(oldPrice)+' DA',money(salePrice)+' DA',money(discount)+' %']
+          : [money(oldPrice)+' DA',money(salePrice)+' DA',money(discount)+' %'];
+        const colWidth=usable/headers.length;
+        const headerHeight=Math.max(10,Math.min(17,height*0.16));
+        const valueHeight=Math.max(16,Math.min(28,height*0.25));
+        const tableHeight=headerHeight+valueHeight;
+        const safeTableY=Math.min(tableY,Math.max(margin,height-margin-tableHeight));
+        for(let col=0;col<headers.length;col++){
+          const x=margin+col*colWidth;
+          doc.setDrawColor(70,85,100);doc.setLineWidth(0.25);
+          doc.rect(x,safeTableY,colWidth,headerHeight);
+          doc.rect(x,safeTableY+headerHeight,colWidth,valueHeight);
+          doc.setFont('helvetica','normal');
+          let headerSize=Math.max(5,Math.min(9,width/(headers.length*1.9)));
+          doc.setFontSize(headerSize);
+          const headerLines=doc.splitTextToSize(headers[col],colWidth-1.5).slice(0,2);
+          doc.text(headerLines,x+colWidth/2,safeTableY+headerHeight*0.48,{align:'center',lineHeightFactor:1});
+          const important = carpet ? col===3 || col===4 : col===1 || col===2;
+          doc.setFont('helvetica',important?'bold':'normal');
+          let valueSize=important?Math.max(9,Math.min(18,width/(headers.length*0.85))):Math.max(6,Math.min(10,width/(headers.length*1.5)));
+          doc.setFontSize(valueSize);
+          const valueLines=doc.splitTextToSize(values[col],colWidth-2).slice(0,2);
+          while(valueLines.some(line=>doc.getTextWidth(line)>colWidth-2)&&valueSize>5){valueSize-=1;doc.setFontSize(valueSize);}
+          doc.text(valueLines,x+colWidth/2,safeTableY+headerHeight+valueHeight*0.52,{align:'center',lineHeightFactor:1});
         }
-        const rowGap=Math.max(8,Math.min(17,height*0.15));
-        doc.setFont('helvetica','normal');doc.setFontSize(Math.max(7,Math.min(11,width*0.10)));
-        doc.text('Ancien prix',margin,y);
-        doc.text(oldPrice.toLocaleString('fr-FR',{maximumFractionDigits:2})+' DA',width-margin,y+rowGap*0.55,{align:'right'});
-        y+=rowGap*1.35;
-        doc.setFont('helvetica','bold');
-        const saleLabel='PRIX DE SOLDE';
-        doc.setFontSize(Math.max(9,Math.min(15,width*0.14)));
-        doc.text(saleLabel,margin,y);
-        const saleText=salePrice.toLocaleString('fr-FR',{maximumFractionDigits:2})+' DA';
-        fitText(saleText,Math.max(20,Math.min(44,width*0.43)),12,usable*0.58);
-        doc.text(saleText,width-margin,y+rowGap*0.55,{align:'right'});
-        y+=rowGap*1.4;
-        doc.setFont('helvetica','bold');
-        const discountText=discount.toFixed(1).replace('.',',')+' %';
-        fitText(discountText,Math.max(22,Math.min(48,width*0.48)),12,usable);
-        doc.text('REMISE : '+discountText,center,Math.min(height-margin,y),{align:'center'});
       });
       const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');
       a.href=url;a.download=(carpet?'ticket-solde-tapis-':'ticket-solde-')+new Date().toISOString().slice(0,10)+'.pdf';
