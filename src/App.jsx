@@ -2850,6 +2850,7 @@ export default function App() {
         const oldPrice = carpet ? Number(product.sale_length)*Number(product.retail_price) : Number(product.retail_price);
         const salePrice = carpet ? Number(product.sale_length)*Number(product.sale_unit_price) : Number(product.sale_price);
         const discount = oldPrice > 0 ? Math.max(0,(oldPrice-salePrice)/oldPrice*100) : 0;
+        const roundedDiscount = Math.round(discount / 5) * 5;
         doc.setFont('helvetica','normal');
         doc.setFontSize(Math.max(8,Math.min(13,width*0.12)));
         doc.text('Africha Shop',center,Math.max(7,height*0.09),{align:'center'});
@@ -2866,8 +2867,8 @@ export default function App() {
           : ['Ancien prix','Prix de solde','Remise %'];
         const widthValue = String(product.name||'').trim().split(/\s+/).find(word=>/^\d+(?:[.,]\d+)?$/.test(word))||'—';
         const values = carpet
-          ? [widthValue+' mm',String(product.sale_length)+' m',money(oldPrice)+' DA',money(salePrice)+' DA',money(discount)+' %']
-          : [money(oldPrice)+' DA',money(salePrice)+' DA',money(discount)+' %'];
+          ? [widthValue+' mm',String(product.sale_length)+' m',money(oldPrice)+' DA',money(salePrice)+' DA','~'+money(roundedDiscount)+' %']
+          : [money(oldPrice)+' DA',money(salePrice)+' DA','~'+money(roundedDiscount)+' %'];
         const colWidth=usable/headers.length;
         const headerHeight=Math.max(10,Math.min(17,height*0.16));
         const valueHeight=Math.max(16,Math.min(28,height*0.25));
