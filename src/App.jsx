@@ -2846,7 +2846,7 @@ export default function App() {
       const margin = Math.max(3, Math.min(8, width*0.06));
       const usable = width - margin*2;
       const center = width/2;
-      const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+      const money = value => { const n=Number(value||0); if(!Number.isFinite(n)) return '0'; const fixed=Number(n.toFixed(2)).toString(); const parts=fixed.split('.'); parts[0]=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,' '); return parts.join(','); };
       const ticketItems = lines.flatMap(product=>Array.from({length:Math.floor(Number(product.quantity)||1)},()=>product));
       ticketItems.forEach((product,index) => {
         if (index) doc.addPage([width,height],'portrait');
@@ -2889,11 +2889,11 @@ export default function App() {
           doc.text(headerLines,x+colWidth/2,safeTableY+headerHeight*0.48,{align:'center',lineHeightFactor:1});
           const important = carpet ? col===3 || col===4 : col===1 || col===2;
           doc.setFont('helvetica',important?'bold':'normal');
-          let valueSize=important?Math.max(9,Math.min(18,width/(headers.length*0.85))):Math.max(6,Math.min(10,width/(headers.length*1.5)));
+          let valueSize=important?Math.max(6,Math.min(11,width/(headers.length*1.45))):Math.max(5.5,Math.min(8,width/(headers.length*1.8)));
+          let valueLines=doc.splitTextToSize(values[col],colWidth-3).slice(0,2);
           doc.setFontSize(valueSize);
-          const valueLines=doc.splitTextToSize(values[col],colWidth-2).slice(0,2);
-          while(valueLines.some(line=>doc.getTextWidth(line)>colWidth-2)&&valueSize>5){valueSize-=1;doc.setFontSize(valueSize);}
-          doc.text(valueLines,x+colWidth/2,safeTableY+headerHeight+valueHeight*0.52,{align:'center',lineHeightFactor:1});
+          while(valueLines.some(line=>doc.getTextWidth(line)>colWidth-3)&&valueSize>4.5){valueSize-=0.5;doc.setFontSize(valueSize);}
+          doc.text(valueLines,x+colWidth/2,safeTableY+headerHeight+valueHeight*0.52,{align:'center',lineHeightFactor:1.1});
         }
       });
       const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');
