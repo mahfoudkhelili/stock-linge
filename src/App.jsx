@@ -3156,14 +3156,14 @@ export default function App() {
           const result = await ocrWorker.recognize(canvas);
           const text = String(result.data.text || '').toUpperCase().replace(/[–—]/g, '-');
           const confidence = Number(result.data.confidence) || 0;
-          const score = text.replace(/\\s/g, '').length + confidence * 1.5;
+          const score = text.replace(/\s/g, '').length + confidence * 1.5;
           attempts.push({ result, text, confidence, score });
         }
         return attempts.sort((a, b) => b.score - a.score)[0];
       };
 
       let chosen = await runOcrSet(makeVariant(0));
-      if (chosen.confidence < 55 || chosen.text.replace(/\\s/g, '').length < 45) {
+      if (chosen.confidence < 55 || chosen.text.replace(/\s/g, '').length < 45) {
         const rotated = await runOcrSet(makeVariant(img.width > img.height ? -90 : 90));
         if (rotated.score > chosen.score) chosen = rotated;
       }
