@@ -3112,51 +3112,63 @@ export default function App() {
       img.src = photoUrl;
       await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; });
 
-      // Read both landscape orientations. Upscale before OCR; keep a clean
-      // grayscale image instead of applying an aggressive global threshold.
+      // Prepare a high-resolution grayscale image while preserving light print.
+      // Run several Tesseract page-segmentation modes: labels are arranged in
+      // separate blocks, so a single uniform-block pass often misses most fields.
       const makeVariant = (rotation) => {
         const swap = Math.abs(rotation) === 90;
-        const scale = Math.min(2.4, 1800 / Math.max(img.width, img.height));
+        const scale = Math.min(2.8, 2400 / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round((swap ? img.height : img.width) * scale);
         canvas.height = Math.round((swap ? img.width : img.height) * scale);
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.translate(canvas.width / 2, canvas.height / 2);
         ctx.rotate(rotation * Math.PI / 180);
         ctx.drawImage(img, -img.width * scale / 2, -img.height * scale / 2, img.width * scale, img.height * scale);
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
         for (let i = 0; i < pixels.data.length; i += 4) {
           const gray = 0.299 * pixels.data[i] + 0.587 * pixels.data[i + 1] + 0.114 * pixels.data[i + 2];
-          const adjusted = Math.max(0, Math.min(255, (gray - 118) * 1.28 + 128));
+          const adjusted = Math.max(0, Math.min(255, (gray - 105) * 1.12 + 132));
           pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = adjusted;
         }
         ctx.putImageData(pixels, 0, 0);
         return canvas;
       };
 
-      // Keep the OCR engine and its English model loaded between photos.
-      // This removes the biggest repeated delay on mobile devices.
+      // Keep the OCR engine and language model cached between ticket scans.
       if (!tapisTicketOcrWorkerPromise) {
-        tapisTicketOcrWorkerPromise = window.Tesseract.createWorker('eng').then(async worker => {
-          await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
-          return worker;
-        }).catch(error => { tapisTicketOcrWorkerPromise = null; throw error; });
+        tapisTicketOcrWorkerPromise = window.Tesseract.createWorker('eng').catch(error => {
+          tapisTicketOcrWorkerPromise = null;
+          throw error;
+        });
       }
       const ocrWorker = await tapisTicketOcrWorkerPromise;
-      const runOcr = async (canvas) => ocrWorker.recognize(canvas);
-      let firstResult = await runOcr(makeVariant(0));
-      let firstText = String(firstResult.data.text || '').toUpperCase().replace(/[–—]/g, '-');
-      let chosenResult = firstResult;
-      let chosenText = firstText;
-      const firstConfidence = Number(firstResult.data.confidence) || 0;
-      if (firstConfidence < 48 || firstText.trim().length < 35) {
-        const retryResult = await runOcr(makeVariant(img.width > img.height ? -90 : 90));
-        const retryText = String(retryResult.data.text || '').toUpperCase().replace(/[–—]/g, '-');
-        if ((Number(retryResult.data.confidence) || 0) > firstConfidence || retryText.length > firstText.length) {
-          chosenResult = retryResult;
-          chosenText = retryText;
+      const runOcrSet = async (canvas) => {
+        const attempts = [];
+        for (const psm of ['11', '6', '4']) {
+          await ocrWorker.setParameters({
+            tessedit_pageseg_mode: psm,
+            preserve_interword_spaces: '1',
+            user_defined_dpi: '300'
+          });
+          const result = await ocrWorker.recognize(canvas);
+          const text = String(result.data.text || '').toUpperCase().replace(/[–—]/g, '-');
+          const confidence = Number(result.data.confidence) || 0;
+          const score = text.replace(/\\s/g, '').length + confidence * 1.5;
+          attempts.push({ result, text, confidence, score });
         }
+        return attempts.sort((a, b) => b.score - a.score)[0];
+      };
+
+      let chosen = await runOcrSet(makeVariant(0));
+      if (chosen.confidence < 55 || chosen.text.replace(/\\s/g, '').length < 45) {
+        const rotated = await runOcrSet(makeVariant(img.width > img.height ? -90 : 90));
+        if (rotated.score > chosen.score) chosen = rotated;
       }
+      const chosenResult = chosen.result;
+      const chosenText = chosen.text;
       const combinedText = chosenText;
       if (!combinedText.trim()) throw new Error('لم أستطع قراءة النص من الصورة. جرّب صورة أوضح.');
       const modelHint = String(ticketModel || '').trim().toUpperCase();
