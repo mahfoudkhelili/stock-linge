@@ -6,6 +6,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { supabase } from './supabase';
 import AIAnalysis from './AIAnalysis';
 
+// Reuse one OCR worker across ticket photos to avoid reloading the language model each time.
+let tapisTicketOcrWorkerPromise = null;
+
 function normalizeProductSearch(value) {
   return String(value || '')
     .normalize('NFD')
@@ -668,6 +671,7 @@ export default function App() {
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketBusy, setTicketBusy] = useState(false);
   const ticketFileRef = useRef(null);
+  const ticketCameraFileRef = useRef(null);
   const [printSettings, setPrintSettings] = useState({ invoice_width_cm: 10, invoice_height_cm: 15, label_width_cm: 5, label_height_cm: 3 });
   const [printSettingsMessage, setPrintSettingsMessage] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -3112,7 +3116,7 @@ export default function App() {
       // grayscale image instead of applying an aggressive global threshold.
       const makeVariant = (rotation) => {
         const swap = Math.abs(rotation) === 90;
-        const scale = Math.min(3, 2400 / Math.max(img.width, img.height));
+        const scale = Math.min(2.4, 1800 / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round((swap ? img.height : img.width) * scale);
         canvas.height = Math.round((swap ? img.width : img.height) * scale);
@@ -3130,13 +3134,16 @@ export default function App() {
         return canvas;
       };
 
-      // Fast first pass. Retry one rotated orientation only when the first
-      // pass is too weak, avoiding six expensive OCR runs on every phone photo.
-      const runOcr = async (canvas) => window.Tesseract.recognize(canvas, 'eng', {
-        logger: () => {},
-        tessedit_pageseg_mode: 6,
-        preserve_interword_spaces: 1
-      });
+      // Keep the OCR engine and its English model loaded between photos.
+      // This removes the biggest repeated delay on mobile devices.
+      if (!tapisTicketOcrWorkerPromise) {
+        tapisTicketOcrWorkerPromise = window.Tesseract.createWorker('eng').then(async worker => {
+          await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+          return worker;
+        }).catch(error => { tapisTicketOcrWorkerPromise = null; throw error; });
+      }
+      const ocrWorker = await tapisTicketOcrWorkerPromise;
+      const runOcr = async (canvas) => ocrWorker.recognize(canvas);
       let firstResult = await runOcr(makeVariant(0));
       let firstText = String(firstResult.data.text || '').toUpperCase().replace(/[–—]/g, '-');
       let chosenResult = firstResult;
@@ -3247,6 +3254,7 @@ export default function App() {
     if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);
     setTicketPhoto('');
     if(ticketFileRef.current) ticketFileRef.current.value='';
+    if(ticketCameraFileRef.current) ticketCameraFileRef.current.value='';
     setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
     setTicketMessage('تم حفظ المعلومات بنجاح وحذف الصورة المؤقتة من الجهاز.');
     await loadTapisTickets();
@@ -5583,14 +5591,18 @@ export default function App() {
                 <label style={{display:'grid',gap:5,fontWeight:600,maxWidth:420,marginBottom:12}}>Nom du modèle / المودال
                   <input style={styles.field} value={ticketModel} onChange={e=>setTicketModel(e.target.value)} placeholder="مثال: NOMADE" />
                 </label>
-                <button type="button" style={styles.button} onClick={()=>ticketFileRef.current?.click()} disabled={ticketBusy}>{ticketBusy?'Lecture en cours…':'🖼️ Choisir une image / prendre une photo'}</button>
-                <input ref={ticketFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" style={{display:'none'}} onChange={e=>readTapisTicket(e.target.files?.[0])}/>
+                <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:10}}>
+                  <button type="button" style={styles.button} onClick={()=>ticketCameraFileRef.current?.click()} disabled={ticketBusy}>📷 التقاط صورة</button>
+                  <button type="button" style={styles.secondary} onClick={()=>ticketFileRef.current?.click()} disabled={ticketBusy}>🖼️ رفع صورة</button>
+                </div>
+                <input ref={ticketCameraFileRef} type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
+                <input ref={ticketFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 {ticketPhoto && <img src={ticketPhoto} alt="Ticket photographié" style={{display:'block',width:'100%',maxWidth:340,maxHeight:260,objectFit:'contain',marginTop:12,borderRadius:10}}/>}
                 {ticketMessage && <p className="ls-message" role="status">{ticketMessage}</p>}
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:14}}>
                   { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° vertical à côté du QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
                 </div>
-                <div style={{display:'flex',gap:10,marginTop:14,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={saveTapisTicket}>Valider et enregistrer</button><button type="button" style={styles.secondary} onClick={()=>{if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});setTicketPhoto('');setTicketMessage('');if(ticketFileRef.current)ticketFileRef.current.value='';}}>Effacer</button></div>
+                <div style={{display:'flex',gap:10,marginTop:14,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={saveTapisTicket}>Valider et enregistrer</button><button type="button" style={styles.secondary} onClick={()=>{if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});setTicketPhoto('');setTicketMessage('');if(ticketFileRef.current)ticketFileRef.current.value='';if(ticketCameraFileRef.current)ticketCameraFileRef.current.value='';}}>Effacer</button></div>
                 <h3 style={{marginTop:24}}>Tickets enregistrés ({tapisTickets.length})</h3>
                 <div style={{overflowX:'auto'}}><table className="ls-table"><thead><tr>{['Type','Dénomination','Dimension','Dessin','Couleur','N° vertical'].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead><tbody>{tapisTickets.map(x=><tr key={x.id}>{[x.type,x.denomination,x.dimension,x.dessin,x.couleur,x.code_barres].map((v,i)=><td style={styles.td} key={i}>{v}</td>)}</tr>)}</tbody></table></div>
               </section>
