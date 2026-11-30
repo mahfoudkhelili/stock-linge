@@ -3201,8 +3201,8 @@ export default function App() {
       const couleur = findValueAfterLabel(['COULEUR', 'COLOR'], value => {
         const v = value.replace(/^(?:COULEUR|COLOR)\s*/i, '').trim();
         if (!v || fieldLabel.test(v)) return '';
-        const m = v.match(/\b(?:ECRU(?:_GRIS)?|BORDEAUX|BEIGE|GRIS|NOIR|BLANC|ROUGE|BLEU|VERT|MARRON|CREME|IVOIRE|TAUPE|MULTICOLORE|ANTHRACITE)\b/);
-        return m ? m[0] : (/^[A-Z][A-Z_-]{2,24}$/.test(v) ? v : '');
+        const m = v.match(/\b(?:ECRU(?:[_ ]GRIS)?|BORDEAUX|BEIGE|GRIS|NOIR|BLANC|ROUGE|BLEU|VERT|MARRON|CREME|IVOIRE|TAUPE|MULTICOLORE|ANTHRACITE)\b/);
+        return m ? m[0].replace(/\s+/g, '_') : (/^[A-Z][A-Z_-]{2,24}$/.test(v) ? v : '');
       });
 
       // Type is the product family (TAPIS / ENS TAPIS / ENS DL), not the model name.
@@ -3253,7 +3253,7 @@ export default function App() {
   async function saveTapisTicket() {
     const v=Object.fromEntries(Object.entries(ticketDraft).map(([k,x])=>[k,String(x||'').trim()]));
     if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل جميع الخانات.');return;}
-    if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف العمودي يجب أن يكون من 10 إلى 14 رقماً.');return;}
+    if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف المطبوع بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
     const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id').eq('code_barres',v.code_barres).maybeSingle();
     if(check){setTicketMessage('تعذر التحقق: '+check.message);return;}
     if(old){setTicketMessage('هذا التيكي مسجل من قبل، لم تتم إضافة تكرار.');return;}
@@ -5610,7 +5610,7 @@ export default function App() {
                 {ticketPhoto && <img src={ticketPhoto} alt="Ticket photographié" style={{display:'block',width:'100%',maxWidth:340,maxHeight:260,objectFit:'contain',marginTop:12,borderRadius:10}}/>}
                 {ticketMessage && <p className="ls-message" role="status">{ticketMessage}</p>}
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:14}}>
-                  { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° vertical à côté du QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
+                  { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° imprimé بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
                 </div>
                 <div style={{display:'flex',gap:10,marginTop:14,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={saveTapisTicket}>Valider et enregistrer</button><button type="button" style={styles.secondary} onClick={()=>{if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});setTicketPhoto('');setTicketMessage('');if(ticketFileRef.current)ticketFileRef.current.value='';if(ticketCameraFileRef.current)ticketCameraFileRef.current.value='';}}>Effacer</button></div>
                 <h3 style={{marginTop:24}}>Tickets enregistrés ({tapisTickets.length})</h3>
