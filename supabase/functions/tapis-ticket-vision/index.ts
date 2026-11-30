@@ -20,7 +20,7 @@ Deno.serve(async (req: Request) => {
     if (!imageBase64 || imageBase64.length > 12000000) return json({ error: "الصورة فارغة أو كبيرة جداً. جرّب صورة أصغر." }, 400);
     if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return json({ error: "صيغة الصورة غير مدعومة." }, 400);
     const prompt = "أنت خبير قراءة ملصقات السجاد. حلّل الصورة بصرياً مباشرة باستخدام الرؤية متعددة الوسائط. استخرج ستة حقول كما تظهر مطبوعة: type (مثل TAPIS أو ENS TAPIS أو ENS DL)، denomination (اسم الموديل)، dimension (المقاس مع رمز النوع مثل R 160x160 أو T 165x230)، dessin (كود الرسم)، couleur (اللون)، code_barres. مهم جداً: code_barres هو الرقم المطبوع بجانب رمز QR تحديداً؛ لا تستعمل الباركود الخطي العمودي ولا أرقام المرجع. الرقم بجانب QR غالباً يبدأ بـ 91. وجّه الصورة ذهنياً إذا كانت مائلة أو عمودية واربط القيم بعناوينها. ميّز 0/O و1/I و5/S و8/B. لا تخمّن: إذا كانت قيمة غير واضحة أرجعها نصاً فارغاً وأضف اسمها إلى review. اسم الموديل المتوقع في هذه الدفعة (للسياق فقط وليس لتعويض نص غير مقروء): " + (modelHint || "غير محدد") + ". أعد JSON فقط بالمفاتيح type, denomination, dimension, dessin, couleur, code_barres, review. الحقول الستة نصوص وreview مصفوفة نصوص.";
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
@@ -40,6 +40,6 @@ Deno.serve(async (req: Request) => {
     const clean = (value: unknown) => typeof value === "string" ? value.trim().slice(0, 100) : "";
     const normalized = { type: clean(fields.type), denomination: clean(fields.denomination), dimension: clean(fields.dimension), dessin: clean(fields.dessin), couleur: clean(fields.couleur), code_barres: clean(fields.code_barres).replace(/\\s+/g, "") };
     const review = Array.isArray(fields.review) ? fields.review.map(clean).filter(Boolean).slice(0, 6) : [];
-    return json({ fields: normalized, review, model: result.modelVersion || "gemini-3.5-flash" });
+    return json({ fields: normalized, review, model: result.modelVersion || "gemini-3.6-flash" });
   } catch (error) { return json({ error: error instanceof Error ? error.message : "Erreur interne pendant la lecture." }, 500); }
 });
