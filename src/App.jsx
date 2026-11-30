@@ -2897,9 +2897,12 @@ export default function App() {
           doc.setFontSize(headerSize);
           const headerLines=doc.splitTextToSize(headers[col],colWidth-1.5).slice(0,2);
           doc.text(headerLines,x+colWidth/2,safeTableY+headerHeight*0.48,{align:'center',lineHeightFactor:1});
+          const salePriceColumn = carpet ? col===3 : col===1;
           const important = carpet ? col===3 || col===4 : col===1 || col===2;
           doc.setFont('helvetica',important?'bold':'normal');
-          let valueSize=important?Math.max(6,Math.min(11,width/(headers.length*1.45))):Math.max(5.5,Math.min(8,width/(headers.length*1.8)));
+          let valueSize = salePriceColumn
+            ? Math.max(8,Math.min(16,width/(headers.length*1.0)))
+            : important ? Math.max(6,Math.min(11,width/(headers.length*1.45))) : Math.max(5.5,Math.min(8,width/(headers.length*1.8)));
           let valueLines=doc.splitTextToSize(values[col],colWidth-3).slice(0,2);
           doc.setFontSize(valueSize);
           while(valueLines.some(line=>doc.getTextWidth(line)>colWidth-3)&&valueSize>4.5){valueSize-=0.5;doc.setFontSize(valueSize);}
