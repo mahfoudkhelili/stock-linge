@@ -3171,7 +3171,8 @@ export default function App() {
         .replace(/[^A-Z0-9%+./:_ x×-]/g, ' ').replace(/\s+/g, ' ').trim();
       const lines = combinedText.split(/\r?\n/).map(clean).filter(Boolean);
       const allText = clean(combinedText);
-      const fieldLabel = /^(TYPE|DENOMINATION|DENOMINATION|DESIGNATION|DIMENSION|DESSIN|DESIGN|COULEUR|COLOR|COMPOSITION|REFERENCE|REF|CODE.?BARRES?)\b/;
+      const compactText = allText.replace(/[^A-Z0-9]/g, '');
+      const fieldLabel = /^(TYPE|DENOMINATION|DESIGNATION|DIMENSION|DESSIN|DESIGN|COULEUR|COLOR|COMPOSITION|REFERENCE|REF|CODE.?BARRES?)\b/;
       const findValueAfterLabel = (labels, validator) => {
         const labelRe = new RegExp('\\b(?:' + labels.join('|') + ')\\b', 'i');
         for (let i = 0; i < lines.length; i++) {
@@ -3187,61 +3188,53 @@ export default function App() {
         return '';
       };
 
-      // Preserve the dimension's leading shape/type marker (R, T, O, MQT, etc.).
+      // Identify the six values from the printed content, even when labels are absent.
       const dimensionMatch = allText.match(/\b(?:MQT|ETO|SO|S|R|O|C|T)?\s*\d{2,3}\s*[X×]\s*\d{2,3}\b/);
       const dimension = dimensionMatch
         ? dimensionMatch[0].replace(/\s+/g, '').replace(/[X×]/g, 'x')
         : '';
 
-      const dessin = findValueAfterLabel(['DESSIN', 'DESIGN'], value => {
-        const m = value.match(/\b[A-Z0-9_-]{3,12}\b/);
-        return m ? m[0] : '';
-      });
-
-      const couleur = findValueAfterLabel(['COULEUR', 'COLOR'], value => {
-        const v = value.replace(/^(?:COULEUR|COLOR)\s*/i, '').trim();
-        if (!v || fieldLabel.test(v)) return '';
-        const m = v.match(/\b(?:ECRU(?:[_ ]GRIS)?|BORDEAUX|BEIGE|GRIS|NOIR|BLANC|ROUGE|BLEU|VERT|MARRON|CREME|IVOIRE|TAUPE|MULTICOLORE|ANTHRACITE)\b/);
-        return m ? m[0].replace(/\s+/g, '_') : (/^[A-Z][A-Z_-]{2,24}$/.test(v) ? v : '');
-      });
-
-      // Type is the product family (TAPIS / ENS TAPIS / ENS DL), not the model name.
-      let type = '';
       const typeMatch = allText.match(/\b(ENS\s+TAPIS|ENS\s+DL|TAPIS)\b/);
-      if (typeMatch) type = typeMatch[1].replace(/\s+/g, ' ');
-      if (!type) {
-        type = findValueAfterLabel(['TYPE'], value => {
-          const m = value.match(/\b(ENS\s+TAPIS|ENS\s+DL|TAPIS)\b/);
-          return m ? m[1].replace(/\s+/g, ' ') : '';
+      const type = typeMatch ? typeMatch[1].replace(/\s+/g, ' ') : '';
+
+      const modelFromHint = modelHint && /^[A-Z][A-Z0-9_-]{1,24}$/.test(modelHint) ? modelHint : '';
+      const modelFromText = ['ECLAT','SAHAR','DIADEME','NOMADE','SILKAR','MANISA']
+        .find(name => new RegExp('\\b' + name + '\\b').test(allText)) || '';
+      const denominationFromLabel = findValueAfterLabel(['DENOMINATION','DESIGNATION'], value => {
+        const token = value.match(/\b[A-Z][A-Z0-9_-]{1,24}\b/);
+        return token ? token[0] : '';
+      });
+      const denomination = modelFromHint || modelFromText || denominationFromLabel;
+
+      const colorNames = ['ECRU_GRIS','ECRU GRIS','ECRU','BORDEAUX','BEIGE','GRIS','NOIR','BLANC','ROUGE','BLEU','VERT','MARRON','CREME','IVOIRE','TAUPE','MULTICOLORE','ANTHRACITE'];
+      let couleur = colorNames.find(name => allText.includes(name)) || '';
+      if (couleur.includes(' ')) couleur = couleur.replace(/\s+/g, '_');
+      if (!couleur) {
+        couleur = findValueAfterLabel(['COULEUR','COLOR'], value => {
+          const token = value.match(/\b[A-Z][A-Z_-]{2,24}\b/);
+          return token ? token[0] : '';
         });
       }
 
-      // The model name belongs in Dénomination. The operator-entered model hint
-      // is authoritative for a batch; otherwise read the value after its label.
-      const denominationFromLabel = findValueAfterLabel(['DENOMINATION', 'DESIGNATION'], value => {
-        const v = value.replace(/^(?:DENOMINATION|DESIGNATION)\s*/i, '').trim();
-        if (!v || fieldLabel.test(v)) return '';
-        const token = v.match(/\b[A-Z][A-Z0-9_-]{1,24}\b/);
-        return token ? token[0] : '';
-      });
-      const knownModel = allText.match(/\b(ECLAT|SAHAR|DIADEME|NOMADE|SILKAR|MANISA)\b/);
-      const denomination = modelHint || denominationFromLabel || (knownModel ? knownModel[1] : '');
+      // Drawing IDs are mixed letter/digit tokens, e.g. E866D, HO791, F5634.
+      const drawingTokens = [...new Set((allText.match(/\b[A-Z0-9]{4,8}\b/g) || []))];
+      const dessin = findValueAfterLabel(['DESSIN','DESIGN'], value => {
+        const m = value.match(/\b[A-Z0-9]{4,8}\b/);
+        return m ? m[0] : '';
+      }) || drawingTokens.find(token =>
+        /[A-Z]/.test(token) && /\d/.test(token) &&
+        token !== type.replace(/\s/g,'') && token !== dimension.replace(/[^A-Z0-9]/g,'') &&
+        !['TAPIS','DENOMINATION','DIMENSION','DESSIN','COULEUR','COMPOSITION','REFERENCE'].includes(token)
+      ) || '';
 
-      // The accepted identifier is the printed number next to the QR code.
-      // Ignore long/vertical barcode numbers (commonly beginning with 26).
-      const numberCandidates = [...new Set((combinedText.match(/\d[\d\s]{8,16}\d/g) || [])
-        .map(x => x.replace(/\s/g, '')).filter(x => /^\d{11,12}$/.test(x)))];
-      const qrSideNumber = numberCandidates.find(value => /^91\d{9,10}$/.test(value));
-      const code = qrSideNumber || '';
-
-      setTicketDraft({
-        type,
-        denomination,
-        dimension,
-        dessin,
-        couleur,
-        code_barres: code
-      });
+      // The accepted identifier is the 11- or 12-digit number printed beside the QR.
+      // OCR may insert spaces between digits, so inspect both original and compact text.
+      const digitRuns = [...new Set((combinedText.match(/\d[\d\s.-]{8,18}\d/g) || [])
+        .map(value => value.replace(/\D/g, '')))];
+      const qrSideNumber = digitRuns.find(value => /^91\d{9,10}$/.test(value))
+        || (compactText.match(/91\d{9,10}/) || [''])[0];
+      const code = qrSideNumber;
+      setTicketDraft({ type, denomination, dimension, dessin, couleur, code_barres: code });
       const found = [type, denomination, dimension, dessin, couleur, code].filter(Boolean).length;
       setTicketMessage('تمت القراءة السريعة: ' + found + '/6 خانات' + (modelHint ? ' — المودال: ' + modelHint : '') + '. راجع القيم قبل الحفظ.');
     } catch (e) {
