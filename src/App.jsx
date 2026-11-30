@@ -3168,9 +3168,10 @@ export default function App() {
 
       const clean = value => String(value || '').toUpperCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^A-Z0-9%+./: x×-]/g, ' ').replace(/\s+/g, ' ').trim();
+        .replace(/[^A-Z0-9%+./:_ x×-]/g, ' ').replace(/\s+/g, ' ').trim();
       const lines = combinedText.split(/\r?\n/).map(clean).filter(Boolean);
       const allText = clean(combinedText);
+      const fieldLabel = /^(TYPE|DENOMINATION|DENOMINATION|DESIGNATION|DIMENSION|DESSIN|DESIGN|COULEUR|COLOR|COMPOSITION|REFERENCE|REF|CODE.?BARRES?)\b/;
       const findValueAfterLabel = (labels, validator) => {
         const labelRe = new RegExp('\\b(?:' + labels.join('|') + ')\\b', 'i');
         for (let i = 0; i < lines.length; i++) {
@@ -3178,7 +3179,7 @@ export default function App() {
           const sameLine = lines[i].replace(labelRe, '').replace(/^[: -]+/, '').trim();
           if (sameLine && validator(sameLine)) return validator(sameLine);
           for (let j = i + 1; j < Math.min(lines.length, i + 3); j++) {
-            if (/^(TYPE|DENOMINATION|DIMENSION|DESSIN|COULEUR|COMPOSITION|REFERENCE)/.test(lines[j])) break;
+            if (fieldLabel.test(lines[j])) break;
             const candidate = validator(lines[j]);
             if (candidate) return candidate;
           }
@@ -3186,43 +3187,52 @@ export default function App() {
         return '';
       };
 
-      const dimensionMatch = allText.match(/\bT?\s*\d{2,3}\s*[X×]\s*\d{2,3}\s*(?:CM)?\b/);
-      const dimension = dimensionMatch ? dimensionMatch[0].replace(/^T\s*/i, '').replace(/\s*CM$/i, '').replace(/\s/g, '').replace(/[X×]/g, 'x') : '';
+      // Preserve the dimension's leading shape/type marker (R, T, O, MQT, etc.).
+      const dimensionMatch = allText.match(/\b(?:MQT|ETO|SO|S|R|O|C|T)?\s*\d{2,3}\s*[X×]\s*\d{2,3}\b/);
+      const dimension = dimensionMatch
+        ? dimensionMatch[0].replace(/\s+/g, '').replace(/[X×]/g, 'x')
+        : '';
+
       const dessin = findValueAfterLabel(['DESSIN', 'DESIGN'], value => {
-        const m = value.match(/\b[A-Z0-9]{3,10}\b/);
+        const m = value.match(/\b[A-Z0-9_-]{3,12}\b/);
         return m ? m[0] : '';
       });
+
       const couleur = findValueAfterLabel(['COULEUR', 'COLOR'], value => {
         const v = value.replace(/^(?:COULEUR|COLOR)\s*/i, '').trim();
-        if (!v || /^(TYPE|DESSIN|DIMENSION|DENOMINATION)/.test(v)) return '';
-        const m = v.match(/\b(?:BORDEAUX|BEIGE|GRIS|NOIR|BLANC|ROUGE|BLEU|VERT|MARRON|CREME|IVOIRE|TAUPE|MULTICOLORE|ANTHRACITE)\b/);
-        return m ? m[0] : (/^[A-Z][A-Z -]{2,20}$/.test(v) ? v : '');
-      });
-      const denomination = /\bTAPIS\b/.test(allText) ? 'TAPIS' : findValueAfterLabel(['DENOMINATION', 'DESIGNATION'], value => {
-        const m = value.match(/\bTAPIS\b|\bENSEMBLE\b/);
-        return m ? m[0] : '';
+        if (!v || fieldLabel.test(v)) return '';
+        const m = v.match(/\b(?:ECRU(?:_GRIS)?|BORDEAUX|BEIGE|GRIS|NOIR|BLANC|ROUGE|BLEU|VERT|MARRON|CREME|IVOIRE|TAUPE|MULTICOLORE|ANTHRACITE)\b/);
+        return m ? m[0] : (/^[A-Z][A-Z_-]{2,24}$/.test(v) ? v : '');
       });
 
-      // On this label TEPIDOR is the brand; SAHAR immediately following it
-      // is the product type. Never mistake the brand itself for Type.
+      // Type is the product family (TAPIS / ENS TAPIS / ENS DL), not the model name.
       let type = '';
-      for (let i = 0; i < lines.length; i++) {
-        if (/\bTEPIDOR\b/.test(lines[i])) {
-          for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
-            const candidate = lines[j].match(/\b(SAHAR|SILKAR|ECLAT|MANISA)\b/);
-            if (candidate) { type = candidate[1]; break; }
-          }
-          if (type) break;
-        }
-      }
+      const typeMatch = allText.match(/\b(ENS\s+TAPIS|ENS\s+DL|TAPIS)\b/);
+      if (typeMatch) type = typeMatch[1].replace(/\s+/g, ' ');
       if (!type) {
-        const knownType = allText.match(/\b(SAHAR|SILKAR|ECLAT|MANISA)\b/);
-        type = knownType ? knownType[1] : '';
+        type = findValueAfterLabel(['TYPE'], value => {
+          const m = value.match(/\b(ENS\s+TAPIS|ENS\s+DL|TAPIS)\b/);
+          return m ? m[1].replace(/\s+/g, ' ') : '';
+        });
       }
 
-      const codeCandidates = [...new Set((combinedText.match(/\d[\d\s]{8,18}\d/g) || [])
-        .map(x => x.replace(/\s/g, '')).filter(x => /^\d{10,14}$/.test(x)))];
-      const code = codeCandidates.sort((a, b) => b.length - a.length)[0] || '';
+      // The model name belongs in Dénomination. The operator-entered model hint
+      // is authoritative for a batch; otherwise read the value after its label.
+      const denominationFromLabel = findValueAfterLabel(['DENOMINATION', 'DESIGNATION'], value => {
+        const v = value.replace(/^(?:DENOMINATION|DESIGNATION)\s*/i, '').trim();
+        if (!v || fieldLabel.test(v)) return '';
+        const token = v.match(/\b[A-Z][A-Z0-9_-]{1,24}\b/);
+        return token ? token[0] : '';
+      });
+      const knownModel = allText.match(/\b(ECLAT|SAHAR|DIADEME|NOMADE|SILKAR|MANISA)\b/);
+      const denomination = modelHint || denominationFromLabel || (knownModel ? knownModel[1] : '');
+
+      // The accepted identifier is the printed number next to the QR code.
+      // Ignore long/vertical barcode numbers (commonly beginning with 26).
+      const numberCandidates = [...new Set((combinedText.match(/\d[\d\s]{8,16}\d/g) || [])
+        .map(x => x.replace(/\s/g, '')).filter(x => /^\d{11,12}$/.test(x)))];
+      const qrSideNumber = numberCandidates.find(value => /^91\d{9,10}$/.test(value));
+      const code = qrSideNumber || '';
 
       setTicketDraft({
         type,
