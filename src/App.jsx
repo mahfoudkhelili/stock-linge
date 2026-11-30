@@ -3098,162 +3098,46 @@ export default function App() {
     const photoUrl = URL.createObjectURL(file);
     setTicketPhoto(photoUrl);
     setTicketBusy(true);
-    setTicketMessage('قراءة سريعة للتيكي…');
+    setTicketMessage('تحليل التيكي بالذكاء البصري…');
     try {
-      if (!window.Tesseract) await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-        script.onload = resolve;
-        script.onerror = () => reject(new Error('Impossible de charger le moteur OCR.'));
-        document.head.appendChild(script);
+      const image = new Image();
+      image.src = photoUrl;
+      await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
+      const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('تعذر تجهيز الصورة. جرّب صورة أخرى.');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const imageBase64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+      if (!imageBase64) throw new Error('تعذر تحويل الصورة للإرسال.');
+      const { data, error } = await supabase.functions.invoke('tapis-ticket-vision', {
+        body: { imageBase64, mimeType: 'image/jpeg', modelHint: String(ticketModel || '').trim() }
       });
-
-      const img = new Image();
-      img.src = photoUrl;
-      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; });
-
-      // Prepare a high-resolution grayscale image while preserving light print.
-      // Run several Tesseract page-segmentation modes: labels are arranged in
-      // separate blocks, so a single uniform-block pass often misses most fields.
-      const makeVariant = (rotation) => {
-        const swap = Math.abs(rotation) === 90;
-        const scale = Math.min(2.8, 2400 / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round((swap ? img.height : img.width) * scale);
-        canvas.height = Math.round((swap ? img.width : img.height) * scale);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate(rotation * Math.PI / 180);
-        ctx.drawImage(img, -img.width * scale / 2, -img.height * scale / 2, img.width * scale, img.height * scale);
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        for (let i = 0; i < pixels.data.length; i += 4) {
-          const gray = 0.299 * pixels.data[i] + 0.587 * pixels.data[i + 1] + 0.114 * pixels.data[i + 2];
-          const adjusted = Math.max(0, Math.min(255, (gray - 105) * 1.12 + 132));
-          pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = adjusted;
-        }
-        ctx.putImageData(pixels, 0, 0);
-        return canvas;
+      if (error) {
+        let detail = error.message || 'فشل الاتصال بخدمة القراءة الذكية.';
+        try { if (error.context && typeof error.context.json === 'function') { const body = await error.context.json(); detail = body.error || body.message || detail; } } catch {}
+        throw new Error(detail);
+      }
+      if (!data || !data.fields) throw new Error(data?.error || 'لم ترجع خدمة الرؤية معلومات صالحة.');
+      const fields = data.fields;
+      const draft = {
+        type: String(fields.type || '').trim(),
+        denomination: String(fields.denomination || '').trim(),
+        dimension: String(fields.dimension || '').trim(),
+        dessin: String(fields.dessin || '').trim(),
+        couleur: String(fields.couleur || '').trim(),
+        code_barres: String(fields.code_barres || '').replace(/\\s+/g, '').trim()
       };
-
-      // Keep the OCR engine and language model cached between ticket scans.
-      if (!tapisTicketOcrWorkerPromise) {
-        tapisTicketOcrWorkerPromise = window.Tesseract.createWorker('eng').catch(error => {
-          tapisTicketOcrWorkerPromise = null;
-          throw error;
-        });
-      }
-      const ocrWorker = await tapisTicketOcrWorkerPromise;
-      const runOcrSet = async (canvas) => {
-        const attempts = [];
-        for (const psm of ['11', '6', '4']) {
-          await ocrWorker.setParameters({
-            tessedit_pageseg_mode: psm,
-            preserve_interword_spaces: '1',
-            user_defined_dpi: '300'
-          });
-          const result = await ocrWorker.recognize(canvas);
-          const text = String(result.data.text || '').toUpperCase().replace(/[–—]/g, '-');
-          const confidence = Number(result.data.confidence) || 0;
-          const score = text.replace(/\s/g, '').length + confidence * 1.5;
-          attempts.push({ result, text, confidence, score });
-        }
-        return attempts.sort((a, b) => b.score - a.score)[0];
-      };
-
-      let chosen = await runOcrSet(makeVariant(0));
-      if (chosen.confidence < 55 || chosen.text.replace(/\s/g, '').length < 45) {
-        const rotated = await runOcrSet(makeVariant(img.width > img.height ? -90 : 90));
-        if (rotated.score > chosen.score) chosen = rotated;
-      }
-      const chosenResult = chosen.result;
-      const chosenText = chosen.text;
-      const combinedText = chosenText;
-      if (!combinedText.trim()) throw new Error('لم أستطع قراءة النص من الصورة. جرّب صورة أوضح.');
-      const modelHint = String(ticketModel || '').trim().toUpperCase();
-      // The selected model is kept as context for the current batch. It is
-      // deliberately not written into Type or any other ticket field.
-      if (modelHint && !combinedText.includes(modelHint)) {
-        setTicketMessage('نقرأ التيكي مع اعتماد المودال ' + modelHint + ' كمرجع…');
-      }
-
-      const clean = value => String(value || '').toUpperCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^A-Z0-9%+./:_ x×-]/g, ' ').replace(/\s+/g, ' ').trim();
-      const lines = combinedText.split(/\r?\n/).map(clean).filter(Boolean);
-      const allText = clean(combinedText);
-      const compactText = allText.replace(/[^A-Z0-9]/g, '');
-      const fieldLabel = /^(TYPE|DENOMINATION|DESIGNATION|DIMENSION|DESSIN|DESIGN|COULEUR|COLOR|COMPOSITION|REFERENCE|REF|CODE.?BARRES?)\b/;
-      const findValueAfterLabel = (labels, validator) => {
-        const labelRe = new RegExp('\\b(?:' + labels.join('|') + ')\\b', 'i');
-        for (let i = 0; i < lines.length; i++) {
-          if (!labelRe.test(lines[i])) continue;
-          const sameLine = lines[i].replace(labelRe, '').replace(/^[: -]+/, '').trim();
-          if (sameLine && validator(sameLine)) return validator(sameLine);
-          for (let j = i + 1; j < Math.min(lines.length, i + 3); j++) {
-            if (fieldLabel.test(lines[j])) break;
-            const candidate = validator(lines[j]);
-            if (candidate) return candidate;
-          }
-        }
-        return '';
-      };
-
-      // Identify the six values from the printed content, even when labels are absent.
-      const dimensionMatch = allText.match(/\b(?:MQT|ETO|SO|S|R|O|C|T)?\s*\d{2,3}\s*[X×]\s*\d{2,3}\b/);
-      const dimension = dimensionMatch
-        ? dimensionMatch[0].replace(/\s+/g, '').replace(/[X×]/g, 'x')
-        : '';
-
-      const typeMatch = allText.match(/\b(ENS\s+TAPIS|ENS\s+DL|TAPIS)\b/);
-      const type = typeMatch ? typeMatch[1].replace(/\s+/g, ' ') : '';
-
-      const modelFromHint = modelHint && /^[A-Z][A-Z0-9_-]{1,24}$/.test(modelHint) ? modelHint : '';
-      const modelFromText = ['ECLAT','SAHAR','DIADEME','NOMADE','SILKAR','MANISA']
-        .find(name => new RegExp('\\b' + name + '\\b').test(allText)) || '';
-      const denominationFromLabel = findValueAfterLabel(['DENOMINATION','DESIGNATION'], value => {
-        const token = value.match(/\b[A-Z][A-Z0-9_-]{1,24}\b/);
-        return token ? token[0] : '';
-      });
-      const denomination = modelFromHint || modelFromText || denominationFromLabel;
-
-      const colorNames = ['ECRU_GRIS','ECRU GRIS','ECRU','BORDEAUX','BEIGE','GRIS','NOIR','BLANC','ROUGE','BLEU','VERT','MARRON','CREME','IVOIRE','TAUPE','MULTICOLORE','ANTHRACITE'];
-      let couleur = colorNames.find(name => allText.includes(name)) || '';
-      if (couleur.includes(' ')) couleur = couleur.replace(/\s+/g, '_');
-      if (!couleur) {
-        couleur = findValueAfterLabel(['COULEUR','COLOR'], value => {
-          const token = value.match(/\b[A-Z][A-Z_-]{2,24}\b/);
-          return token ? token[0] : '';
-        });
-      }
-
-      // Drawing IDs are mixed letter/digit tokens, e.g. E866D, HO791, F5634.
-      const drawingTokens = [...new Set((allText.match(/\b[A-Z0-9]{4,8}\b/g) || []))];
-      const dessin = findValueAfterLabel(['DESSIN','DESIGN'], value => {
-        const m = value.match(/\b[A-Z0-9]{4,8}\b/);
-        return m ? m[0] : '';
-      }) || drawingTokens.find(token =>
-        /[A-Z]/.test(token) && /\d/.test(token) &&
-        token !== type.replace(/\s/g,'') && token !== dimension.replace(/[^A-Z0-9]/g,'') &&
-        !['TAPIS','DENOMINATION','DIMENSION','DESSIN','COULEUR','COMPOSITION','REFERENCE'].includes(token)
-      ) || '';
-
-      // The accepted identifier is the 11- or 12-digit number printed beside the QR.
-      // OCR may insert spaces between digits, so inspect both original and compact text.
-      const digitRuns = [...new Set((combinedText.match(/\d[\d\s.-]{8,18}\d/g) || [])
-        .map(value => value.replace(/\D/g, '')))];
-      const qrSideNumber = digitRuns.find(value => /^91\d{9,10}$/.test(value))
-        || (compactText.match(/91\d{9,10}/) || [''])[0];
-      const code = qrSideNumber;
-      setTicketDraft({ type, denomination, dimension, dessin, couleur, code_barres: code });
-      const found = [type, denomination, dimension, dessin, couleur, code].filter(Boolean).length;
-      setTicketMessage('تمت القراءة السريعة: ' + found + '/6 خانات' + (modelHint ? ' — المودال: ' + modelHint : '') + '. راجع القيم قبل الحفظ.');
+      setTicketDraft(draft);
+      const found = Object.values(draft).filter(Boolean).length;
+      const notes = Array.isArray(data.review) ? data.review.filter(Boolean) : [];
+      setTicketMessage('قراءة Gemini Vision: ' + found + '/6 خانات' + (notes.length ? ' — راجع خصوصاً: ' + notes.join('، ') : '') + '. راجع القيم قبل الحفظ.');
     } catch (e) {
       setTicketMessage(e.message || 'تعذرت قراءة الصورة؛ يمكنك إدخال المعلومات يدوياً.');
-    } finally {
-      setTicketBusy(false);
-    }
+    } finally { setTicketBusy(false); }
   }
   async function saveTapisTicket() {
     const v=Object.fromEntries(Object.entries(ticketDraft).map(([k,x])=>[k,String(x||'').trim()]));
