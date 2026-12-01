@@ -3093,7 +3093,7 @@ export default function App() {
     if(error) setTicketMessage('Erreur : '+error.message); else setTapisTickets(data||[]);
   }
   async function readTapisTicket(file) {
-    if (!file) return;
+    if (!file || ticketBusy) return;
     if (ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);
     const photoUrl = URL.createObjectURL(file);
     setTicketPhoto(photoUrl);
@@ -3103,7 +3103,7 @@ export default function App() {
       const image = new Image();
       image.src = photoUrl;
       await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
-      const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
+      const scale = Math.min(1, 2000 / Math.max(image.width, image.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(image.width * scale));
       canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -3111,7 +3111,7 @@ export default function App() {
       if (!ctx) throw new Error('تعذر تجهيز الصورة. جرّب صورة أخرى.');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const imageBase64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+      const imageBase64 = canvas.toDataURL('image/jpeg', 0.86).split(',')[1];
       if (!imageBase64) throw new Error('تعذر تحويل الصورة للإرسال.');
       const { data, error } = await supabase.functions.invoke('tapis-ticket-vision', {
         body: { imageBase64, mimeType: 'image/jpeg', modelHint: String(ticketModel || '').trim() }
