@@ -3143,11 +3143,24 @@ export default function App() {
     const v=Object.fromEntries(Object.entries(ticketDraft).map(([k,x])=>[k,String(x||'').trim()]));
     if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل جميع الخانات.');return;}
     if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف المطبوع بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
-    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id').eq('code_barres',v.code_barres).maybeSingle();
-    if(check){setTicketMessage('تعذر التحقق: '+check.message);return;}
-    if(old){setTicketMessage('هذا التيكي مسجل من قبل، لم تتم إضافة تكرار.');return;}
+    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres').eq('code_barres',v.code_barres).maybeSingle();
+    if(check){setTicketMessage('تعذر التحقق من رقم التيكي: '+check.message);return;}
+    if(old){
+      const fields=['type','denomination','dimension','dessin','couleur'];
+      const differences=fields.filter(key=>String(old[key]||'').trim().toLowerCase()!==String(v[key]||'').trim().toLowerCase());
+      if(differences.length){
+        const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur'};
+        setTicketMessage('تنبيه: رقم QR هذا مسجل من قبل، لكن توجد معلومات مختلفة ('+differences.map(key=>labels[key]).join('، ')+'). لم تتم إضافة سجل جديد؛ راجع التيكي المسجل.');
+      } else {
+        setTicketMessage('هذا التيكي مسجل بنفس المعلومات من قبل. لم تتم إضافة تكرار.');
+      }
+      return;
+    }
     const {error}=await supabase.from('tapis_ticket_catalog').insert({...v,created_by:user.id,source_label:'image'});
-    if(error){setTicketMessage('فشل الحفظ: '+error.message);return;}
+    if(error){
+      setTicketMessage(error.code==='23505'?'هذا رقم QR مسجل من قبل؛ لم تتم إضافة تكرار.':'فشل الحفظ: '+error.message);
+      return;
+    }
     // The image is processed locally only; after the database confirms the
     // text fields were saved, release the preview URL and clear the file input.
     if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);
