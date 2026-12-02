@@ -3119,7 +3119,7 @@ export default function App() {
     let uploaded=0;let failed=[];
     for(const original of selected){
       try{
-        if(!/^image\\/(jpeg|png|webp)$/i.test(original.type)) throw new Error('صيغة غير مدعومة');
+        if(!/^image\/(jpeg|png|webp)$/i.test(original.type)) throw new Error('صيغة غير مدعومة');
         const objectUrl=URL.createObjectURL(original);
         let blob;
         try{
@@ -3149,7 +3149,7 @@ export default function App() {
     const raw=ticketQueueDrafts[row.id]||row.extracted_fields||{};
     const v=Object.fromEntries(['type','denomination','dimension','dessin','couleur','code_barres'].map(k=>[k,String(raw[k]||'').trim()]));
     if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل الخانات الستة قبل الحفظ.');return;}
-    if(!/^\\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
+    if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
     const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres').eq('code_barres',v.code_barres).maybeSingle();
     if(check){setTicketMessage('تعذر التحقق من QR: '+check.message);return;}
     if(old){
