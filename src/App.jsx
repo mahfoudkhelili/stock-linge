@@ -3112,6 +3112,25 @@ export default function App() {
     setTicketQueueDrafts(old=>{const next={...old};for(const row of rows)if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:'',...(row.extracted_fields||{})};return next;});
     setTicketQueueBusy(false);
   }
+  async function retryQueuedTapisTicket(row) {
+    if (!['ready','failed'].includes(row.status)) return;
+    if (!window.confirm('هل تريد إعادة قراءة نفس الصورة بواسطة Gemini؟')) return;
+    setTicketQueueDeleting(old=>({...old,[row.id]:true}));
+    try {
+      const {data,error}=await supabase.from('tapis_ticket_queue').update({
+        status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),
+        extracted_fields:null,review:[],error_message:null,processed_at:null,updated_at:new Date().toISOString()
+      }).eq('id',row.id).eq('status',row.status).select('id').maybeSingle();
+      if(error||!data) throw error||new Error('تغيرت حالة الصورة؛ حدّث الطابور وحاول مجدداً.');
+      setTicketQueueDrafts(old=>({...old,[row.id]:{type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''}}));
+      setTicketMessage('تمت إعادة الصورة إلى الطابور. سيعيد Gemini قراءة نفس الصورة تلقائياً.');
+      await loadTapisTicketQueue();
+    } catch(error) {
+      setTicketMessage('تعذرت إعادة القراءة: '+(error?.message||'خطأ غير معروف'));
+    } finally {
+      setTicketQueueDeleting(old=>({...old,[row.id]:false}));
+    }
+  }
   async function deleteQueuedTapisTicket(row) {
     const deletableStatuses = ['pending','ready','failed','cleanup_pending','deleting'];
     if (!deletableStatuses.includes(row.status)) return;
@@ -3138,7 +3157,7 @@ export default function App() {
       }
       const {error:deleteError}=await supabase.from('tapis_ticket_queue').delete().eq('id',row.id).eq('status','deleting');
       if (deleteError) {
-        setTicketMessage('حُذفت الصورة من التخزين، لكن تعذر حذف سجلها من قاعدة البيانات. اضغط حذف مرة أخرى لإكمال العملية.');
+        setTicketMessage('حُذفت الصورة من التخزين، لكن تعذر حذف سجلها من قاعدة البيانات. اضغط × مرة أخرى لإكمال العملية.');
         await loadTapisTicketQueue();
         return;
       }
@@ -5628,16 +5647,19 @@ export default function App() {
                   <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button></div>
                   {ticketQueue.map(row=><div key={row.id} style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:10,padding:12,marginTop:10}}>
                     <div style={{display:'flex',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
-                      {row.preview_url&&<img src={row.preview_url} alt="صورة التيكي" style={{width:110,height:110,objectFit:'contain',borderRadius:8}}/>}
+                      {row.preview_url&&<div style={{position:'relative',width:110,height:110,flex:'0 0 110px'}}>
+                        <img src={row.preview_url} alt="صورة التيكي" style={{width:'100%',height:'100%',objectFit:'contain',borderRadius:8}}/>
+                        <button type="button" aria-label="حذف الصورة من الطابور" title={row.status==='processing'?'لا يمكن الحذف أثناء التحليل':'حذف الصورة'} onClick={()=>deleteQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]||row.status==='processing'||!['pending','ready','failed','cleanup_pending','deleting'].includes(row.status)} style={{position:'absolute',top:3,right:3,width:25,height:25,padding:0,border:0,borderRadius:'50%',background:'#dc2626',color:'#fff',fontSize:19,fontWeight:800,lineHeight:'22px',cursor:'pointer',opacity:(ticketQueueDeleting[row.id]||row.status==='processing')?0.55:1,boxShadow:'0 1px 5px rgba(0,0,0,.25)'}}>×</button>
+                      </div>
                       <div style={{flex:1,minWidth:180}}><strong>{row.model_hint||'تيكي'}</strong><div className="ls-muted">الحالة: {({pending:'في انتظار التحليل',processing:'Gemini يحلل الصورة…',ready:'جاهز للمراجعة',failed:'فشل التحليل — الصورة محفوظة',cleanup_pending:'تم الحفظ — حذف الصورة قيد المحاولة',deleting:'جاري حذف الصورة…',saved:'تم الحفظ وحذف الصورة'})[row.status]||row.status}</div>{row.error_message&&<div style={{color:'#b45309',fontSize:13}}>{row.error_message}</div>}{row.review?.length>0&&<div className="ls-muted">راجع: {row.review.join('، ')}</div>}</div>
                     </div>
                     {row.status==='ready'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9,marginTop:12}}>
                       { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:4,fontWeight:600}}>{label}<input style={styles.field} value={ticketQueueDrafts[row.id]?.[k]??row.extracted_fields?.[k]??''} onChange={e=>setTicketQueueDrafts(old=>({...old,[row.id]:{...(old[row.id]||row.extracted_fields),[k]:e.target.value}}))}/></label>)}
                     </div>}
                     {row.status==='ready'&&<button type="button" style={{...styles.button,marginTop:10}} onClick={()=>saveQueuedTapisTicket(row)}>مراجعة وحفظ التيكي</button>}
-                    {row.status==='failed'&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={async()=>{await supabase.from('tapis_ticket_queue').update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),error_message:null}).eq('id',row.id);await loadTapisTicketQueue();}}>إعادة المحاولة</button>}
-                    {['pending','ready','failed','cleanup_pending','deleting'].includes(row.status)&&<button type="button" style={{...styles.secondary,marginTop:10,marginLeft:8,borderColor:'#dc2626',color:'#dc2626'}} onClick={()=>deleteQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الحذف…':'حذف الصورة'}</button>}
+                    {(['failed','ready'].includes(row.status)&&(row.status==='failed'||['type','denomination','dimension','dessin','couleur','code_barres'].some(k=>!String((ticketQueueDrafts[row.id]||row.extracted_fields||{})[k]||'').trim())))&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={()=>retryQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الإرسال…':'↻ إعادة قراءة البيانات'}</button>}
                     {row.status==='processing'&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>لا يمكن حذفها أثناء تحليل Gemini.</span>}
+                    {row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>الصورة محفوظة وستُعاد معالجتها بعد تجدد الحصة اليومية.</span>}
                   </div>)}
                 </div>
                 <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:10}}>
