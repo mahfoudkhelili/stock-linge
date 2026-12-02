@@ -670,6 +670,11 @@ export default function App() {
   const [ticketPhoto, setTicketPhoto] = useState('');
   const [ticketMessage, setTicketMessage] = useState('');
   const [ticketBusy, setTicketBusy] = useState(false);
+  const [ticketQueue, setTicketQueue] = useState([]);
+  const [ticketQueueBusy, setTicketQueueBusy] = useState(false);
+  const [ticketQueueUploading, setTicketQueueUploading] = useState(false);
+  const [ticketQueueDrafts, setTicketQueueDrafts] = useState({});
+  const ticketBatchRef = useRef(null);
   const ticketFileRef = useRef(null);
   const ticketCameraFileRef = useRef(null);
   const [printSettings, setPrintSettings] = useState({ invoice_width_cm: 10, invoice_height_cm: 15, label_width_cm: 5, label_height_cm: 3 });
@@ -3092,6 +3097,76 @@ export default function App() {
     const {data,error}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres,created_at').order('created_at',{ascending:false}).limit(500);
     if(error) setTicketMessage('Erreur : '+error.message); else setTapisTickets(data||[]);
   }
+
+  async function loadTapisTicketQueue() {
+    setTicketQueueBusy(true);
+    const {data,error}=await supabase.from('tapis_ticket_queue').select('*').order('created_at',{ascending:false}).limit(100);
+    if(error){setTicketMessage('تعذر تحميل طابور الصور: '+error.message);setTicketQueueBusy(false);return;}
+    const rows=await Promise.all((data||[]).map(async row=>{
+      if(!row.storage_path || ['saved'].includes(row.status)) return row;
+      const {data:signed}=await supabase.storage.from('tapis-ticket-queue').createSignedUrl(row.storage_path,3600);
+      return {...row,preview_url:signed?.signedUrl||''};
+    }));
+    setTicketQueue(rows);
+    setTicketQueueDrafts(old=>{const next={...old};for(const row of rows)if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:'',...(row.extracted_fields||{})};return next;});
+    setTicketQueueBusy(false);
+  }
+  async function uploadTapisTicketBatch(files) {
+    const selected=Array.from(files||[]);
+    if(!selected.length || ticketQueueUploading) return;
+    if(!user?.id){setTicketMessage('يلزم تسجيل الدخول قبل رفع الصور.');return;}
+    setTicketQueueUploading(true);setTicketMessage('جاري رفع الصور وإضافتها إلى طابور التحليل…');
+    let uploaded=0;let failed=[];
+    for(const original of selected){
+      try{
+        if(!/^image\\/(jpeg|png|webp)$/i.test(original.type)) throw new Error('صيغة غير مدعومة');
+        const objectUrl=URL.createObjectURL(original);
+        let blob;
+        try{
+          const img=new Image();img.src=objectUrl;
+          await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;});
+          const scale=Math.min(1,2000/Math.max(img.width,img.height));
+          const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+          const ctx=canvas.getContext('2d');if(!ctx)throw new Error('تعذر تجهيز الصورة');
+          ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+          blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.84));
+          if(!blob)throw new Error('تعذر ضغط الصورة');
+        }finally{URL.revokeObjectURL(objectUrl);}
+        const path=user.id+'/'+crypto.randomUUID()+'.jpg';
+        const {error:uploadError}=await supabase.storage.from('tapis-ticket-queue').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+        if(uploadError)throw uploadError;
+        const {error:insertError}=await supabase.from('tapis_ticket_queue').insert({user_id:user.id,storage_path:path,model_hint:String(ticketModel||'').trim(),status:'pending'});
+        if(insertError){await supabase.storage.from('tapis-ticket-queue').remove([path]);throw insertError;}
+        uploaded++;
+      }catch(error){failed.push(original.name+': '+(error?.message||'خطأ'));}
+    }
+    setTicketQueueUploading(false);
+    setTicketMessage('تم رفع '+uploaded+' صورة وإضافتها للطابور.'+(failed.length?' فشل '+failed.length+': '+failed.slice(0,3).join(' | '):' يبدأ Gemini التحليل تلقائياً بالتتابع.'));
+    if(ticketBatchRef.current)ticketBatchRef.current.value='';
+    await loadTapisTicketQueue();
+  }
+  async function saveQueuedTapisTicket(row) {
+    const raw=ticketQueueDrafts[row.id]||row.extracted_fields||{};
+    const v=Object.fromEntries(['type','denomination','dimension','dessin','couleur','code_barres'].map(k=>[k,String(raw[k]||'').trim()]));
+    if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل الخانات الستة قبل الحفظ.');return;}
+    if(!/^\\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
+    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres').eq('code_barres',v.code_barres).maybeSingle();
+    if(check){setTicketMessage('تعذر التحقق من QR: '+check.message);return;}
+    if(old){
+      const keys=['type','denomination','dimension','dessin','couleur'];
+      const diff=keys.filter(k=>String(old[k]||'').trim().toLowerCase()!==String(v[k]||'').trim().toLowerCase());
+      const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur'};
+      setTicketMessage(diff.length?'QR مسجل بمعلومات مختلفة ('+diff.map(k=>labels[k]).join('، ')+'). لم نحفظ ولم نحذف الصورة.':'هذا التيكي مسجل من قبل. لم نحفظ ولم نحذف الصورة.');
+      return;
+    }
+    const {data:inserted,error:insertError}=await supabase.from('tapis_ticket_catalog').insert({...v,created_by:user.id,source_label:'image'}).select('id').single();
+    if(insertError){setTicketMessage(insertError.code==='23505'?'رقم QR مسجل من قبل؛ الصورة باقية في الطابور.':'فشل الحفظ؛ الصورة باقية: '+insertError.message);return;}
+    const {error:removeError}=await supabase.storage.from('tapis-ticket-queue').remove([row.storage_path]);
+    await supabase.from('tapis_ticket_queue').update({status:removeError?'cleanup_pending':'saved',catalog_id:inserted.id,saved_at:new Date().toISOString(),storage_path:row.storage_path,updated_at:new Date().toISOString(),error_message:removeError?'تم الحفظ لكن تعذر حذف الصورة: '+removeError.message:null}).eq('id',row.id);
+    setTicketMessage(removeError?'تم حفظ التيكي. تعذر حذف الصورة حالياً وستعاد محاولة الحذف تلقائياً.':'تم حفظ التيكي وحذف صورته من التخزين بنجاح.');
+    await Promise.all([loadTapisTicketQueue(),loadTapisTickets()]);
+  }
+
   async function readTapisTicket(file) {
     if (!file || ticketBusy) return;
     if (ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);
@@ -3192,7 +3267,7 @@ export default function App() {
       loadTapisStockDecreaseAnalysis();
     }
     if (page === 'tapis-analysis') { loadTapisSuggestedProducts(); loadTapisStockDecreaseAnalysis(); }
-    if (page === 'tapis') loadTapisTickets();
+    if (page === 'tapis') { loadTapisTickets(); loadTapisTicketQueue(); }
     if (page === 'history' && canViewPage('history')) loadStockHistory();
     if (page === 'requests') loadReplenishmentRequests();
     if (page === 'notes') loadProductNotes();
@@ -5503,6 +5578,24 @@ export default function App() {
                 <label style={{display:'grid',gap:5,fontWeight:600,maxWidth:420,marginBottom:12}}>Nom du modèle / المودال
                   <input style={styles.field} value={ticketModel} onChange={e=>setTicketModel(e.target.value)} placeholder="مثال: NOMADE" />
                 </label>
+                <div style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:12,padding:12,margin:'14px 0'}}>
+                  <h3 style={{marginTop:0}}>رفع عدة تيكيات دفعة واحدة</h3>
+                  <p className="ls-muted">اختر عدة صور؛ تُرفع إلى تخزين خاص ويبدأ تحليل Gemini تلقائياً صورة بعد صورة، حتى عند مغادرة الصفحة.</p>
+                  <input ref={ticketBatchRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>uploadTapisTicketBatch(e.target.files)} disabled={ticketQueueUploading} style={{display:'block',maxWidth:'100%',marginBottom:8}}/>
+                  {ticketQueueUploading&&<p className="ls-muted">جاري رفع الصور بالتتابع… لا تغلق التطبيق حتى يكتمل الرفع.</p>}
+                  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button></div>
+                  {ticketQueue.map(row=><div key={row.id} style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:10,padding:12,marginTop:10}}>
+                    <div style={{display:'flex',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
+                      {row.preview_url&&<img src={row.preview_url} alt="صورة التيكي" style={{width:110,height:110,objectFit:'contain',borderRadius:8}}/>}
+                      <div style={{flex:1,minWidth:180}}><strong>{row.model_hint||'تيكي'}</strong><div className="ls-muted">الحالة: {({pending:'في انتظار التحليل',processing:'Gemini يحلل الصورة…',ready:'جاهز للمراجعة',failed:'فشل التحليل — الصورة محفوظة',cleanup_pending:'تم الحفظ — حذف الصورة قيد المحاولة',saved:'تم الحفظ وحذف الصورة'})[row.status]||row.status}</div>{row.error_message&&<div style={{color:'#b45309',fontSize:13}}>{row.error_message}</div>}{row.review?.length>0&&<div className="ls-muted">راجع: {row.review.join('، ')}</div>}</div>
+                    </div>
+                    {row.status==='ready'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9,marginTop:12}}>
+                      { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:4,fontWeight:600}}>{label}<input style={styles.field} value={ticketQueueDrafts[row.id]?.[k]??row.extracted_fields?.[k]??''} onChange={e=>setTicketQueueDrafts(old=>({...old,[row.id]:{...(old[row.id]||row.extracted_fields),[k]:e.target.value}}))}/></label>)}
+                    </div>}
+                    {row.status==='ready'&&<button type="button" style={{...styles.button,marginTop:10}} onClick={()=>saveQueuedTapisTicket(row)}>مراجعة وحفظ التيكي</button>}
+                    {row.status==='failed'&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={async()=>{await supabase.from('tapis_ticket_queue').update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),error_message:null}).eq('id',row.id);await loadTapisTicketQueue();}}>إعادة المحاولة</button>}
+                  </div>)}
+                </div>
                 <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:10}}>
                   <button type="button" style={styles.button} onClick={()=>ticketCameraFileRef.current?.click()} disabled={ticketBusy}>📷 التقاط صورة</button>
                   <button type="button" style={styles.secondary} onClick={()=>ticketFileRef.current?.click()} disabled={ticketBusy}>🖼️ رفع صورة</button>
