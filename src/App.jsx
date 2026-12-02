@@ -3113,7 +3113,8 @@ export default function App() {
     setTicketQueueBusy(false);
   }
   async function retryQueuedTapisTicket(row) {
-    if (!['ready','failed'].includes(row.status)) return;
+    const quotaPending=row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''));
+    if (!['ready','failed'].includes(row.status)&&!quotaPending) return;
     if (!window.confirm('هل تريد إعادة قراءة نفس الصورة بواسطة Gemini؟')) return;
     setTicketQueueDeleting(old=>({...old,[row.id]:true}));
     try {
@@ -5657,9 +5658,9 @@ export default function App() {
                       { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:4,fontWeight:600}}>{label}<input style={styles.field} value={ticketQueueDrafts[row.id]?.[k]??row.extracted_fields?.[k]??''} onChange={e=>setTicketQueueDrafts(old=>({...old,[row.id]:{...(old[row.id]||row.extracted_fields),[k]:e.target.value}}))}/></label>)}
                     </div>}
                     {row.status==='ready'&&<button type="button" style={{...styles.button,marginTop:10}} onClick={()=>saveQueuedTapisTicket(row)}>مراجعة وحفظ التيكي</button>}
-                    {(['failed','ready'].includes(row.status)&&(row.status==='failed'||['type','denomination','dimension','dessin','couleur','code_barres'].some(k=>!String((ticketQueueDrafts[row.id]||row.extracted_fields||{})[k]||'').trim())))&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={()=>retryQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الإرسال…':'↻ إعادة قراءة البيانات'}</button>}
+                    {((['failed','ready'].includes(row.status)&&(row.status==='failed'||['type','denomination','dimension','dessin','couleur','code_barres'].some(k=>!String((ticketQueueDrafts[row.id]||row.extracted_fields||{})[k]||'').trim())))||(row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))))&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={()=>retryQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الإرسال…':row.status==='pending'?'↻ إعادة المحاولة الآن':'↻ إعادة قراءة البيانات'}</button>}
                     {row.status==='processing'&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>لا يمكن حذفها أثناء تحليل Gemini.</span>}
-                    {row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>الصورة محفوظة وستُعاد معالجتها بعد تجدد الحصة اليومية.</span>}
+                    {row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>الصورة محفوظة. ستُعاد تلقائياً بعد 24 ساعة، أو اضغط إعادة المحاولة بعد تجدد الحصة.</span>}
                   </div>)}
                 </div>
                 <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:10}}>
