@@ -4154,7 +4154,7 @@ export default function App() {
             <div className="ah-boot-emblem"><div className="ah-boot-monogram">AH</div></div>
             <div className="ah-boot-kicker">SMART STOCK EXPERIENCE</div>
             <div className="ah-boot-title">AFRICHA HAMIZ ASSISTANT</div>
-            <div className="ah-boot-subtitle">نحضّر فضاء العمل الخاص بك</div>
+            <div className="ah-boot-subtitle">جاري تحديث الصفحة</div>
             <div className="ah-boot-track"><span /></div>
             <div className="ah-boot-status">SECURE SESSION · INITIALIZING</div>
           </div>
