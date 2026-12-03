@@ -526,6 +526,7 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [products, setProducts] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [hiddenProducts, setHiddenProducts] = useState([]);
@@ -1913,11 +1914,70 @@ export default function App() {
   async function logout() {
     await supabase.auth.signOut();
     setUser(null);
+    setAuthReady(true);
     setProducts([]);
     setEmail('');
     setPassword('');
     setMessage('');
   }
+
+  // Restore the persisted Supabase session before showing the login screen.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        const savedUser = sessionData?.session?.user;
+
+        if (!savedUser) return;
+
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select(
+            'full_name, role, is_active, preferred_language, can_view_negative_stock, can_view_zero_negative_products, can_view_requests, can_view_other_notes, preferred_theme, page_order, hidden_pages, page_permissions'
+          )
+          .eq('id', savedUser.id)
+          .single();
+
+        if (profileError || !profile || !profile.is_active) {
+          console.error('Session restore profile error:', profileError || 'Profile missing or inactive');
+          await supabase.auth.signOut();
+          return;
+        }
+
+        if (cancelled) return;
+        setUser({ ...savedUser, profile });
+        setPageOrder(Array.isArray(profile.page_order) ? profile.page_order : []);
+        setHiddenPages(Array.isArray(profile.hidden_pages) ? profile.hidden_pages : []);
+        setPagePermissions(profile.page_permissions && typeof profile.page_permissions === 'object' ? profile.page_permissions : {});
+        setLanguage(profile.preferred_language === 'ar' ? 'ar' : 'fr');
+        setTheme(['dark', 'system'].includes(profile.preferred_theme) ? profile.preferred_theme : 'light');
+        setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
+
+        await loadProducts();
+        await loadProductPhotos();
+        await loadQuantitySetting();
+        await loadProductNotes();
+        if (profile.role === 'admin') {
+          await loadSuggestions();
+          await loadAccountPermissions();
+          await loadStockHistory();
+          await loadLastImport();
+          await loadReplenishmentRequests();
+        }
+      } catch (error) {
+        console.error('Session restoration failed:', error);
+        if (!cancelled) setMessage('تعذر استرجاع جلسة الدخول. حدّث الصفحة أو سجّل الدخول من جديد.');
+      } finally {
+        if (!cancelled) setAuthReady(true);
+      }
+    }
+
+    restoreSession();
+    return () => { cancelled = true; };
+  }, []);
 
   async function adjustStock(product) {
     if (product.catalog_source === 'tapis_products') {
@@ -4064,7 +4124,11 @@ export default function App() {
         .ls-app.ls-dark .ls-card-metrics>div{background:#0A0A0A!important;border-color:#242424!important;color:#F5F5F5!important}
       `}</style>
 
-      {!user ? (
+      {!authReady ? (
+        <div className="ls-login" style={{display:'flex',alignItems:'center',justifyContent:'center',minHeight:'60vh'}}>
+          <div className="ls-muted">جارٍ استرجاع جلسة الدخول...</div>
+        </div>
+      ) : !user ? (
         <div className="ls-login">
           <div className="ls-brand" style={{ marginBottom: 24 }}>
             <div
