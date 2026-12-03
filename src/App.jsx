@@ -3141,11 +3141,9 @@ export default function App() {
       const ids=failedRows.map(row=>row.id);
       const {data,error}=await supabase.from('tapis_ticket_queue').update({
         status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),
-        extracted_fields:{},review:[],error_message:null,processed_at:null,updated_at:new Date().toISOString()
+        error_message:null,processed_at:null,updated_at:new Date().toISOString()
       }).in('id',ids).eq('status','failed').select('id');
       if(error)throw error;
-      const resetIds=new Set((data||[]).map(row=>row.id));
-      setTicketQueueDrafts(old=>{const next={...old};for(const id of resetIds)next[id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''};return next;});
       setTicketMessage('تمت إعادة '+(data||[]).length+' صورة فاشلة إلى الطابور. سيعاد تحليلها بالتتابع دون حذف الصور، ومع انتظار أطول عند ضغط Gemini.');
       await loadTapisTicketQueue();
     } catch(error) {
