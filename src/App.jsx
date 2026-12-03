@@ -4122,11 +4122,42 @@ export default function App() {
           background:#0A0A0A!important;color:#F5F5F5!important;border-color:#242424!important
         }
         .ls-app.ls-dark .ls-card-metrics>div{background:#0A0A0A!important;border-color:#242424!important;color:#F5F5F5!important}
+        /* Futuristic Africha boot screen */
+        .ah-boot-screen{position:fixed;inset:0;z-index:20000;min-height:100vh;min-height:100dvh;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,rgba(37,99,235,.10),transparent 42%),#f7f9fc;color:#13243a}
+        .ah-boot-screen:before,.ah-boot-screen:after{content:"";position:absolute;inset:-35%;pointer-events:none;border:1px solid rgba(59,130,246,.09);border-radius:50%;transform:scale(.72);animation:ah-orbit 8s linear infinite}
+        .ah-boot-screen:after{inset:-20%;transform:scale(.72) rotate(35deg);animation-duration:12s;border-color:rgba(14,94,111,.08)}
+        .ah-boot-content{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px;gap:18px}
+        .ah-boot-emblem{position:relative;width:116px;height:116px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(145deg,#fff,#eaf1fb);box-shadow:0 14px 45px rgba(37,99,235,.14),inset 0 0 0 1px rgba(59,130,246,.14)}
+        .ah-boot-emblem:before{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid transparent;border-top-color:#3b82f6;border-right-color:rgba(59,130,246,.25);animation:ah-spin 1.8s linear infinite}
+        .ah-boot-emblem:after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px dashed rgba(59,130,246,.28);animation:ah-spin 12s linear infinite reverse}
+        .ah-boot-monogram{font-size:38px;font-weight:900;letter-spacing:-3px;color:#174b83;text-shadow:0 3px 16px rgba(59,130,246,.18)}
+        .ah-boot-kicker{font-size:10px;font-weight:800;letter-spacing:3px;color:#3b82f6}
+        .ah-boot-title{font-size:19px;font-weight:900;letter-spacing:1.2px;color:#17324f}
+        .ah-boot-subtitle{font-size:13px;color:#64748b}
+        .ah-boot-track{width:168px;height:3px;border-radius:99px;background:rgba(100,116,139,.18);overflow:hidden;margin-top:5px}
+        .ah-boot-track span{display:block;width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,#2563eb,#38bdf8);animation:ah-loading 1.35s ease-in-out infinite}
+        .ah-boot-status{font-size:11px;letter-spacing:.4px;color:#718096}
+        @keyframes ah-spin{to{transform:rotate(360deg)}}
+        @keyframes ah-orbit{0%{transform:rotate(0deg) scale(.72)}100%{transform:rotate(360deg) scale(.72)}}
+        @keyframes ah-loading{0%{transform:translateX(-130%)}100%{transform:translateX(360%)}}
+        .ls-app.ls-dark .ah-boot-screen{background:radial-gradient(ellipse at 50% 42%,rgba(37,99,235,.18),transparent 42%),#000;color:#f5f7fb}
+        .ls-app.ls-dark .ah-boot-emblem{background:linear-gradient(145deg,#101827,#05080d);box-shadow:0 14px 50px rgba(37,99,235,.2),inset 0 0 0 1px rgba(96,165,250,.2)}
+        .ls-app.ls-dark .ah-boot-monogram{color:#bfdbfe;text-shadow:0 0 22px rgba(59,130,246,.42)}
+        .ls-app.ls-dark .ah-boot-title{color:#f1f5f9}
+        .ls-app.ls-dark .ah-boot-subtitle,.ls-app.ls-dark .ah-boot-status{color:#94a3b8}
+        @media(prefers-reduced-motion:reduce){.ah-boot-screen:before,.ah-boot-screen:after,.ah-boot-emblem:before,.ah-boot-emblem:after,.ah-boot-track span{animation:none!important}}
       `}</style>
 
       {!authReady ? (
-        <div className="ls-login" style={{display:'flex',alignItems:'center',justifyContent:'center',minHeight:'60vh'}}>
-          <div className="ls-muted">جارٍ استرجاع جلسة الدخول...</div>
+        <div className="ah-boot-screen" role="status" aria-live="polite">
+          <div className="ah-boot-content">
+            <div className="ah-boot-emblem"><div className="ah-boot-monogram">AH</div></div>
+            <div className="ah-boot-kicker">SMART STOCK EXPERIENCE</div>
+            <div className="ah-boot-title">AFRICHA HAMIZ ASSISTANT</div>
+            <div className="ah-boot-subtitle">نحضّر فضاء العمل الخاص بك</div>
+            <div className="ah-boot-track"><span /></div>
+            <div className="ah-boot-status">SECURE SESSION · INITIALIZING</div>
+          </div>
         </div>
       ) : !user ? (
         <div className="ls-login">
