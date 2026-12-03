@@ -5645,8 +5645,8 @@ export default function App() {
                   <p className="ls-muted">اختر عدة صور؛ تُرفع إلى تخزين خاص ويبدأ تحليل Gemini تلقائياً صورة بعد صورة، حتى عند مغادرة الصفحة.</p>
                   <input ref={ticketBatchRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>uploadTapisTicketBatch(e.target.files)} disabled={ticketQueueUploading} style={{display:'block',maxWidth:'100%',marginBottom:8}}/>
                   {ticketQueueUploading&&<p className="ls-muted">جاري رفع الصور بالتتابع… لا تغلق التطبيق حتى يكتمل الرفع.</p>}
-                  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button></div>
-                  {ticketQueue.map(row=><div key={row.id} style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:10,padding:12,marginTop:10}}>
+                  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button></div>
+                  {ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).map(row=><div key={row.id} style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:10,padding:12,marginTop:10}}>
                     <div style={{display:'flex',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
                       {row.preview_url&&<div style={{position:'relative',width:110,height:110,flex:'0 0 110px'}}>
                         <img src={row.preview_url} alt="صورة التيكي" style={{width:'100%',height:'100%',objectFit:'contain',borderRadius:8}}/>
