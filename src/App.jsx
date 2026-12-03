@@ -3132,6 +3132,24 @@ export default function App() {
       setTicketQueueDeleting(old=>({...old,[row.id]:false}));
     }
   }
+  async function retryAllFailedTapisTickets() {
+    const failedRows=ticketQueue.filter(row=>row.status==='failed');
+    if(!failedRows.length)return;
+    if(!window.confirm('إعادة إرسال '+failedRows.length+' صورة فاشلة إلى Gemini؟ ستبقى الصور محفوظة ويعاد تحليلها بالتتابع.'))return;
+    setTicketQueueBusy(true);
+    try {
+      const ids=failedRows.map(row=>row.id);
+      const {data,error}=await supabase.from('tapis_ticket_queue').update({
+        status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),
+        error_message:null,processed_at:null,updated_at:new Date().toISOString()
+      }).in('id',ids).eq('status','failed').select('id');
+      if(error)throw error;
+      setTicketMessage('تمت إعادة '+(data||[]).length+' صورة إلى الطابور. سيعاد تحليلها بالتتابع دون حذف الصور.');
+      await loadTapisTicketQueue();
+    } catch(error) {
+      setTicketMessage('تعذرت إعادة الصور: '+(error?.message||'خطأ غير معروف'));
+    } finally {setTicketQueueBusy(false);}
+  }
   async function deleteQueuedTapisTicket(row) {
     const deletableStatuses = ['pending','ready','failed','cleanup_pending','deleting'];
     if (!deletableStatuses.includes(row.status)) return;
@@ -5645,7 +5663,7 @@ export default function App() {
                   <p className="ls-muted">اختر عدة صور؛ تُرفع إلى تخزين خاص ويبدأ تحليل Gemini تلقائياً صورة بعد صورة، حتى عند مغادرة الصفحة.</p>
                   <input ref={ticketBatchRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>uploadTapisTicketBatch(e.target.files)} disabled={ticketQueueUploading} style={{display:'block',maxWidth:'100%',marginBottom:8}}/>
                   {ticketQueueUploading&&<p className="ls-muted">جاري رفع الصور بالتتابع… لا تغلق التطبيق حتى يكتمل الرفع.</p>}
-                  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button></div>
+                  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button>{ticketQueue.some(row=>row.status==='failed')&&<button type="button" style={styles.secondary} onClick={retryAllFailedTapisTickets} disabled={ticketQueueBusy}>↻ إعادة كل الصور الفاشلة ({ticketQueue.filter(row=>row.status==='failed').length})</button>}</div>
                   {ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).map(row=><div key={row.id} style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:10,padding:12,marginTop:10}}>
                     <div style={{display:'flex',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
                       {row.preview_url&&<div style={{position:'relative',width:110,height:110,flex:'0 0 110px'}}>
