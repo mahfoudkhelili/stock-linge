@@ -5662,7 +5662,7 @@ export default function App() {
                 </label>
                 <div style={{border:'1px solid var(--ls-border,#ddd)',borderRadius:12,padding:12,margin:'14px 0'}}>
                   <h3 style={{marginTop:0}}>رفع عدة تيكيات دفعة واحدة</h3>
-                  <p className="ls-muted">اختر عدة صور؛ تُرفع إلى تخزين خاص ويبدأ تحليل Gemini تلقائياً صورة بعد صورة، حتى عند مغادرة الصفحة.</p>
+                  <p className="ls-muted">اختر عدة صور؛ تُرفع إلى تخزين خاص ويبدأ تحليل Gemini تلقائياً صورة بعد صورة، حتى عند مغادرة الصفحة. عند ضغط Gemini تنتظر الصورة 15 دقيقة قبل إعادة المحاولة، دون حذفها.</p>
                   <input ref={ticketBatchRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>uploadTapisTicketBatch(e.target.files)} disabled={ticketQueueUploading} style={{display:'block',maxWidth:'100%',marginBottom:8}}/>
                   {ticketQueueUploading&&<p className="ls-muted">جاري رفع الصور بالتتابع… لا تغلق التطبيق حتى يكتمل الرفع.</p>}
                   <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><strong>طابور الصور ({ticketQueue.filter(row=>!['saved','deleting'].includes(row.status)).length})</strong><button type="button" style={styles.secondary} onClick={loadTapisTicketQueue} disabled={ticketQueueBusy}>{ticketQueueBusy?'تحميل…':'تحديث الطابور'}</button>{ticketQueue.some(row=>row.status==='failed')&&<button type="button" style={styles.secondary} onClick={retryAllFailedTapisTickets} disabled={ticketQueueBusy}>↻ إعادة كل الصور الفاشلة ({ticketQueue.filter(row=>row.status==='failed').length})</button>}</div>
