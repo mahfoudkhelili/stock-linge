@@ -3109,7 +3109,7 @@ export default function App() {
       return {...row,preview_url:signed?.signedUrl||''};
     }));
     setTicketQueue(rows);
-    setTicketQueueDrafts(old=>{const next={...old};for(const row of rows)if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:'',...(row.extracted_fields||{})};return next;});
+    setTicketQueueDrafts(old=>{const next={...old};for(const row of rows){const extracted=row.extracted_fields||{};if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:'',...extracted};else if(row.status==='ready'){const draft={...next[row.id]};for(const k of ['type','denomination','dimension','dessin','couleur','code_barres'])if(!String(draft[k]||'').trim()&&String(extracted[k]||'').trim())draft[k]=extracted[k];next[row.id]=draft;}}return next;});
     setTicketQueueBusy(false);
   }
   async function retryQueuedTapisTicket(row) {
