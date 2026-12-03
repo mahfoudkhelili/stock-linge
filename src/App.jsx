@@ -6,6 +6,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { supabase } from './supabase';
 import AIAnalysis from './AIAnalysis';
 
+const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
+const APP_SESSION_MAX_AGE_MS = 9 * 60 * 60 * 1000;
+
 // Reuse one OCR worker across ticket photos to avoid reloading the language model each time.
 let tapisTicketOcrWorkerPromise = null;
 
@@ -1878,6 +1881,8 @@ export default function App() {
         return;
       }
 
+      // Start the fixed 9-hour app session only after credentials and profile are validated.
+      localStorage.setItem(APP_SESSION_STARTED_AT_KEY, String(Date.now()));
       setUser({ ...data.user, profile });
       setPageOrder(Array.isArray(profile.page_order) ? profile.page_order : []);
       setHiddenPages(Array.isArray(profile.hidden_pages) ? profile.hidden_pages : []);
@@ -1912,6 +1917,7 @@ export default function App() {
   }
 
   async function logout() {
+    localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
     await supabase.auth.signOut();
     setUser(null);
     setAuthReady(true);
@@ -1931,7 +1937,22 @@ export default function App() {
         if (sessionError) throw sessionError;
         const savedUser = sessionData?.session?.user;
 
-        if (!savedUser) return;
+        if (!savedUser) {
+          localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
+          return;
+        }
+
+        // Keep the original login time across refreshes; older sessions get a fresh start once.
+        let sessionStartedAt = Number(localStorage.getItem(APP_SESSION_STARTED_AT_KEY));
+        if (!Number.isFinite(sessionStartedAt) || sessionStartedAt <= 0) {
+          sessionStartedAt = Date.now();
+          localStorage.setItem(APP_SESSION_STARTED_AT_KEY, String(sessionStartedAt));
+        }
+        if (Date.now() - sessionStartedAt >= APP_SESSION_MAX_AGE_MS) {
+          localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
+          await supabase.auth.signOut();
+          return;
+        }
 
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
@@ -1978,6 +1999,49 @@ export default function App() {
     restoreSession();
     return () => { cancelled = true; };
   }, []);
+
+  // Enforce an absolute 9-hour lifetime, regardless of activity, including when the app
+  // was suspended in the background and the timer fires late.
+  useEffect(() => {
+    if (!authReady || !user) return undefined;
+
+    let expired = false;
+    const checkSessionExpiry = async () => {
+      if (expired) return;
+      const startedAt = Number(localStorage.getItem(APP_SESSION_STARTED_AT_KEY));
+      if (!Number.isFinite(startedAt) || startedAt <= 0) {
+        localStorage.setItem(APP_SESSION_STARTED_AT_KEY, String(Date.now()));
+        return;
+      }
+      const remaining = APP_SESSION_MAX_AGE_MS - (Date.now() - startedAt);
+      if (remaining > 0) return;
+
+      expired = true;
+      localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
+      await supabase.auth.signOut();
+      setUser(null);
+      setProducts([]);
+      setEmail('');
+      setPassword('');
+      setMessage('انتهت جلسة الدخول بعد 9 ساعات. سجّل الدخول من جديد.');
+    };
+
+    const startedAt = Number(localStorage.getItem(APP_SESSION_STARTED_AT_KEY));
+    const remaining = Number.isFinite(startedAt) && startedAt > 0
+      ? Math.max(0, APP_SESSION_MAX_AGE_MS - (Date.now() - startedAt))
+      : APP_SESSION_MAX_AGE_MS;
+    const timeoutId = window.setTimeout(checkSessionExpiry, remaining);
+    const handleResume = () => { void checkSessionExpiry(); };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+
+    return () => {
+      expired = true;
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
+  }, [authReady, user?.id]);
 
   async function adjustStock(product) {
     if (product.catalog_source === 'tapis_products') {
