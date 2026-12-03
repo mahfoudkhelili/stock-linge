@@ -3120,7 +3120,7 @@ export default function App() {
     try {
       const {data,error}=await supabase.from('tapis_ticket_queue').update({
         status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),
-        extracted_fields:null,review:[],error_message:null,processed_at:null,updated_at:new Date().toISOString()
+        extracted_fields:{},review:[],error_message:null,processed_at:null,updated_at:new Date().toISOString()
       }).eq('id',row.id).eq('status',row.status).select('id').maybeSingle();
       if(error||!data) throw error||new Error('تغيرت حالة الصورة؛ حدّث الطابور وحاول مجدداً.');
       setTicketQueueDrafts(old=>({...old,[row.id]:{type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''}}));
