@@ -21,6 +21,11 @@ function normalizeProductSearch(value) {
     .trim();
 }
 
+async function sha256File(file) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function productMatchesSearch(product, query) {
   const normalizedQuery = normalizeProductSearch(query);
   if (!normalizedQuery) return true;
@@ -549,14 +554,18 @@ export default function App() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [csvPreview, setCsvPreview] = useState([]);
   const [csvFileName, setCsvFileName] = useState('');
+  const [csvFileHash, setCsvFileHash] = useState('');
   const [tapisCsvPreview, setTapisCsvPreview] = useState([]);
   const [tapisCsvFileName, setTapisCsvFileName] = useState('');
+  const [tapisCsvFileHash, setTapisCsvFileHash] = useState('');
   const [pdfPreview, setPdfPreview] = useState([]);
   const [pdfSearch, setPdfSearch] = useState('');
   const [pdfFileName, setPdfFileName] = useState('');
+  const [pdfFileHash, setPdfFileHash] = useState('');
   const [tapisPdfPreview, setTapisPdfPreview] = useState([]);
   const [tapisPdfSearch, setTapisPdfSearch] = useState('');
   const [tapisPdfFileName, setTapisPdfFileName] = useState('');
+  const [tapisPdfFileHash, setTapisPdfFileHash] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -1385,11 +1394,12 @@ export default function App() {
     await loadReplenishmentRequests();
   }
 
-  function handleCsvFile(event) {
+  async function handleCsvFile(event) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     setCsvFileName(file.name);
+    try { setCsvFileHash(await sha256File(file)); } catch (error) { setMessage('تعذر فحص الملف: ' + error.message); return; }
     setCsvPreview([]);
 
     Papa.parse(file, {
@@ -1439,11 +1449,12 @@ export default function App() {
     });
   }
 
-  function handleTapisCsvFile(event) {
+  async function handleTapisCsvFile(event) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     setTapisCsvFileName(file.name);
+    try { setTapisCsvFileHash(await sha256File(file)); } catch (error) { setMessage('تعذر فحص ملف Tapis: ' + error.message); return; }
     setTapisCsvPreview([]);
     Papa.parse(file, {
       delimiter: ';',
@@ -1478,6 +1489,52 @@ export default function App() {
     return error || null;
   }
 
+  async function validateImportDataset(dataset, rows) {
+    const refs = [...new Set((rows || []).map(r => String(r.product_ref || '').trim()).filter(Boolean))];
+    if (!refs.length) { window.alert('تعذر التحقق من نوع الملف: لا توجد مراجع منتجات.'); return false; }
+    const target = dataset === 'tapis' ? 'tapis_products' : 'products';
+    const other = dataset === 'tapis' ? 'products' : 'tapis_products';
+    const matches = async table => {
+      const found = new Set();
+      for (let i=0;i<refs.length;i+=150) {
+        const {data,error}=await supabase.from(table).select('product_ref').in('product_ref',refs.slice(i,i+150));
+        if(error) throw error;
+        (data||[]).forEach(r=>found.add(r.product_ref));
+      }
+      return found.size;
+    };
+    try {
+      const [good,bad]=await Promise.all([matches(target),matches(other)]);
+      if (bad>=3 && bad>good*1.5) {
+        window.alert(dataset==='tapis'?'هذا الملف يبدو خاصاً بـ Linge وليس Tapis. أوقفنا الاستيراد ولم تتغير البيانات.':'هذا الملف يبدو خاصاً بـ Tapis وليس Linge. أوقفنا الاستيراد ولم تتغير البيانات.');
+        return false;
+      }
+      if (!good && !bad) return window.confirm('لم نتمكن من مطابقة مراجع الملف مع المنتجات الحالية. تأكد يدوياً من نوع الملف. هل تريد المتابعة؟');
+      return true;
+    } catch(e) { window.alert('تعذر التحقق من نوع الملف: '+e.message+'\nلم يتم الاستيراد.'); return false; }
+  }
+
+  async function confirmImportFingerprint(dataset, format, hash, fileName) {
+    if(!hash){window.alert('بصمة الملف غير متوفرة. أعد اختيار الملف.');return false;}
+    const {data,error}=await supabase.from('import_file_fingerprints').select('file_name,last_imported_at,import_count')
+      .eq('dataset',dataset).eq('file_format',format).eq('sha256',hash).maybeSingle();
+    if(error){window.alert('تعذر فحص سجل الاستيراد: '+error.message);return false;}
+    if(!data)return true;
+    return window.confirm('تنبيه: هذا الملف سبق استيراده إلى '+(dataset==='tapis'?'Tapis':'Linge')+
+      '.\nالاسم السابق: '+data.file_name+'\nآخر استيراد: '+new Date(data.last_imported_at).toLocaleString('fr-FR')+
+      '\nمرات الاستيراد السابقة: '+data.import_count+'\n\nهل تريد إعادة الاستيراد رغم ذلك؟');
+  }
+
+  async function recordImportFingerprint(dataset, format, hash, fileName) {
+    const {data:old}=await supabase.from('import_file_fingerprints').select('import_count')
+      .eq('dataset',dataset).eq('file_format',format).eq('sha256',hash).maybeSingle();
+    const {error}=await supabase.from('import_file_fingerprints').upsert({
+      dataset,file_format:format,sha256:hash,file_name:fileName,last_imported_at:new Date().toISOString(),
+      import_count:Number(old?.import_count||0)+1,last_imported_by:user?.id||null
+    },{onConflict:'dataset,file_format,sha256'});
+    if(error)console.error('Fingerprint save failed',error);
+  }
+
   async function importTapisCsvToSupabase() {
     if (!tapisCsvPreview.length) {
       window.alert('Veuillez sélectionner un fichier CSV Tapis.');
@@ -1510,6 +1567,9 @@ export default function App() {
       return;
     }
 
+    if (!(await validateImportDataset('tapis', rows))) return;
+    if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName))) return;
+
     if (!window.confirm(`Importer ${rows.length} lignes CSV Tapis pour les prix et l’historique ?\n\nLe stock actuel Tapis ne sera PAS modifié.\nFichier : ${tapisCsvFileName}\nDate : ${snapshotDate}`)) return;
 
     setMessage('Enregistrement des prix et de l’historique Tapis en cours...');
@@ -1521,6 +1581,7 @@ export default function App() {
     if (error) {
       setMessage('Erreur import CSV Tapis : ' + error.message);
       return;
+    await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     }
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
     await loadProducts();
@@ -1564,6 +1625,9 @@ export default function App() {
       return;
     }
 
+    if (!(await validateImportDataset('linge', rows))) return;
+    if (!(await confirmImportFingerprint('linge','csv',csvFileHash,csvFileName))) return;
+
     setMessage('Enregistrement de l’historique et des prix en cours...');
     const { data, error } = await supabase.rpc('admin_import_csv_history_prices', {
       p_file_name: csvFileName,
@@ -1573,6 +1637,7 @@ export default function App() {
     if (error) {
       setMessage('Erreur import CSV : ' + error.message);
       return;
+    await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     }
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
     await loadProducts();
@@ -1588,6 +1653,7 @@ export default function App() {
     const file = event.target.files?.[0];
     if (!file) return;
     setPdfFileName(file.name);
+    try { setPdfFileHash(await sha256File(file)); } catch (error) { setMessage('تعذر فحص ملف PDF: ' + error.message); return; }
     setPdfPreview([]);
     setPdfSearch('');
     setMessage('Lecture du PDF en cours...');
@@ -1695,6 +1761,8 @@ export default function App() {
       window.alert('Date invalide. Utilisez le format AAAA-MM-JJ.');
       return;
     }
+    if (!(await validateImportDataset('linge', pdfPreview))) return;
+    if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash,pdfFileName))) return;
     if (!window.confirm(`Mettre à jour les quantités actuelles depuis le PDF ?\\n\\nSeules les quantités seront modifiées, jamais les prix ni l’historique CSV.\\nFichier : ${pdfFileName}\\nDate : ${date}\\nLignes : ${pdfPreview.length}`)) return;
     setMessage('Mise à jour des quantités depuis le PDF...');
     const { data, error } = await supabase.rpc('admin_import_pdf_current_stock_with_history', {
@@ -1705,6 +1773,7 @@ export default function App() {
     if (error) {
       setMessage('Erreur import PDF : ' + error.message);
       return;
+    await recordImportFingerprint('linge','pdf',pdfFileHash,pdfFileName);
     }
     const designationError = await syncProductDesignations('admin_sync_product_designations', pdfPreview);
     await loadProducts();
@@ -1719,6 +1788,7 @@ export default function App() {
     const file = event.target.files?.[0];
     if (!file) return;
     setTapisPdfFileName(file.name);
+    try { setTapisPdfFileHash(await sha256File(file)); } catch (error) { setMessage('تعذر فحص ملف PDF Tapis: ' + error.message); return; }
     setTapisPdfPreview([]);
     setTapisPdfSearch('');
     setMessage('Lecture du PDF Tapis en cours...');
@@ -1814,6 +1884,8 @@ export default function App() {
       window.alert('Date invalide. Utilisez le format AAAA-MM-JJ.');
       return;
     }
+    if (!(await validateImportDataset('tapis', tapisPdfPreview))) return;
+    if (!(await confirmImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName))) return;
     if (!window.confirm(
       `Importer le stock actuel Tapis ?\n\nLes nouveaux produits seront créés dans la base Tapis. Les produits absents du PDF passeront à zéro. Aucune donnée Linge ne sera modifiée.\n\nFichier : ${tapisPdfFileName}\nDate : ${date}\nLignes : ${tapisPdfPreview.length}`
     )) return;
@@ -1826,6 +1898,7 @@ export default function App() {
     if (error) {
       setMessage('Erreur import PDF Tapis : ' + error.message);
       return;
+    await recordImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName);
     }
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', tapisPdfPreview);
     setMessage(
