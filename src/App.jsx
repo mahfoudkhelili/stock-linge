@@ -5110,7 +5110,8 @@ export default function App() {
                       return <div key={card.id} draggable={dashboardEditMode}
                         onDragStart={()=>dashboardEditMode&&setDashboardDragId(card.id)} onDragOver={event=>dashboardEditMode&&event.preventDefault()}
                         onDrop={()=>{if(dashboardEditMode)moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
-                        style={{position:'relative',minWidth:0}}
+                                                style={{position:'relative',minWidth:0}}
+                        className={`ls-dashboard-card-size-${config.size||'medium'}`}
                         className={`ls-stat ls-stat-clickable ls-stat-primary ls-dashboard-card-size-${config.size||'medium'}`}
                         onClick={()=>!dashboardEditMode&&navigateTo(card.page)}>
                         <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{config.label || card.label}</span></span>
