@@ -144,7 +144,7 @@ function MosqueSimulation({ tapisProducts = [] }) {
   const rollWidth = 1.33;
   const styles = {
     field:{width:'100%',padding:'11px 12px',border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:9,background:'var(--ls-card,#fff)',color:'var(--ls-text,inherit)',fontSize:16,boxSizing:'border-box'},
-    button:{border:0,borderRadius:9,padding:'11px 16px',background:'#607A9B',color:'#fff',fontWeight:700,cursor:'pointer'},
+    button:{border:0,borderRadius:9,padding:'11px 16px',background:'var(--ls-accent, #607A9B)',color:'#fff',fontWeight:700,cursor:'pointer'},
     secondary:{border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:9,padding:'10px 14px',background:'var(--ls-card,#fff)',color:'var(--ls-text,inherit)',cursor:'pointer'}
   };
   const L=Number(roomLength), W=Number(roomWidth);
@@ -271,20 +271,20 @@ function MosqueSimulation({ tapisProducts = [] }) {
     const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
     const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const svg=document.querySelector(kind==='irregular'?'.mosque-final-plan-irregular':'.mosque-final-plan-regular');
-    const regularLength=roomDetails.match(/الطول:\\s*([0-9,.]+)/)?.[1]||'';
-    const regularWidth=roomDetails.match(/العرض:\\s*([0-9,.]+)/)?.[1]||'';
-    const irregularSides=roomDetails.match(/الأضلاع:\\s*(.*)$/)?.[1]||'';
+    const regularLength=roomDetails.match(/Longueur:\\s*([0-9,.]+)/)?.[1]||'';
+    const regularWidth=roomDetails.match(/Largeur:\\s*([0-9,.]+)/)?.[1]||'';
+    const irregularSides=roomDetails.match(/Côtés:\\s*(.*)$/)?.[1]||'';
     const dimensionSvg=kind==='regular'
       ? '<text x="160" y="182" text-anchor="middle" font-size="9" font-weight="700" fill="#172033">Longueur : '+esc(regularLength)+' m</text><text x="12" y="95" text-anchor="start" font-size="9" font-weight="700" fill="#172033">Largeur : '+esc(regularWidth)+' m</text>'
       : '<text x="160" y="198" text-anchor="middle" font-size="8" font-weight="700" fill="#172033">Côtés : '+esc(irregularSides)+'</text>';
-    const svgHtml=svg?svg.outerHTML.replace(/max-height\s*:\s*280px\s*;?/gi,'').replace(/max-height\s*:\s*[^;]+;?/gi,'').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('</svg>',dimensionSvg+'</svg>'):'<p>المخطط غير متوفر</p>';
+    const svgHtml=svg?svg.outerHTML.replace(/max-height\s*:\s*280px\s*;?/gi,'').replace(/max-height\s*:\s*[^;]+;?/gi,'').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('</svg>',dimensionSvg+'</svg>'):'<p>Plan indisponible</p>';
     const rowHtml=rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+money(r.length)+' m</td><td>'+(r.width==null?'—':money(r.width)+' m')+'</td></tr>').join('');
-    const costRows='<tr><td>السجاد — '+esc(carpet?.name||'غير محددة')+'</td><td>'+money(area)+' m²</td><td>'+(carpetUnit==null?'غير محدد':money(carpetUnit)+' DA/m²')+'</td><td>'+(carpetUnit==null?'غير محددة':money(area*carpetUnit)+' DA')+'</td></tr>'+(includeFeutre?'<tr><td>Feutre</td><td>'+money(area)+' m²</td><td>'+money(feltUnit)+' DA/m²</td><td>'+money(area*feltUnit)+' DA</td></tr>':'')+(includePose?'<tr><td>Pose</td><td>'+money(area)+' m²</td><td>'+money(poseUnit)+' DA/m²</td><td>'+money(area*poseUnit)+' DA</td></tr>':'');
+    const costRows='<tr><td>Moquette — '+esc(carpet?.name||'Non défini')+'</td><td>'+money(area)+' m²</td><td>'+(carpetUnit==null?'Non défini':money(carpetUnit)+' DA/m²')+'</td><td>'+(carpetUnit==null?'Non défini':money(area*carpetUnit)+' DA')+'</td></tr>'+(includeFeutre?'<tr><td>Feutre</td><td>'+money(area)+' m²</td><td>'+money(feltUnit)+' DA/m²</td><td>'+money(area*feltUnit)+' DA</td></tr>':'')+(includePose?'<tr><td>Pose</td><td>'+money(area)+' m²</td><td>'+money(poseUnit)+' DA/m²</td><td>'+money(area*poseUnit)+' DA</td></tr>':'');
     const hasAnyCost=Boolean(carpet||includeFeutre||includePose);
     const total=(carpet?area*carpetUnit:0)+(includeFeutre?area*feltUnit:0)+(includePose?area*poseUnit:0);
-    const totalText=hasAnyCost?money(total)+' DA':'غير محدد — لم يتم إدخال التكاليف';
-    const win=window.open('','_blank'); if(!win){alert('اسمح بفتح النوافذ المنبثقة حتى تتمكن من حفظ PDF.');return;}
-    const html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Plan moquette mosquée</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;font-size:10px;margin:0}h1{font-size:18px;margin:0 0 4px;color:#243b53}h2{font-size:12px;margin:11px 0 6px;color:#334e68}.head{display:flex;justify-content:space-between;border-bottom:2px solid #607A9B;padding-bottom:8px}.muted{color:#64748b}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.meta div{border:1px solid #dbe2ea;border-radius:5px;padding:6px}.plan{height:166mm;border:1px solid #e2e8f0;padding:2mm;display:flex;align-items:center;justify-content:center;overflow:hidden}.plan svg{display:block;width:100%;height:100%;max-height:none;flex:1 1 auto}.two{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;margin-top:6px;break-inside:avoid}.tbl{width:100%;border-collapse:collapse;font-size:9px}.tbl th,.tbl td{border:1px solid #cbd5e1;padding:5px;text-align:left}.tbl th{background:#edf2f7}.total{border:2px solid #607A9B;border-radius:5px;padding:9px;margin-top:8px;display:flex;justify-content:space-between;font-size:14px;font-weight:800}.note{font-size:8px;color:#64748b;margin-top:7px}@media print{button{display:none}}</style></head><body>'+
+    const totalText=hasAnyCost?money(total)+' DA':'Non défini — Aucun coût saisi';
+    const win=window.open('','_blank'); if(!win){alert('Autorisez les fenêtres contextuelles pour enregistrer le PDF.');return;}
+    const html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Plan moquette mosquée</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;font-size:10px;margin:0}h1{font-size:18px;margin:0 0 4px;color:#243b53}h2{font-size:12px;margin:11px 0 6px;color:#334e68}.head{display:flex;justify-content:space-between;border-bottom:2px solid var(--ls-accent, #607A9B);padding-bottom:8px}.muted{color:#64748b}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.meta div{border:1px solid #dbe2ea;border-radius:5px;padding:6px}.plan{height:166mm;border:1px solid #e2e8f0;padding:2mm;display:flex;align-items:center;justify-content:center;overflow:hidden}.plan svg{display:block;width:100%;height:100%;max-height:none;flex:1 1 auto}.two{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;margin-top:6px;break-inside:avoid}.tbl{width:100%;border-collapse:collapse;font-size:9px}.tbl th,.tbl td{border:1px solid #cbd5e1;padding:5px;text-align:left}.tbl th{background:#edf2f7}.total{border:2px solid var(--ls-accent, #607A9B);border-radius:5px;padding:9px;margin-top:8px;display:flex;justify-content:space-between;font-size:14px;font-weight:800}.note{font-size:8px;color:#64748b;margin-top:7px}@media print{button{display:none}}</style></head><body>'+
       '<div class="head"><div><h1>Africha Hamiz Assistant</h1><strong>Plan de pose — Moquette mosquée</strong><div class="muted">Document de préparation et estimation</div></div><div style="text-align:right"><b>DATE</b><br>'+new Date().toLocaleDateString('fr-FR')+'</div></div>'+
       '<div class="meta"><div><span class="muted">Configuration</span><br><b>'+esc(roomDetails)+'</b></div><div><span class="muted">Direction Qibla</span><br><b>'+money(kind==='regular'?angle:irregularAngle)+'°</b></div><div><span class="muted">Largeur du rouleau</span><br><b>1,33 m</b></div></div>'+
       '<h2>Schéma final des rangées</h2><div class="plan">'+svgHtml+'</div>'+
@@ -304,33 +304,33 @@ function MosqueSimulation({ tapisProducts = [] }) {
     const stock=Number(chosenCostCarpet?.current_quantity);
     const overStock=chosenCostCarpet&&Number.isFinite(stock)&&purchaseArea>stock+1e-8;
     return <div style={{marginTop:18,padding:14,border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:12}}>
-      <h3 style={{marginTop:0}}>Devis estimatif — تكلفة التفريش</h3>
-      <label style={{display:'grid',gap:6,fontWeight:700}}>اختيار نوعية السجاد
+      <h3 style={{marginTop:0}}>Devis estimatif — Estimation de pose</h3>
+      <label style={{display:'grid',gap:6,fontWeight:700}}>Choisir le modèle de moquette
         <select value={costCarpetId} onChange={e=>setCostCarpetId(e.target.value)} style={styles.field}>
-          <option value="">اختار نوعية TAPIS MOSQUEE</option>
+          <option value="">Choisir un modèle de tapis mosquée</option>
           {mosqueCarpetOptions.map(p=><option key={p.id} value={p.id}>{p.name} — {fmt(p.wholesale_price)} DA/m²</option>)}
         </select>
       </label>
-      {chosenCostCarpet&&<p className="ls-muted" style={{margin:'7px 0'}}>سعر الجملة: <strong>{fmt(carpetUnit)} DA/m²</strong> — الكمية المسجلة في المخزون: <strong>{fmt(stock)}</strong></p>}
-      <label style={{display:'grid',gap:6,fontWeight:700,marginTop:12}}>المساحة المشتراة (م²) — قابلة للتعديل حسب المخزون
+      {chosenCostCarpet&&<p className="ls-muted" style={{margin:'7px 0'}}>Prix de gros : <strong>{fmt(carpetUnit)} DA/m²</strong> — Quantité en stock : <strong>{fmt(stock)}</strong></p>}
+      <label style={{display:'grid',gap:6,fontWeight:700,marginTop:12}}>Surface à acheter (m²) — modifiable selon le stock
         <input type="number" min="0" step="0.01" value={manualPurchaseArea!==''?manualPurchaseArea:suggestedArea.toFixed(2)} onChange={e=>setManualPurchaseArea(e.target.value)} style={styles.field}/>
       </label>
-      <p className="ls-muted" style={{margin:'5px 0 10px'}}>المساحة المقترحة حسب الحساب: {fmt(suggestedArea)} م². تغيير هذه الكمية هنا خاص بالتسعير فقط ولا يغيّر المخزون.</p>
-      {overStock&&<p className="ls-message">تنبيه: المساحة المدخلة أكبر من الكمية المسجلة في المخزون ({fmt(stock)}).</p>}
+      <p className="ls-muted" style={{margin:'5px 0 10px'}}>Surface calculée proposée : {fmt(suggestedArea)} m². Cette modification concerne uniquement le devis et ne change pas le stock.</p>
+      {overStock&&<p className="ls-message">Attention : la surface saisie dépasse la quantité enregistrée en stock ({fmt(stock)}).</p>}
       <div style={{display:'grid',gap:10,marginTop:12}}>
         <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:700}}><input type="checkbox" checked={includeFeutre} onChange={e=>setIncludeFeutre(e.target.checked)}/> Avec feutre</label>
-        {includeFeutre&&<label style={{display:'grid',gap:6}}>سعر Feutre (DA/m²)<input type="number" min="0" step="0.01" value={feutreUnitPrice} onChange={e=>setFeutreUnitPrice(e.target.value)} style={styles.field}/></label>}
+        {includeFeutre&&<label style={{display:'grid',gap:6}}>Prix du feutre (DA/m²)<input type="number" min="0" step="0.01" value={feutreUnitPrice} onChange={e=>setFeutreUnitPrice(e.target.value)} style={styles.field}/></label>}
         <label style={{display:'flex',alignItems:'center',gap:8,fontWeight:700}}><input type="checkbox" checked={includePose} onChange={e=>setIncludePose(e.target.checked)}/> Avec pose</label>
-        {includePose&&<label style={{display:'grid',gap:6}}>سعر Pose (DA/m²)<input type="number" min="0" step="0.01" value={poseUnitPrice} onChange={e=>setPoseUnitPrice(e.target.value)} style={styles.field}/></label>}
+        {includePose&&<label style={{display:'grid',gap:6}}>Prix de pose (DA/m²)<input type="number" min="0" step="0.01" value={poseUnitPrice} onChange={e=>setPoseUnitPrice(e.target.value)} style={styles.field}/></label>}
       </div>
-      <div style={{marginTop:14,borderTop:'1px solid var(--ls-border,#e2e8f0)',paddingTop:12}}><strong>تفصيل التكلفة</strong>
+      <div style={{marginTop:14,borderTop:'1px solid var(--ls-border,#e2e8f0)',paddingTop:12}}><strong>Détail des coûts</strong>
         <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:8,marginTop:9}}>
-          <span>السجاد ({fmt(purchaseArea)} × {fmt(carpetUnit)} DA)</span><strong>{fmt(carpetCost)} DA</strong>
+          <span>Moquette ({fmt(purchaseArea)} × {fmt(carpetUnit)} DA)</span><strong>{fmt(carpetCost)} DA</strong>
           {includeFeutre&&<><span>Feutre ({fmt(purchaseArea)} × {fmt(Number(feutreUnitPrice)||0)} DA)</span><strong>{fmt(feutreCost)} DA</strong></>}
           {includePose&&<><span>Pose ({fmt(purchaseArea)} × {fmt(Number(poseUnitPrice)||0)} DA)</span><strong>{fmt(poseCost)} DA</strong></>}
         </div>
-        <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:14,paddingTop:10,borderTop:'2px solid #607A9B',fontSize:18,fontWeight:800}}><span>السعر النهائي</span><span>{fmt(totalCost)} DA</span></div>
-        {!chosenCostCarpet&&<p className="ls-muted" style={{marginBottom:0}}>اختار نوعية السجاد لاحتساب سعره. تقدر تحسب Feutre وPose اختيارياً.</p>}
+        <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:14,paddingTop:10,borderTop:'2px solid var(--ls-accent, #607A9B)',fontSize:18,fontWeight:800}}><span>Coût total</span><span>{fmt(totalCost)} DA</span></div>
+        {!chosenCostCarpet&&<p className="ls-muted" style={{marginBottom:0}}>Choisissez un modèle pour calculer le prix de la moquette. Le feutre et la pose sont facultatifs.</p>}
       </div>
     </div>;
   };
@@ -387,10 +387,10 @@ function MosqueSimulation({ tapisProducts = [] }) {
       if(cleanPoints.length>3&&Math.hypot(cleanPoints[cleanPoints.length-1][0]-cleanPoints[0][0],cleanPoints[cleanPoints.length-1][1]-cleanPoints[0][1])<=24)cleanPoints.pop();
       const target=irregularLengths.slice(0,cleanPoints.length).map(Number),n=cleanPoints.length;
       if(cleanPoints.length!==irregularPoints.length){setIrregularPoints(cleanPoints);setIrregularLengths(target.map((v)=>String(v)));}
-      if(n<3||target.length!==n||target.some(v=>!Number.isFinite(v)||v<=0)){setIrregularSolveError('تحقق من إدخال طول صحيح لكل ضلع.');return;}
+      if(n<3||target.length!==n||target.some(v=>!Number.isFinite(v)||v<=0)){setIrregularSolveError('Saisissez une longueur valide pour chaque côté.');return;}
       const perimeter=target.reduce((a,b)=>a+b,0),drawn=cleanPoints.reduce((sum,p,i)=>sum+Math.hypot(cleanPoints[(i+1)%n][0]-p[0],cleanPoints[(i+1)%n][1]-p[1]),0);
-      if(Math.max(...target)>perimeter-Math.max(...target)+1e-7){setIrregularSolveError('الأطوال غير قابلة لتكوين مضلع مغلق: أطول ضلع لازم يكون أقصر من مجموع باقي الأضلاع.');return;}
-      if(!drawn){setIrregularSolveError('الرسم غير صالح. أعد رسم حدود القاعة.');return;}
+      if(Math.max(...target)>perimeter-Math.max(...target)+1e-7){setIrregularSolveError('Ces longueurs ne permettent pas de former un polygone fermé : le côté le plus long doit être inférieur à la somme des autres côtés.');return;}
+      if(!drawn){setIrregularSolveError('Le dessin est invalide. Redessinez le contour de la salle.');return;}
       const scale=perimeter/drawn,original=cleanPoints.map(p=>[p[0]*scale,p[1]*scale]),pts=original.map(p=>[...p]);
       for(let iteration=0;iteration<3000;iteration++){
         for(let i=0;i<n;i++){const j=(i+1)%n,dx=pts[j][0]-pts[i][0],dy=pts[j][1]-pts[i][1],len=Math.hypot(dx,dy)||1e-9,correction=(len-target[i])/len,cx=dx*correction*.5,cy=dy*correction*.5;pts[i][0]+=cx;pts[i][1]+=cy;pts[j][0]-=cx;pts[j][1]-=cy;}
@@ -398,7 +398,7 @@ function MosqueSimulation({ tapisProducts = [] }) {
       }
       const errors=pts.map((p,i)=>Math.abs(Math.hypot(pts[(i+1)%n][0]-p[0],pts[(i+1)%n][1]-p[1])-target[i])),maxError=Math.max(...errors);
       const area=Math.abs(pts.reduce((s,p,i)=>s+p[0]*pts[(i+1)%n][1]-pts[(i+1)%n][0]*p[1],0))/2;
-      if(maxError>0.025||area<0.01){setIrregularSolveError('الأطوال ما تطابقتش مع شكل الرسم. حرّك الزوايا أو أعد الرسم حتى نقدروا نغلقوا المضلع بدقة. أكبر فرق: '+maxError.toFixed(3)+' م.');return;}
+      if(maxError>0.025||area<0.01){setIrregularSolveError('Les longueurs ne correspondent pas au dessin. Déplacez les sommets ou redessinez le contour. Écart maximal : '+maxError.toFixed(3)+' m.');return;}
       setIrregularSolved({points:pts,maxError,area});setIrregularSolveError('');setIrregularStage('review');
     };
     const dragVertex=(e,index)=>{if(!irregularVertexDragging&&e.type!=='pointerdown')return;const candidate=pointFromEvent(e);if(!candidate)return;setIrregularPoints(old=>{if(old.length<3)return old;const next=old.map(p=>[...p]);const n=next.length,prev=next[(index-1+n)%n],after=next[(index+1)%n];let target=candidate;const v1=[prev[0]-candidate[0],prev[1]-candidate[1]],v2=[after[0]-candidate[0],after[1]-candidate[1]],den=Math.hypot(...v1)*Math.hypot(...v2);let measured=den?Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/den)))*180/Math.PI:0;const mid=[(prev[0]+after[0])/2,(prev[1]+after[1])/2],radius=Math.hypot(after[0]-prev[0],after[1]-prev[1])/2;const dist=Math.hypot(candidate[0]-mid[0],candidate[1]-mid[1]);if(Math.abs(measured-90)<=6&&radius>0&&dist>0){target=[mid[0]+(candidate[0]-mid[0])*radius/dist,mid[1]+(candidate[1]-mid[1])*radius/dist];const snapKey=String(index);if(!irregularAngleSnapRef.current[snapKey]&&typeof navigator!=='undefined'&&navigator.vibrate)navigator.vibrate(35);irregularAngleSnapRef.current[snapKey]=true;}else{irregularAngleSnapRef.current[String(index)]=false;}next[index]=target;return next;});};
@@ -406,55 +406,55 @@ function MosqueSimulation({ tapisProducts = [] }) {
     const rad2=irregularAngle*Math.PI/180,arrow=65;
     return <section className="ls-panel">
       <h2 style={{marginTop:0}}>Simulation mosquée</h2>
-      <p className="ls-muted">قاعة غير منتظمة — ارسم حدود القاعة، ثم أدخل قياس كل ضلع في المربع الموجود بجانبه.</p>
-      <button type="button" style={{...styles.secondary,marginBottom:12}} onClick={()=>setRoomMode(null)}>رجوع لاختيار نوع القاعة</button>
+      <p className="ls-muted">Salle irrégulière — dessinez le contour, puis saisissez la longueur de chaque côté dans le champ correspondant.</p>
+      <button type="button" style={{...styles.secondary,marginBottom:12}} onClick={()=>setRoomMode(null)}>Retour au choix du type de salle</button>
       {irregularStage==='draw'?<>
-        <strong>1. ارسم حدود القاعة</strong>
-        <p className="ls-muted">اضغط داخل الرسم لإضافة الزوايا بالترتيب. بعد إغلاق الشكل اسحب الدوائر الزرقاء لتعديل الزوايا؛ كي تقرّب زاوية من 90° يفيبري الهاتف ويثبتها على زاوية قائمة.</p>
+        <strong>1. Dessiner le contour de la salle</strong>
+        <p className="ls-muted">Touchez le plan pour ajouter les sommets dans l’ordre. Après fermeture du polygone, faites glisser les poignées pour ajuster les sommets. À proximité de 90°, l’angle s’aimante à l’angle droit avec une vibration.</p>
         <div style={{border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:12,overflow:'hidden',background:'var(--ls-card,#fff)'}}>
           <svg ref={irregularDrawRef} viewBox="0 0 320 220" width="100%" style={{display:'block',touchAction:irregularClosed?'none':'manipulation',cursor:irregularClosed?'grab':'crosshair'}} onClick={addPoint}>
-            {irregularPoints.length>=2&&<polyline points={irregularPoints.map(p=>p.join(',')).join(' ')+(irregularClosed?' '+irregularPoints[0].join(','):'')} fill={irregularClosed?'#607A9B22':'none'} stroke="#607A9B" strokeWidth="2.5"/>}
+            {irregularPoints.length>=2&&<polyline points={irregularPoints.map(p=>p.join(',')).join(' ')+(irregularClosed?' '+irregularPoints[0].join(','):'')} fill={irregularClosed?'var(--ls-accent, #607A9B)22':'none'} stroke="var(--ls-accent, #607A9B)" strokeWidth="2.5"/>}
             {irregularPoints.map((p,i)=><g key={i}>
-              {irregularClosed&&<circle cx={p[0]} cy={p[1]} r="13" fill="#607A9B" fillOpacity=".12" stroke="#607A9B" strokeWidth="1.5" style={{cursor:'grab',touchAction:'none'}} onPointerDown={e=>{e.stopPropagation();setIrregularVertexDragging(i);e.currentTarget.setPointerCapture?.(e.pointerId);dragVertex(e,i);}} onPointerMove={e=>{if(irregularVertexDragging===i)dragVertex(e,i);}} onPointerUp={e=>{e.stopPropagation();setIrregularVertexDragging(null);irregularAngleSnapRef.current[String(i)]=false;}} onPointerCancel={()=>setIrregularVertexDragging(null)}/>}
-              <circle cx={p[0]} cy={p[1]} r={irregularClosed?5:5} fill="#607A9B" pointerEvents="none"/>
+              {irregularClosed&&<circle cx={p[0]} cy={p[1]} r="13" fill="var(--ls-accent, #607A9B)" fillOpacity=".12" stroke="var(--ls-accent, #607A9B)" strokeWidth="1.5" style={{cursor:'grab',touchAction:'none'}} onPointerDown={e=>{e.stopPropagation();setIrregularVertexDragging(i);e.currentTarget.setPointerCapture?.(e.pointerId);dragVertex(e,i);}} onPointerMove={e=>{if(irregularVertexDragging===i)dragVertex(e,i);}} onPointerUp={e=>{e.stopPropagation();setIrregularVertexDragging(null);irregularAngleSnapRef.current[String(i)]=false;}} onPointerCancel={()=>setIrregularVertexDragging(null)}/>}
+              <circle cx={p[0]} cy={p[1]} r={irregularClosed?5:5} fill="var(--ls-accent, #607A9B)" pointerEvents="none"/>
               <text x={p[0]} y={p[1]-9} fontSize="10" textAnchor="middle" fill="currentColor" pointerEvents="none">{i+1}</text>
               {irregularClosed&&<text x={p[0]+12} y={p[1]-12} fontSize="9" fontWeight="700" fill="#D69E36" stroke="#fff" strokeWidth="2" paintOrder="stroke" pointerEvents="none">{Math.round(vertexAngle(irregularPoints,i)*10)/10}°</text>}
             </g>)}
-            {irregularClosed&&positions.map((p,i)=><foreignObject key={i} x={p.x} y={p.y} width="56" height="36"><input xmlns="http://www.w3.org/1999/xhtml" type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="متر" value={irregularLengths[i]||''} onChange={e=>setIrregularLengths(old=>old.map((v,j)=>j===i?e.target.value:v))} style={{width:54,height:32,boxSizing:'border-box',padding:3,border:'1.5px solid #607A9B',borderRadius:7,background:'#fff',color:'#172033',fontSize:12,textAlign:'center'}}/></foreignObject>)}
+            {irregularClosed&&positions.map((p,i)=><foreignObject key={i} x={p.x} y={p.y} width="56" height="36"><input xmlns="http://www.w3.org/1999/xhtml" type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="m" value={irregularLengths[i]||''} onChange={e=>setIrregularLengths(old=>old.map((v,j)=>j===i?e.target.value:v))} style={{width:54,height:32,boxSizing:'border-box',padding:3,border:'1.5px solid var(--ls-accent, #607A9B)',borderRadius:7,background:'#fff',color:'#172033',fontSize:12,textAlign:'center'}}/></foreignObject>)}
           </svg>
         </div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
-          {!irregularClosed&&<button type="button" style={styles.button} disabled={irregularPoints.length<3} onClick={closeIrregularPolygon}>إغلاق الشكل وإظهار مربعات الأطوال</button>}
-          <button type="button" style={styles.secondary} onClick={()=>{setIrregularPoints([]);setIrregularClosed(false);setIrregularLengths([]);}}>مسح الرسم</button>
+          {!irregularClosed&&<button type="button" style={styles.button} disabled={irregularPoints.length<3} onClick={closeIrregularPolygon}>Fermer la forme et afficher les longueurs</button>}
+          <button type="button" style={styles.secondary} onClick={()=>{setIrregularPoints([]);setIrregularClosed(false);setIrregularLengths([]);}}>Effacer le dessin</button>
         </div>
-        {irregularClosed&&<><p className="ls-muted">كل مربع ملاصق لضلع معيّن. أدخل الأطوال بالمتر. الأرقام الذهبية بجانب الرؤوس تبيّن قياس الزوايا، والدوائر الزرقاء قابلة للسحب.</p><button type="button" style={{...styles.button,width:'100%'}} disabled={!validLengths} onClick={()=>setIrregularStage('qibla')}>موافق — اختيار اتجاه القبلة</button></>}
+        {irregularClosed&&<><p className="ls-muted">Chaque champ correspond à un côté. Saisissez les longueurs en mètres. Les valeurs près des sommets indiquent les angles et les poignées permettent de déplacer les sommets.</p><button type="button" style={{...styles.button,width:'100%'}} disabled={!validLengths} onClick={()=>setIrregularStage('qibla')}>Continuer — choisir la direction de la Qibla</button></>}
       </>:<>
-        <strong>2. اختار اتجاه القبلة</strong>
-        <p className="ls-muted">اسحب السهم لتحديد اتجاه القبلة.</p>
+        <strong>2. Choisir la direction de la Qibla</strong>
+        <p className="ls-muted">Faites glisser la flèche pour définir la direction de la Qibla.</p>
         <div ref={irregularPlanRef} onPointerDown={e=>{setIrregularDragging(true);e.currentTarget.setPointerCapture?.(e.pointerId);moveArrow(e);}} onPointerMove={e=>{if(irregularDragging)moveArrow(e);}} onPointerUp={()=>setIrregularDragging(false)} onPointerCancel={()=>setIrregularDragging(false)} style={{border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:12,touchAction:'none'}}>
           <svg viewBox="0 0 320 220" width="100%">
-            <polygon points={irregularPoints.map(p=>p.join(',')).join(' ')} fill="#607A9B22" stroke="#607A9B" strokeWidth="2.5"/>
+            <polygon points={irregularPoints.map(p=>p.join(',')).join(' ')} fill="var(--ls-accent, #607A9B)22" stroke="var(--ls-accent, #607A9B)" strokeWidth="2.5"/>
             <path d={"M160 110 L"+(160+Math.cos(rad2)*arrow)+" "+(110-Math.sin(rad2)*arrow)} stroke="#D69E36" strokeWidth="4"/>
           </svg>
         </div>
-        <p className="ls-muted">اتجاه القبلة: {irregularAngle}°</p>
+        <p className="ls-muted">Direction de la Qibla : {irregularAngle}°</p>
         <input type="range" min="0" max="359" value={irregularAngle%360} onChange={e=>setIrregularAngle(Number(e.target.value))} style={{width:'100%'}}/>
-        <button type="button" style={styles.secondary} onClick={()=>setIrregularStage('draw')}>رجوع لتعديل الأطوال</button>
-        <button type="button" style={styles.button} onClick={solveRealGeometry}>موافق — ضبط الأطوال الحقيقية</button>
+        <button type="button" style={styles.secondary} onClick={()=>setIrregularStage('draw')}>Retour à la modification des longueurs</button>
+        <button type="button" style={styles.button} onClick={solveRealGeometry}>Valider — ajuster les longueurs réelles</button>
       </>}
-      {irregularStage==='review'&&<div style={{marginTop:14,padding:12,border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:10}}><strong>تم تحديد شكل القاعة واتجاه القبلة</strong><p className="ls-muted">الأطوال: {irregularLengths.map((v,i)=>'ضلع '+(i+1)+': '+v+' م').join(' — ')}.</p><p className="ls-muted">اتجاه القبلة: {irregularAngle}°.</p>{irregularSolveError&&<p className="ls-message">{irregularSolveError}</p>}{irregularSolved&&(()=>{const result=calculateIrregularCarpet();return <><p><strong>تم ضبط المضلع بالأطوال الحقيقية.</strong></p><p>مساحة القاعة: {irregularSolved.area.toFixed(2)} م² — أكبر فرق في الأطوال: {irregularSolved.maxError.toFixed(3)} م.</p><svg className="mosque-final-plan-irregular" viewBox="20 10 280 192" width="100%" style={{maxHeight:280,background:'var(--ls-card,#fff)',borderRadius:8}}>{result.rows.map(r=>{const minX=Math.min(...irregularSolved.points.map(p=>p[0])),maxX=Math.max(...irregularSolved.points.map(p=>p[0])),minY=Math.min(...irregularSolved.points.map(p=>p[1])),maxY=Math.max(...irregularSolved.points.map(p=>p[1])),scale=Math.min(280/Math.max(maxX-minX,.01),180/Math.max(maxY-minY,.01)),map=p=>[160+(p[0]-(minX+maxX)/2)*scale,110-(p[1]-(minY+maxY)/2)*scale],rp=r.points.map(map),label=rp.reduce((s,p)=>[s[0]+p[0]/rp.length,s[1]+p[1]/rp.length],[0,0]);return <g key={r.number}><polygon points={rp.map(p=>p.join(',')).join(' ')} fill="#607A9B" fillOpacity=".28" stroke="#607A9B" strokeWidth="1.2"/>{rp.length>0&&<text x={label[0]} y={label[1]} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="700" fill="#1e293b" stroke="#fff" strokeWidth="2.5" paintOrder="stroke">{r.length.toFixed(2)} م</text>}</g>;})}<polygon points={irregularSolved.points.map(p=>{const minX=Math.min(...irregularSolved.points.map(q=>q[0])),maxX=Math.max(...irregularSolved.points.map(q=>q[0])),minY=Math.min(...irregularSolved.points.map(q=>q[1])),maxY=Math.max(...irregularSolved.points.map(q=>q[1])),scale=Math.min(280/Math.max(maxX-minX,.01),180/Math.max(maxY-minY,.01));return [160+(p[0]-(minX+maxX)/2)*scale,110-(p[1]-(minY+maxY)/2)*scale].join(',');}).join(' ')} fill="none" stroke="#334155" strokeWidth="2.5"/><text x="160" y="16" textAnchor="middle" fontSize="10" fill="currentColor">صفوف السجاد داخل القاعة</text></svg><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8}}><div><span className="ls-muted">عدد الصفوف</span><br/><strong>{result.rows.length}</strong></div><div><span className="ls-muted">إجمالي المتر الطولي</span><br/><strong>{result.total.toFixed(2)} م</strong></div><div><span className="ls-muted">مساحة الرولات المشتراة</span><br/><strong>{result.purchasedArea.toFixed(2)} م²</strong></div><div><span className="ls-muted">المساحة المغطاة تقديرياً</span><br/><strong>{result.coveredArea.toFixed(2)} م²</strong></div></div><p style={{fontWeight:700}}>طول كل صف من جهة القبلة:</p><ol>{result.rows.map(r=><li key={r.number}>الصف {r.number}: {r.length.toFixed(2)} م {r.width<1.325?' — عرض الصف '+r.width.toFixed(2)+' م (قص)':''}</li>)}</ol><p className="ls-muted">عرض الرول 1.33 م. أطوال الصفوف محسوبة من امتداد تقاطع الشريط مع المضلع؛ يلزم التحقق الميداني من القص عند الزوايا.</p>
-{renderCostSection(result.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"irregular",rows:result.rows.map(r=>({length:r.length,width:r.width})),purchaseArea:result.purchasedArea,coveredArea:result.coveredArea,roomDetails:"قاعة غير منتظمة — المساحة الهندسية: "+fmt(irregularSolved.area)+" م² — الأضلاع: "+irregularLengths.map((v,i)=>(i+1)+": "+fmt(v)+" م").join("، ")})}>Save PDF — A4</button></>;})()}</div>}
+      {irregularStage==='review'&&<div style={{marginTop:14,padding:12,border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:10}}><strong>Forme de la salle et direction de la Qibla définies</strong><p className="ls-muted">Longueurs : {irregularLengths.map((v,i)=>'Côté '+(i+1)+': '+v+' m').join(' — ')}.</p><p className="ls-muted">Direction de la Qibla : {irregularAngle}°.</p>{irregularSolveError&&<p className="ls-message">{irregularSolveError}</p>}{irregularSolved&&(()=>{const result=calculateIrregularCarpet();return <><p><strong>Le polygone a été ajusté aux longueurs réelles.</strong></p><p>Surface de la salle : {irregularSolved.area.toFixed(2)} m² — Écart maximal des longueurs : {irregularSolved.maxError.toFixed(3)} m.</p><svg className="mosque-final-plan-irregular" viewBox="20 10 280 192" width="100%" style={{maxHeight:280,background:'var(--ls-card,#fff)',borderRadius:8}}>{result.rows.map(r=>{const minX=Math.min(...irregularSolved.points.map(p=>p[0])),maxX=Math.max(...irregularSolved.points.map(p=>p[0])),minY=Math.min(...irregularSolved.points.map(p=>p[1])),maxY=Math.max(...irregularSolved.points.map(p=>p[1])),scale=Math.min(280/Math.max(maxX-minX,.01),180/Math.max(maxY-minY,.01)),map=p=>[160+(p[0]-(minX+maxX)/2)*scale,110-(p[1]-(minY+maxY)/2)*scale],rp=r.points.map(map),label=rp.reduce((s,p)=>[s[0]+p[0]/rp.length,s[1]+p[1]/rp.length],[0,0]);return <g key={r.number}><polygon points={rp.map(p=>p.join(',')).join(' ')} fill="var(--ls-accent, #607A9B)" fillOpacity=".28" stroke="var(--ls-accent, #607A9B)" strokeWidth="1.2"/>{rp.length>0&&<text x={label[0]} y={label[1]} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="700" fill="#1e293b" stroke="#fff" strokeWidth="2.5" paintOrder="stroke">{r.length.toFixed(2)} m</text>}</g>;})}<polygon points={irregularSolved.points.map(p=>{const minX=Math.min(...irregularSolved.points.map(q=>q[0])),maxX=Math.max(...irregularSolved.points.map(q=>q[0])),minY=Math.min(...irregularSolved.points.map(q=>q[1])),maxY=Math.max(...irregularSolved.points.map(q=>q[1])),scale=Math.min(280/Math.max(maxX-minX,.01),180/Math.max(maxY-minY,.01));return [160+(p[0]-(minX+maxX)/2)*scale,110-(p[1]-(minY+maxY)/2)*scale].join(',');}).join(' ')} fill="none" stroke="#334155" strokeWidth="2.5"/><text x="160" y="16" textAnchor="middle" fontSize="10" fill="currentColor">Rangées de moquette dans la salle</text></svg><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8}}><div><span className="ls-muted">Nombre de rangées</span><br/><strong>{result.rows.length}</strong></div><div><span className="ls-muted">Longueur totale</span><br/><strong>{result.total.toFixed(2)} m</strong></div><div><span className="ls-muted">Surface des rouleaux achetés</span><br/><strong>{result.purchasedArea.toFixed(2)} m²</strong></div><div><span className="ls-muted">Surface couverte estimée</span><br/><strong>{result.coveredArea.toFixed(2)} m²</strong></div></div><p style={{fontWeight:700}}>Longueur de chaque rangée depuis la Qibla :</p><ol>{result.rows.map(r=><li key={r.number}>Rangée {r.number}: {r.length.toFixed(2)} m {r.width<1.325?' — Largeur de rangée '+r.width.toFixed(2)+' m (découpe)':''}</li>)}</ol><p className="ls-muted">Largeur du rouleau : 1,33 m. Les longueurs sont calculées par intersection des bandes avec le polygone ; vérifiez les découpes sur place.</p>
+{renderCostSection(result.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"irregular",rows:result.rows.map(r=>({length:r.length,width:r.width})),purchaseArea:result.purchasedArea,coveredArea:result.coveredArea,roomDetails:"Salle irrégulière — Surface géométrique : "+fmt(irregularSolved.area)+" m² — Côtés: "+irregularLengths.map((v,i)=>(i+1)+": "+fmt(v)+" m").join(", ")})}>Exporter PDF A4</button></>;})()}</div>}
     </section>;
   }
 
   return (
     <section className="ls-panel">
       <h2 style={{marginTop:0}}>Simulation mosquée</h2>
-      <p className="ls-muted">اختار نوع شكل قاعة الصلاة.</p>
+      <p className="ls-muted">Choisissez la forme de la salle.</p>
       {roomMode===null?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12}}>
-        <button type="button" onClick={()=>setRoomMode('regular')} style={{...styles.secondary,padding:16,textAlign:'left',minHeight:96}}><strong style={{display:'block',fontSize:16,marginBottom:6}}>قاعة منتظمة</strong><span className="ls-muted">مستطيل أو مربع — الطول والعرض فقط.</span></button>
-        <button type="button" onClick={()=>{setRoomMode('irregular');setIrregularStage('draw');}} style={{...styles.secondary,padding:16,textAlign:'left',minHeight:96}}><strong style={{display:'block',fontSize:16,marginBottom:6}}>قاعة غير منتظمة</strong><span className="ls-muted">ارسم الحدود وأدخل الأطوال بجانب الأضلاع.</span></button>
-      </div>:<><button type="button" style={{...styles.secondary,marginBottom:12}} onClick={()=>setRoomMode(null)}>رجوع لاختيار نوع القاعة</button><p className="ls-muted">قاعة منتظمة — أدخل الطول والعرض.</p>
+        <button type="button" onClick={()=>setRoomMode('regular')} style={{...styles.secondary,padding:16,textAlign:'left',minHeight:96}}><strong style={{display:'block',fontSize:16,marginBottom:6}}>Salle régulière</strong><span className="ls-muted">Rectangle ou carré — longueur et largeur uniquement.</span></button>
+        <button type="button" onClick={()=>{setRoomMode('irregular');setIrregularStage('draw');}} style={{...styles.secondary,padding:16,textAlign:'left',minHeight:96}}><strong style={{display:'block',fontSize:16,marginBottom:6}}>Salle irrégulière</strong><span className="ls-muted">Dessinez le contour et saisissez la longueur de chaque côté.</span></button>
+      </div>:<><button type="button" style={{...styles.secondary,marginBottom:12}} onClick={()=>setRoomMode(null)}>Retour au choix du type de salle</button><p className="ls-muted">Salle régulière — saisissez la longueur et la largeur.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>
         <label style={{display:'grid',gap:6,fontWeight:700}}>Longueur de la salle (m)
           <input type="number" min="0.1" step="0.01" style={styles.field} value={roomLength} onChange={e=>{setRoomLength(e.target.value);setConfirmed(false);setRowChoice(null);}}/>
@@ -465,13 +465,13 @@ function MosqueSimulation({ tapisProducts = [] }) {
       </div>
       <div style={{marginTop:18}}>
         <strong>Choisir la direction de la Qibla</strong>
-        <p className="ls-muted" style={{margin:'5px 0 10px'}}>اسحب السهم لتحديد اتجاه القبلة. شكل القاعة يبقى ثابتاً، وصفوف السجاد عمودية على السهم، ويبدأ الصف الأول من الجدار الموجود جهة القبلة.</p>
+        <p className="ls-muted" style={{margin:'5px 0 10px'}}>Faites glisser la flèche pour définir la direction de la Qibla. La salle reste fixe ; les rangées de moquette sont perpendiculaires à la flèche et commencent depuis le mur côté Qibla.</p>
         <div ref={planRef} onPointerDown={e=>{setDragging(true);e.currentTarget.setPointerCapture?.(e.pointerId);setAngleFromPointer(e);}} onPointerMove={e=>{if(dragging)setAngleFromPointer(e);}} onPointerUp={()=>{setDragging(false);lastSnapRef.current=null;}} onPointerCancel={()=>{setDragging(false);lastSnapRef.current=null;}} style={{width:'100%',maxWidth:520,touchAction:'none',border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:12,overflow:'hidden',background:'var(--ls-card,#fff)',cursor:'crosshair'}}>
           <svg className="mosque-final-plan-regular" viewBox="0 0 320 190" width="100%" role="img" aria-label="Plan fixe, rangées perpendiculaires à la Qibla avec longueur de chaque rangée">
             <polygon points={roomScreenPoints.map(p=>p.join(',')).join(' ')} fill="#94a3b8" fillOpacity=".08" stroke="currentColor" strokeWidth="1.5"/>
             {confirmed&&displayStrips.map((strip,i)=>strip.points.length>=3&&(
               <g key={i}>
-                <polygon points={strip.points.map(p=>screenPoint(p).join(',')).join(' ')} fill="#607A9B" fillOpacity=".25" stroke="#607A9B" strokeWidth="1.5" strokeDasharray={strip.partial&&!selected?"5 4":undefined}/>
+                <polygon points={strip.points.map(p=>screenPoint(p).join(',')).join(' ')} fill="var(--ls-accent, #607A9B)" fillOpacity=".25" stroke="var(--ls-accent, #607A9B)" strokeWidth="1.5" strokeDasharray={strip.partial&&!selected?"5 4":undefined}/>
                 <text x={screenPoint(strip.labelPoint)[0]} y={screenPoint(strip.labelPoint)[1]} transform={"rotate("+labelRotation+" "+screenPoint(strip.labelPoint)[0]+" "+screenPoint(strip.labelPoint)[1]+")"} textAnchor="middle" dominantBaseline="middle" fontSize="8" fontWeight="700" fill="#1e293b" stroke="#fff" strokeWidth="2.5" paintOrder="stroke">{fmt(strip.length)}</text>
               </g>
             ))}
@@ -487,48 +487,48 @@ function MosqueSimulation({ tapisProducts = [] }) {
           <button type="button" style={styles.secondary} onClick={()=>{setAngle(0);setConfirmed(false);setRowChoice(null);}}>Réinitialiser l’angle</button>
         </div>
       </div>
-      <button type="button" style={{...styles.button,marginTop:16}} disabled={!valid} onClick={onConfirm}>موافق — حساب الكمية</button>
-      {!valid&&<p className="ls-message">أدخل طولاً وعرضاً صحيحين أكبر من صفر.</p>}
+      <button type="button" style={{...styles.button,marginTop:16}} disabled={!valid} onClick={onConfirm}>Valider — calculer les quantités</button>
+      {!valid&&<p className="ls-message">Saisissez une longueur et une largeur supérieures à zéro.</p>}
       {confirmed&&valid&&(
         <div style={{marginTop:20,borderTop:'1px solid var(--ls-border,#e2e8f0)',paddingTop:16}}>
           <h3 style={{marginTop:0}}>Résultat du calcul</h3>
-          <p className="ls-muted">المسافة العمودية على اتجاه القبلة داخل القاعة: <strong>{fmt(across)} م</strong>. عدد الصفوف النظري: <strong>{fmt(across/rollWidth)}</strong>.</p>
+          <p className="ls-muted">Distance perpendiculaire à la Qibla dans la salle : <strong>{fmt(across)} m</strong>. Nombre théorique de rangées: <strong>{fmt(across/rollWidth)}</strong>.</p>
           {remainder<0.01?(
             <div style={{padding:14,border:'1px solid #16a34a',borderRadius:10}}>
-              <strong>{fullRows} صفوف كاملة</strong>
-              <p style={{margin:'6px 0 0'}}>الطول الإجمالي: {fmt(lower.total)} م طولي — مساحة الرولات المشتراة: {fmt(lower.purchasedArea)} م² — المساحة المغطاة: {fmt(lower.coveredArea)} م².</p>
+              <strong>{fullRows} rangées complètes</strong>
+              <p style={{margin:'6px 0 0'}}>Longueur totale : {fmt(lower.total)} m — Surface des rouleaux achetés: {fmt(lower.purchasedArea)} m² — Surface couverte : {fmt(lower.coveredArea)} m².</p>
             </div>
           ):(
             <>
-              <p>كاين عرض متبقّي قدره <strong>{fmt(remainder)} م</strong>. اختار طريقة التغطية:</p>
+              <p>Il reste une largeur de <strong>{fmt(remainder)} m</strong>. Choisissez la méthode de couverture :</p>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12}}>
-                <button type="button" onClick={()=>setRowChoice('lower')} style={{...styles.secondary,textAlign:'left',padding:14,border:rowChoice==='lower'?'2px solid #607A9B':undefined}}>
-                  <strong>{fullRows} صفوف كاملة</strong><br/>
-                  <span>يبقى فراغ بعرض {fmt(remainder)} م</span>
+                <button type="button" onClick={()=>setRowChoice('lower')} style={{...styles.secondary,textAlign:'left',padding:14,border:rowChoice==='lower'?'2px solid var(--ls-accent, #607A9B)':undefined}}>
+                  <strong>{fullRows} rangées complètes</strong><br/>
+                  <span>Il reste un espace de {fmt(remainder)} m</span>
                 </button>
-                <button type="button" onClick={()=>setRowChoice('upper')} style={{...styles.secondary,textAlign:'left',padding:14,border:rowChoice==='upper'?'2px solid #607A9B':undefined}}>
-                  <strong>{ceilRows} صفوف مع قص الصف الأخير</strong><br/>
-                  <span>عرض الصف الأخير {fmt(remainder)} م بعد القص</span>
+                <button type="button" onClick={()=>setRowChoice('upper')} style={{...styles.secondary,textAlign:'left',padding:14,border:rowChoice==='upper'?'2px solid var(--ls-accent, #607A9B)':undefined}}>
+                  <strong>{ceilRows} rangées avec découpe de la dernière rangée</strong><br/>
+                  <span>Largeur de la dernière rangée {fmt(remainder)} m après découpe</span>
                 </button>
               </div>
             </>
           )}
           {selected&&(
             <div style={{marginTop:14,padding:14,border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:12}}>
-              <strong>النتيجة حسب اختيارك: {selectedRows} صفوف</strong>
+              <strong>Résultat selon votre choix : {selectedRows} rangées</strong>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
                 <div><div className="ls-muted">Longueur totale à acheter</div><strong style={{fontSize:22}}>{fmt(selected.total)} m</strong></div>
                 <div><div className="ls-muted">Surface achetée (rouleau entier)</div><strong style={{fontSize:22}}>{fmt(selected.purchasedArea)} m²</strong></div>
                 <div><div className="ls-muted">Surface couverte estimée</div><strong style={{fontSize:22}}>{fmt(selected.coveredArea)} m²</strong></div>
                 <div><div className="ls-muted">Largeur de la dernière bande</div><strong style={{fontSize:22}}>{fmt(finalStripWidth)} m</strong></div>
               </div>
-              <p className="ls-muted" style={{marginBottom:0}}>أطوال الشرائط المقدّرة: {selected.lengths.map(fmt).join(' + ')} متر.</p>{renderCostSection(selected.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"regular",rows:selected.lengths.map((length,i)=>({length,width:selected.widths[i]})),purchaseArea:selected.purchasedArea,coveredArea:selected.coveredArea,roomDetails:"قاعة منتظمة — الطول: "+fmt(L)+" م — العرض: "+fmt(W)+" م"})}>Save PDF — A4</button>
+              <p className="ls-muted" style={{marginBottom:0}}>Longueurs estimées des bandes : {selected.lengths.map(fmt).join(' + ')} m.</p>{renderCostSection(selected.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"regular",rows:selected.lengths.map((length,i)=>({length,width:selected.widths[i]})),purchaseArea:selected.purchasedArea,coveredArea:selected.coveredArea,roomDetails:"Salle régulière — Longueur: "+fmt(L)+" m — Largeur: "+fmt(W)+" m"})}>Exporter PDF A4</button>
             </div>
           )}
-          {remainder<0.01&&<>{renderCostSection(lower.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"regular",rows:lower.lengths.map((length,i)=>({length,width:lower.widths[i]})),purchaseArea:lower.purchasedArea,coveredArea:lower.coveredArea,roomDetails:"قاعة منتظمة — الطول: "+fmt(L)+" م — العرض: "+fmt(W)+" م"})}>Save PDF — A4</button></>}
+          {remainder<0.01&&<>{renderCostSection(lower.purchasedArea)}<button type="button" style={{...styles.button,marginTop:12}} onClick={()=>exportMosquePdf({kind:"regular",rows:lower.lengths.map((length,i)=>({length,width:lower.widths[i]})),purchaseArea:lower.purchasedArea,coveredArea:lower.coveredArea,roomDetails:"Salle régulière — Longueur: "+fmt(L)+" m — Largeur: "+fmt(W)+" m"})}>Exporter PDF A4</button></>}
         </div>
       )}
-      <p className="ls-muted" style={{marginTop:18,fontSize:12}}>ملاحظة: هذه محاكاة أولية. الحساب يعتمد على تقاطع صفوف بعرض 1.33 م مع حدود القاعة؛ راجع القص النهائي ميدانياً قبل الشراء، خصوصاً عند الزوايا المائلة.</p>
+      <p className="ls-muted" style={{marginTop:18,fontSize:12}}>Remarque : cette simulation est indicative. Le calcul repose sur des rangées de 1,33 m intersectant le contour de la salle ; vérifiez les découpes sur place avant achat, notamment dans les angles.</p>
       </>}
     </section>
   );
@@ -612,6 +612,7 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [hiddenProducts, setHiddenProducts] = useState([]);
+  const [deletedProductPhotos, setDeletedProductPhotos] = useState([]);
   const [suggestedProducts, setSuggestedProducts] = useState([]);
   const [stockDecreaseProducts, setStockDecreaseProducts] = useState([]);
   const [stockDecreaseLoading, setStockDecreaseLoading] = useState(false);
@@ -664,6 +665,8 @@ export default function App() {
   const [sortDirection, setSortDirection] = useState('asc');
   const [pageOrder, setPageOrder] = useState([]);
   const [hiddenPages, setHiddenPages] = useState([]);
+  const [accentColor, setAccentColor] = useState('#607A9B');
+  const [dashboardPages, setDashboardPages] = useState([]);
   const [pageDragId, setPageDragId] = useState(null);
   const [pageDragOrder, setPageDragOrder] = useState([]);
   const pageDragTimer = useRef(null);
@@ -676,6 +679,7 @@ export default function App() {
   const [hiddenPageSize, setHiddenPageSize] = useState(20);
   const [hiddenSortKey, setHiddenSortKey] = useState('name');
   const [hiddenSortDirection, setHiddenSortDirection] = useState('asc');
+  const [analysisTab, setAnalysisTab] = useState('linge');
   const [analysisSearch, setAnalysisSearch] = useState('');
   const [analysisPage, setAnalysisPage] = useState(1);
   const [analysisPageSize, setAnalysisPageSize] = useState(20);
@@ -689,6 +693,7 @@ export default function App() {
   const [alertTablePageSizes, setAlertTablePageSizes] = useState({});
   const [alertTableSelections, setAlertTableSelections] = useState({});
   const [statsPage, setStatsPage] = useState(1);
+  const [statsMetric, setStatsMetric] = useState('decreases');
   const [statsPageSize, setStatsPageSize] = useState(10);
   const [statsSelection, setStatsSelection] = useState([]);
 
@@ -744,6 +749,7 @@ export default function App() {
   const [salesProductId, setSalesProductId] = useState('');
   const [salesSearch, setSalesSearch] = useState('');
   const [salesLines, setSalesLines] = useState([]);
+  const [labelTab, setLabelTab] = useState('etiquette');
   const [labelSearch, setLabelSearch] = useState('');
   const [labelLines, setLabelLines] = useState([]);
   const [couloirSearch, setCouloirSearch] = useState('');
@@ -815,6 +821,7 @@ export default function App() {
     if (
       !force &&
       productCatalogCache &&
+      productCatalogCache.userId === user?.id &&
       Date.now() - productCatalogCache.timestamp < PRODUCT_CATALOG_CACHE_TTL_MS
     ) {
       setProducts(productCatalogCache.products);
@@ -826,6 +833,9 @@ export default function App() {
     }
 
     if (!(await checkAppRateLimit('catalogue_read', 90, 60))) return;
+    const { data: personalHiddenRows, error: personalHiddenError } = await supabase.from('user_hidden_products').select('product_id, catalog_source');
+    if (personalHiddenError) { setMessage('Erreur produits masqués personnels : ' + personalHiddenError.message); return; }
+    const personalHiddenKeys = new Set((personalHiddenRows || []).map(row => `${row.catalog_source}:${row.product_id}`));
 
     let allProducts = [];
     const pageSize = 500;
@@ -838,7 +848,6 @@ export default function App() {
           'id, product_ref, reference_1, name, current_quantity, wholesale_price, retail_price, min_stock_level, is_hidden, is_active, is_in_latest_pdf'
         )
         .eq('is_active', true)
-        .eq('is_hidden', false)
         .order('name')
         .range(start, start + pageSize - 1);
 
@@ -864,7 +873,6 @@ export default function App() {
         'id, product_ref, reference_1, name, current_quantity, wholesale_price, retail_price, min_stock_level, is_hidden, is_active, is_in_latest_pdf'
       )
       .eq('is_active', false)
-      .eq('is_hidden', false)
       .eq('current_quantity', 0)
       .ilike('name', '%EUROP%ARINA%');
 
@@ -886,7 +894,6 @@ export default function App() {
         .from('tapis_products')
         .select('id, product_ref, reference_1, name, current_quantity, wholesale_price, retail_price, min_stock_level, is_hidden, is_active, is_in_latest_pdf')
         .eq('is_active', true)
-        .eq('is_hidden', false)
         .order('name')
         .range(tapisStart, tapisStart + pageSize - 1);
       if (tapisError) {
@@ -915,7 +922,7 @@ export default function App() {
         break;
       }
       for (const product of mosquePage || []) {
-        if ([product.name, product.product_ref, product.reference_1].some(value => normalizeMosqueName(value).includes('MOSQ'))) {
+        if (!personalHiddenKeys.has(`products:${product.id}`) && [product.name, product.product_ref, product.reference_1].some(value => normalizeMosqueName(value).includes('MOSQ'))) {
           mosqueMap.set(String(product.id), { ...product, catalog_source: 'products' });
         }
       }
@@ -929,6 +936,8 @@ export default function App() {
     // tant que la détection des références présentes dans le PDF n'est pas fiabilisée.
     // La quantité enregistrée en base reste affichée sans modification.
 
+    allProducts = allProducts.filter(product => !personalHiddenKeys.has(`products:${product.id}`));
+    tapisProducts = tapisProducts.filter(product => !personalHiddenKeys.has(`tapis_products:${product.id}`));
     const mappedProducts = allProducts.map((product) => ({ ...product, catalog_source: 'products' }));
     const mappedCatalogProducts = [
       ...mappedProducts,
@@ -939,6 +948,7 @@ export default function App() {
     );
 
     productCatalogCache = {
+      userId: user?.id || null,
       timestamp: Date.now(),
       products: mappedProducts,
       catalogProducts: mappedCatalogProducts,
@@ -951,64 +961,37 @@ export default function App() {
     setMessage('');
   }
   async function hideProduct(product) {
-    const confirmed = window.confirm(
-      `Voulez-vous masquer le produit "${product.name}" ?`
-    );
-
-    if (!confirmed) return;
-
-    const sourceTable = product.catalog_source === 'tapis_products' ? 'tapis_products' : 'products';
-    const { error } = await supabase
-      .from(sourceTable)
-      .update({ is_hidden: true })
-      .eq('id', product.id);
-
-    if (error) {
-      window.alert('Erreur : ' + error.message);
-      return;
-    }
-
-    setProducts((current) => current.filter((item) => !(item.id === product.id && item.catalog_source === sourceTable)));
-    setCatalogProducts((current) => current.filter((item) => !(item.id === product.id && item.catalog_source === sourceTable)));
-
-    window.alert('Produit masqué avec succès.');
+    if (!user?.id || !product?.id) return;
+    if (!window.confirm(`Masquer "${product.name}" uniquement dans votre compte ?`)) return;
+    const catalogSource = product.catalog_source === 'tapis_products' ? 'tapis_products' : 'products';
+    const { error } = await supabase.from('user_hidden_products').upsert({ user_id: user.id, product_id: product.id, catalog_source: catalogSource }, { onConflict: 'user_id,catalog_source,product_id' });
+    if (error) { window.alert('Erreur : ' + error.message); return; }
+    setProducts(current => current.filter(item => !(String(item.id) === String(product.id) && item.catalog_source === catalogSource)));
+    setCatalogProducts(current => current.filter(item => !(String(item.id) === String(product.id) && item.catalog_source === catalogSource)));
+    productCatalogCache = null;
+    await loadHiddenProducts();
+    setMessage('Produit masqué uniquement pour votre compte.');
   }
 
 
   async function hideCatalogItems(items, onDone) {
-    const normalized = (items || []).map((item) => ({
-      ...item,
-      id: item.id || item.product_id,
-      catalog_source: item.catalog_source || 'products',
-    })).filter((item) => item.id);
-    if (!normalized.length) {
-      window.alert('Sélectionnez au moins un produit.');
-      return;
-    }
-    if (!window.confirm(`Voulez-vous masquer les ${normalized.length} produit(s) sélectionné(s) ?`)) return;
-    const groups = {
-      products: normalized.filter((item) => item.catalog_source !== 'tapis_products').map((item) => item.id),
-      tapis_products: normalized.filter((item) => item.catalog_source === 'tapis_products').map((item) => item.id),
-    };
-    for (const [table, ids] of Object.entries(groups)) {
-      if (!ids.length) continue;
-      const { error } = await supabase.from(table).update({ is_hidden: true }).in('id', ids);
-      if (error) {
-        window.alert('Erreur : ' + error.message);
-        return;
-      }
-    }
-    const hiddenIds = new Set(normalized.map((item) => String(item.id)));
-    const hiddenKeys = new Set(normalized.map((item) => `${item.catalog_source}:${item.id}`));
-    setProducts((current) => current.filter((item) => !hiddenIds.has(String(item.id))));
-    setCatalogProducts((current) => current.filter((item) => !hiddenKeys.has(`${item.catalog_source}:${item.id}`)));
-    setSuggestedProducts((current) => current.filter((item) => !hiddenIds.has(String(item.id))));
-    setTapisSuggestedProducts((current) => current.filter((item) => !hiddenIds.has(String(item.id))));
-    setStockDecreaseProducts((current) => current.filter((item) => !hiddenIds.has(String(item.product_id))));
-    setTapisStockDecreaseProducts((current) => current.filter((item) => !hiddenIds.has(String(item.product_id))));
+    const normalized = (items || []).map(item => ({ ...item, id: item.id || item.product_id, catalog_source: item.catalog_source === 'tapis_products' ? 'tapis_products' : 'products' })).filter(item => item.id);
+    if (!normalized.length || !user?.id) { window.alert('Sélectionnez au moins un produit.'); return; }
+    if (!window.confirm(`Masquer les ${normalized.length} produit(s) uniquement dans votre compte ?`)) return;
+    const rows = normalized.map(item => ({ user_id: user.id, product_id: item.id, catalog_source: item.catalog_source }));
+    const { error } = await supabase.from('user_hidden_products').upsert(rows, { onConflict: 'user_id,catalog_source,product_id' });
+    if (error) { window.alert('Erreur : ' + error.message); return; }
+    const keys = new Set(normalized.map(item => `${item.catalog_source}:${item.id}`));
+    setProducts(current => current.filter(item => !keys.has(`products:${item.id}`)));
+    setCatalogProducts(current => current.filter(item => !keys.has(`${item.catalog_source}:${item.id}`)));
+    setSuggestedProducts(current => current.filter(item => !keys.has(`products:${item.id}`)));
+    setTapisSuggestedProducts(current => current.filter(item => !keys.has(`tapis_products:${item.id}`)));
+    setStockDecreaseProducts(current => current.filter(item => !keys.has(`products:${item.product_id}`)));
+    setTapisStockDecreaseProducts(current => current.filter(item => !keys.has(`tapis_products:${item.product_id}`)));
+    productCatalogCache = null;
     if (onDone) onDone();
     await loadHiddenProducts();
-    window.alert('Produits sélectionnés masqués avec succès.');
+    setMessage('Produits masqués uniquement pour votre compte.');
   }
 
   async function copyCatalogItems(items) {
@@ -1038,10 +1021,10 @@ export default function App() {
 
     if (!confirmed) return;
 
-    const { error } = await supabase
-      .from('products')
-      .update({ is_hidden: true })
-      .in('id', selectedSuggestions);
+    const { error } = await supabase.from('user_hidden_products').upsert(
+      selectedSuggestions.map(product_id => ({ user_id: user.id, product_id, catalog_source: 'products' })),
+      { onConflict: 'user_id,catalog_source,product_id' }
+    );
 
     if (error) {
       window.alert('Erreur : ' + error.message);
@@ -1057,7 +1040,8 @@ export default function App() {
     );
 
     setSelectedSuggestions([]);
-
+    productCatalogCache = null;
+    await loadProducts({ force: true });
     await loadHiddenProducts();
 
     window.alert('Produits sélectionnés masqués avec succès.');
@@ -1072,10 +1056,10 @@ export default function App() {
       `Voulez-vous masquer les ${selectedStockDecrease.length} produit(s) sélectionné(s) ?`
     );
     if (!confirmed) return;
-    const { error } = await supabase
-      .from('products')
-      .update({ is_hidden: true })
-      .in('id', selectedStockDecrease);
+    const { error } = await supabase.from('user_hidden_products').upsert(
+      selectedStockDecrease.map(product_id => ({ user_id: user.id, product_id, catalog_source: 'products' })),
+      { onConflict: 'user_id,catalog_source,product_id' }
+    );
     if (error) {
       window.alert('Erreur : ' + error.message);
       return;
@@ -1084,26 +1068,26 @@ export default function App() {
       current.filter((product) => !selectedStockDecrease.includes(product.product_id))
     );
     setSelectedStockDecrease([]);
+    productCatalogCache = null;
+    await loadProducts({ force: true });
     await loadHiddenProducts();
     window.alert('Produits sélectionnés masqués avec succès.');
   }
 
   async function loadHiddenProducts() {
-    const { data, error } = await supabase
-      .from('products')
-      .select(
-        'id, product_ref, name, current_quantity, wholesale_price, retail_price, is_hidden'
-      )
-      .eq('is_active', true)
-      .eq('is_hidden', true)
-      .order('name');
-
-    if (error) {
-      window.alert('Erreur produits masqués : ' + error.message);
-      return;
-    }
-
-    setHiddenProducts(data || []);
+    const { data: rows, error } = await supabase.from('user_hidden_products').select('product_id, catalog_source');
+    if (error) { setMessage('Erreur produits masqués : ' + error.message); return; }
+    const ids = {
+      products: (rows || []).filter(row => row.catalog_source === 'products').map(row => row.product_id),
+      tapis_products: (rows || []).filter(row => row.catalog_source === 'tapis_products').map(row => row.product_id),
+    };
+    const fields = 'id, product_ref, name, current_quantity, wholesale_price, retail_price, is_active, is_in_latest_pdf';
+    const [linge, tapis] = await Promise.all([
+      ids.products.length ? supabase.from('products').select(fields).in('id', ids.products) : Promise.resolve({data:[],error:null}),
+      ids.tapis_products.length ? supabase.from('tapis_products').select(fields).in('id', ids.tapis_products) : Promise.resolve({data:[],error:null}),
+    ]);
+    if (linge.error || tapis.error) { setMessage('Erreur chargement produits masqués : ' + (linge.error || tapis.error).message); return; }
+    setHiddenProducts([...(linge.data || []).map(p=>({...p,catalog_source:'products'})),...(tapis.data || []).map(p=>({...p,catalog_source:'tapis_products'}))].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr')));
   }
 
   async function loadSuggestedProducts() {
@@ -1166,20 +1150,26 @@ export default function App() {
   async function hideSelectedTapisSuggestions() {
     if (!selectedTapisSuggestions.length) { window.alert('Veuillez sélectionner au moins un produit.'); return; }
     if (!window.confirm('Voulez-vous masquer les ' + selectedTapisSuggestions.length + ' produit(s) Tapis sélectionné(s) ?')) return;
-    const { error } = await supabase.from('tapis_products').update({ is_hidden: true }).in('id', selectedTapisSuggestions);
+    const { error } = await supabase.from('user_hidden_products').upsert(selectedTapisSuggestions.map(product_id => ({ user_id: user.id, product_id, catalog_source: 'tapis_products' })), { onConflict: 'user_id,catalog_source,product_id' });
     if (error) { window.alert('Erreur : ' + error.message); return; }
     setTapisSuggestedProducts(current => current.filter(p => !selectedTapisSuggestions.includes(p.id)));
     setSelectedTapisSuggestions([]);
+    productCatalogCache = null;
+    await loadProducts({ force: true });
+    await loadHiddenProducts();
     window.alert('Produits Tapis sélectionnés masqués avec succès.');
   }
 
   async function hideSelectedTapisStockDecrease() {
     if (!selectedTapisStockDecrease.length) { window.alert('Veuillez sélectionner au moins un produit.'); return; }
     if (!window.confirm('Voulez-vous masquer les ' + selectedTapisStockDecrease.length + ' produit(s) Tapis sélectionné(s) ?')) return;
-    const { error } = await supabase.from('tapis_products').update({ is_hidden: true }).in('id', selectedTapisStockDecrease);
+    const { error } = await supabase.from('user_hidden_products').upsert(selectedTapisStockDecrease.map(product_id => ({ user_id: user.id, product_id, catalog_source: 'tapis_products' })), { onConflict: 'user_id,catalog_source,product_id' });
     if (error) { window.alert('Erreur : ' + error.message); return; }
     setTapisStockDecreaseProducts(current => current.filter(p => !selectedTapisStockDecrease.includes(p.product_id)));
     setSelectedTapisStockDecrease([]);
+    productCatalogCache = null;
+    await loadProducts({ force: true });
+    await loadHiddenProducts();
     window.alert('Produits Tapis sélectionnés masqués avec succès.');
   }
   async function loadStockDecreaseAnalysis() {
@@ -1203,23 +1193,13 @@ export default function App() {
   }
 
   async function unhideProduct(product) {
-    const { error } = await supabase
-      .from('products')
-      .update({ is_hidden: false })
-      .eq('id', product.id);
-
-    if (error) {
-      window.alert('Erreur : ' + error.message);
-      return;
-    }
-
-    setHiddenProducts((current) =>
-      current.filter((item) => item.id !== product.id)
-    );
-
+    const catalogSource = product.catalog_source === 'tapis_products' ? 'tapis_products' : 'products';
+    const { error } = await supabase.from('user_hidden_products').delete().eq('product_id', product.id).eq('catalog_source', catalogSource);
+    if (error) { window.alert('Erreur : ' + error.message); return; }
+    setHiddenProducts(current => current.filter(item => !(String(item.id) === String(product.id) && item.catalog_source === catalogSource)));
+    productCatalogCache = null;
     await loadProducts({ force: true });
-
-    window.alert('Produit réaffiché avec succès.');
+    setMessage('Produit réaffiché dans votre compte uniquement.');
   }
 
   async function loadStockHistory() {
@@ -2112,6 +2092,7 @@ export default function App() {
       // Start the fixed 9-hour app session only after credentials and profile are validated.
       localStorage.setItem(APP_SESSION_STARTED_AT_KEY, String(Date.now()));
       setUser({ ...data.user, profile });
+      await loadUserAppPreferences(data.user.id);
       setPageOrder(Array.isArray(profile.page_order) ? profile.page_order : []);
       setHiddenPages(Array.isArray(profile.hidden_pages) ? profile.hidden_pages : []);
       setPagePermissions(profile.page_permissions && typeof profile.page_permissions === 'object' ? profile.page_permissions : {});
@@ -2123,6 +2104,7 @@ export default function App() {
       );
       setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
       await loadProducts({ force: true });
+      await loadHiddenProducts();
       await loadProductPhotos();
       await loadQuantitySetting();
       await loadProductNotes();
@@ -2199,6 +2181,7 @@ export default function App() {
 
         if (cancelled) return;
         setUser({ ...savedUser, profile });
+        await loadUserAppPreferences(savedUser.id);
         setPageOrder(Array.isArray(profile.page_order) ? profile.page_order : []);
         setHiddenPages(Array.isArray(profile.hidden_pages) ? profile.hidden_pages : []);
         setPagePermissions(profile.page_permissions && typeof profile.page_permissions === 'object' ? profile.page_permissions : {});
@@ -2207,6 +2190,7 @@ export default function App() {
         setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
 
         await loadProducts({ force: true });
+        await loadHiddenProducts();
         await loadProductPhotos();
         await loadQuantitySetting();
         await loadProductNotes();
@@ -2627,6 +2611,34 @@ export default function App() {
     setMessage('Suggestion supprimée.');
   }
 
+  const defaultDashboardPages = ['products','analysis','sales','labels','photos','requests'];
+
+  async function loadUserAppPreferences(userId) {
+    if (!userId) return;
+    const { data, error } = await supabase.from('user_app_preferences').select('accent_color, dashboard_pages').eq('user_id', userId).maybeSingle();
+    if (error) { setMessage('Erreur chargement des préférences : ' + error.message); return; }
+    setAccentColor(/^#[0-9A-Fa-f]{6}$/.test(data?.accent_color || '') ? data.accent_color : '#607A9B');
+    setDashboardPages(Array.isArray(data?.dashboard_pages) ? data.dashboard_pages : [...defaultDashboardPages]);
+  }
+
+  async function saveAccentColor(nextColor) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(nextColor || '') || !user?.id) return;
+    const previous = accentColor;
+    setAccentColor(nextColor);
+    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: nextColor, dashboard_pages: dashboardPages, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) { setAccentColor(previous); setMessage('Erreur sauvegarde couleur : ' + error.message); return; }
+    setMessage('Votre couleur est enregistrée dans votre compte.');
+  }
+
+  async function saveDashboardPages(nextPages) {
+    if (!user?.id) return;
+    const previous = dashboardPages;
+    setDashboardPages(nextPages);
+    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: accentColor, dashboard_pages: nextPages, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) { setDashboardPages(previous); setMessage('Erreur sauvegarde du tableau de bord : ' + error.message); return; }
+    setMessage('Les raccourcis du tableau de bord sont enregistrés.');
+  }
+
   async function saveThemeSetting(nextTheme) {
     const previous = theme;
     setTheme(nextTheme);
@@ -2651,8 +2663,9 @@ export default function App() {
     const { data, error } = await supabase
       .from('product_photos')
       .select(
-        'id, product_id, storage_path, photo_url, created_at, updated_at'
-      );
+        'id, product_id, storage_path, photo_url, created_at, updated_at, deleted_at, deleted_by'
+      )
+      .is('deleted_at', null);
     if (error) {
       setMessage(
         'Erreur photos : ' +
@@ -2662,6 +2675,7 @@ export default function App() {
       return;
     }
     setProductPhotos(data || []);
+    if (isAdmin) await loadDeletedProductPhotos();
   }
 
   function compressImage(file) {
@@ -2737,7 +2751,7 @@ export default function App() {
       if (uploadError) throw uploadError;
       const { data: urlData } = supabase.storage.from('product-photos').getPublicUrl(path);
       const photoUrl = `${urlData.publicUrl}${urlData.publicUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
-      const { error: saveError } = await supabase.from('product_photos').upsert({ product_id: product.id, storage_path: path, photo_url: photoUrl, updated_at: new Date().toISOString() }, { onConflict: 'product_id' });
+      const { error: saveError } = await supabase.from('product_photos').upsert({ product_id: product.id, storage_path: path, photo_url: photoUrl, deleted_at: null, deleted_by: null, updated_at: new Date().toISOString() }, { onConflict: 'product_id' });
       if (saveError) throw saveError;
       setMessage(`Photo enregistrée pour ${product.name} (${Math.round(blob.size / 1024)} Ko).`);
       await loadProductPhotos();
@@ -2748,19 +2762,45 @@ export default function App() {
   async function deleteProductPhoto(photoOrProduct) {
     if (!isAdmin) return;
     const productId = photoOrProduct.product_id || photoOrProduct.id;
-    const photo = productPhotos.find((p) => p.product_id === productId);
+    const photo = productPhotos.find(item => item.product_id === productId);
     if (!photo) return;
-    if (!window.confirm('Supprimer uniquement la photo ? Le produit restera dans le stock.')) return;
+    if (!window.confirm('Déplacer cette photo vers la corbeille ? Vous pourrez la restaurer ensuite.')) return;
+    const { error } = await supabase.from('product_photos').update({ deleted_at: new Date().toISOString(), deleted_by: user.id, updated_at: new Date().toISOString() }).eq('product_id', productId);
+    if (error) { setMessage('Erreur suppression photo : ' + error.message); return; }
+    setMessage('Photo déplacée vers la corbeille. Elle reste récupérable.');
+    await loadProductPhotos();
+  }
+
+  async function loadDeletedProductPhotos() {
+    if (!isAdmin) return;
+    const { data, error } = await supabase.from('product_photos').select('id, product_id, storage_path, photo_url, created_at, updated_at, deleted_at, deleted_by').not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
+    if (error) { setMessage('Erreur corbeille photos : ' + error.message); return; }
+    setDeletedProductPhotos(data || []);
+  }
+
+  async function restoreProductPhoto(photo) {
+    if (!isAdmin || !photo?.id) return;
+    const { error } = await supabase.from('product_photos').update({ deleted_at: null, deleted_by: null, updated_at: new Date().toISOString() }).eq('id', photo.id);
+    if (error) { setMessage('Erreur restauration photo : ' + error.message); return; }
+    setMessage('Photo restaurée avec succès.');
+    await loadProductPhotos();
+    await loadDeletedProductPhotos();
+  }
+
+  async function permanentlyDeleteProductPhoto(photo) {
+    if (!isAdmin || !photo?.id) return;
+    if (!window.confirm('Suppression définitive : cette action ne peut pas être annulée. Continuer ?')) return;
+    if (window.prompt('Pour confirmer, écrivez SUPPRIMER') !== 'SUPPRIMER') { setMessage('Suppression définitive annulée.'); return; }
     try {
       if (photo.storage_path) {
         const { error: storageError } = await supabase.storage.from('product-photos').remove([photo.storage_path]);
-        if (storageError) console.warn('Suppression stockage photo:', storageError.message);
+        if (storageError) throw storageError;
       }
-      const { error } = await supabase.from('product_photos').delete().eq('product_id', productId);
+      const { error } = await supabase.from('product_photos').delete().eq('id', photo.id);
       if (error) throw error;
-      setMessage('Photo supprimée. Le produit est conservé.');
-      await loadProductPhotos();
-    } catch (error) { setMessage('Erreur suppression photo : ' + error.message); }
+      setMessage('Photo supprimée définitivement.');
+      await loadDeletedProductPhotos();
+    } catch (error) { setMessage('Erreur suppression définitive : ' + error.message); }
   }
 
   async function saveProductPhoto() {
@@ -2799,6 +2839,8 @@ export default function App() {
           product_id: photoProductId,
           storage_path: path,
           photo_url: photoUrl,
+          deleted_at: null,
+          deleted_by: null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'product_id' }
@@ -3688,22 +3730,20 @@ export default function App() {
     setCurrentPage(1);
     setSearchTerm('');
     setTableSearch('');
-    if (page === 'hidden') loadHiddenProducts();
     if (page === 'analysis') {
       loadSuggestedProducts();
       loadStockDecreaseAnalysis();
-    }
-    if (page === 'alerts') {
-      loadSuggestedProducts();
       loadTapisSuggestedProducts();
+      loadTapisStockDecreaseAnalysis();
+      setAnalysisTab('linge');
     }
     if (page === 'statistics') {
+      if (isAdmin) loadHiddenProducts();
       loadStockDecreaseAnalysis();
       loadTapisStockDecreaseAnalysis();
     }
     if (page === 'tapis-analysis') { loadTapisSuggestedProducts(); loadTapisStockDecreaseAnalysis(); }
     if (page === 'tapis') { loadTapisTickets(); loadTapisTicketQueue(); }
-    if (page === 'history' && canViewPage('history')) loadStockHistory();
     if (page === 'requests') loadReplenishmentRequests();
     if (page === 'notes') loadProductNotes();
     if (page === 'settings' && user?.profile?.role === 'admin') {
@@ -3729,12 +3769,6 @@ export default function App() {
       adminOnly: true,
     },
     {
-      id: 'alerts',
-      label: language === 'ar' ? 'تنبيهات المخزون' : 'Alertes de stock',
-      icon: '⚑',
-      admin: true,
-    },
-    {
       id: 'statistics',
       label: language === 'ar' ? 'الإحصائيات' : 'Statistiques',
       icon: '▥',
@@ -3747,18 +3781,12 @@ export default function App() {
     },
     {
       id: 'analysis',
-      label: language === 'ar' ? 'Analyse Linge' : 'Analyse Linge',
+      label: language === 'ar' ? 'تحليل البضاعة' : 'Analyse Marchandise',
       icon: '⌁',
       admin: true,
     },
     { id: 'tapis', label: 'Tapis', icon: '▧', adminOnly: true },
     { id: 'mosque-simulation', label: 'Simulation mosquée', icon: '▦' },
-    {
-      id: 'tapis-analysis',
-      label: language === 'ar' ? 'Analyse Tapis' : 'Analyse Tapis',
-      icon: '▧',
-      admin: true,
-    },
     {
       id: 'ai-analysis',
       label: language === 'ar' ? 'التحليل الذكي' : 'Analyse intelligente',
@@ -3789,18 +3817,6 @@ export default function App() {
       label: language === 'ar' ? 'ملاحظات الزبائن' : 'Notes clients',
       icon: '✎',
       adminOnly: false,
-    },
-    {
-      id: 'history',
-      label: language === 'ar' ? 'سجل المخزون' : 'Historique du stock',
-      icon: '◷',
-      admin: true,
-    },
-    {
-      id: 'hidden',
-      label: language === 'ar' ? 'المنتجات المخفية' : 'Produits masqués',
-      icon: '◉',
-      admin: true,
     },
     {
       id: 'settings',
@@ -4031,10 +4047,10 @@ export default function App() {
   function productActions(product) {
     return (
       <div className="ls-actions">
+        <button style={styles.secondary} onClick={() => hideProduct(product)}>{language === 'ar' ? 'إخفاء' : 'Masquer'}</button>
         {isAdmin ? (
           <>
             {product.catalog_source !== 'tapis_products' && <button style={styles.secondary} onClick={() => adjustStock(product)}>{language === 'ar' ? 'تعديل المخزون' : 'Modifier stock'}</button>}
-            <button style={styles.secondary} onClick={() => hideProduct(product)}>{language === 'ar' ? 'إخفاء' : 'Masquer'}</button>
           </>
         ) : product.catalog_source === 'tapis_products' ? (
           <span className="ls-muted">Consultation uniquement</span>
@@ -4198,10 +4214,11 @@ export default function App() {
   return (
     <div
       className={`ls-app ${typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() ? 'ls-native' : 'ls-web'} ${theme === 'dark' || (theme === 'system' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'ls-dark' : ''}`}
+      style={{ '--ls-accent': accentColor }}
       dir={language === 'ar' ? 'rtl' : 'ltr'}
     >
       <style>{`
-        .ls-app{--ls-card:#fff;--ls-card-soft:#f8fafc;--ls-border:#e2e8f0;--ls-text:#102b46;--ls-text-muted:#64748b;--ls-table-head:#f1f5f9;--ls-table-line:#edf1f5}
+        .ls-app{--ls-card:#fff;--ls-card-soft:#f8fafc;--ls-border:#e2e8f0;--ls-text:#102b46;--ls-text-muted:#64748b;--ls-table-head:#f1f5f9;--ls-table-line:#edf1f5}.ls-app .analysis-layout{display:flex;flex-direction:column}.ls-app .analysis-decrease{order:1}.ls-app .analysis-suggestions{order:2}
         .ls-dark{--ls-card:#182431;--ls-card-soft:#223242;--ls-border:#405266;--ls-text:#e7edf4;--ls-text-muted:#bdc9d6;--ls-table-head:#263747;--ls-table-line:#334456}
         *{box-sizing:border-box} body{margin:0;background:#f3f6fa;font-family:Inter,Arial,sans-serif;color:#102b46}
         .ls-app{min-height:100vh;background:#f3f6fa;color:#102b46}.ls-login{max-width:440px;margin:7vh auto;padding:30px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 15px 45px rgba(16,43,70,.09)}
@@ -4252,14 +4269,14 @@ export default function App() {
         .ls-stat-primary{justify-content:space-between;min-height:178px}
         .ls-stat-primary .ls-stat-label{margin:0;text-align:left;line-height:1.35;font-size:15px}
         .ls-stat-primary strong{font-size:clamp(42px,4vw,54px);line-height:1;letter-spacing:-1.8px;margin-top:auto}
-        .ls-stat-icon,.ls-shortcut-icon{background:#e5eff0;color:#607A9B}
+        .ls-stat-icon,.ls-shortcut-icon{background:#e5eff0;color:var(--ls-accent, #607A9B)}
         .ls-stat-icon svg,.ls-shortcut-icon svg{width:23px;height:23px;display:block}
         .ls-shortcut-icon{width:42px;height:42px;flex:0 0 42px;border-radius:12px;display:grid;place-items:center}
         .ls-stat-primary .ls-stat-icon{width:46px;height:46px;flex:0 0 46px;border-radius:13px}
         .ls-stat-primary .ls-stat-icon svg{width:25px;height:25px}
         .ls-shortcut-card{color:#454b55}
         .ls-shortcut-card>span:nth-child(2){flex:1}
-        .ls-dark .ls-stat-icon,.ls-dark .ls-shortcut-icon{background:#263f4a!important;color:#607A9B!important}
+        .ls-dark .ls-stat-icon,.ls-dark .ls-shortcut-icon{background:#263f4a!important;color:var(--ls-accent, #607A9B)!important}
         .ls-dark .ls-stat-primary .ls-stat-label{color:#c4cad4!important}
         .ls-dark .ls-stat-primary strong{color:#ffad55!important}
         @media(max-width:760px){
@@ -4449,8 +4466,8 @@ export default function App() {
         /* Africha UI polish — consistent blue / white / gold system */
         .ls-app{
           --ls-primary:#24486B;
-          --ls-accent:#607A9B;
-          --ls-sand:#607A9B;
+          --ls-accent:var(--ls-accent, #607A9B);
+          --ls-sand:var(--ls-accent, #607A9B);
           --ls-charcoal:#1D2938;
           --ls-card:#FFFFFF;
           --ls-card-soft:#F6F8FB;
@@ -4472,7 +4489,7 @@ export default function App() {
         .ls-app .ls-sidebar .ls-brand strong,
         .ls-app .ls-sidebar .ls-brand div div{color:#F7FAFD!important}
         .ls-app .ls-brand-mark{
-          background:#607A9B!important;
+          background:var(--ls-accent, #607A9B)!important;
           color:#1D3D5D!important;
           border-radius:11px;
         }
@@ -4486,7 +4503,7 @@ export default function App() {
           background:rgba(96,122,155,.18)!important;
           color:#DCE5EF!important;
         }
-        .ls-app .ls-nav .ls-count{background:#607A9B!important;color:#172B40!important}
+        .ls-app .ls-nav .ls-count{background:var(--ls-accent, #607A9B)!important;color:#172B40!important}
         .ls-app .ls-main{color:var(--ls-text)}
         .ls-app .ls-topbar h1,
         .ls-app .ls-section-heading h2{color:#24486B!important}
@@ -4506,19 +4523,19 @@ export default function App() {
         .ls-app .ls-stat-clickable{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
         .ls-app .ls-stat-clickable:hover{
           transform:translateY(-2px);
-          border-color:#607A9B!important;
+          border-color:var(--ls-accent, #607A9B)!important;
           box-shadow:0 9px 22px rgba(34,59,84,.09);
         }
         .ls-app .ls-stat-primary strong,
-        .ls-app .ls-stat-clickable strong{color:#607A9B!important}
+        .ls-app .ls-stat-clickable strong{color:var(--ls-accent, #607A9B)!important}
         .ls-app .ls-stat-label{color:#63758A!important}
         .ls-app .ls-stat-icon,
         .ls-app .ls-shortcut-icon{
           background:#EDF2F8!important;
-          color:#607A9B!important;
+          color:var(--ls-accent, #607A9B)!important;
         }
         .ls-app .ls-shortcut-card{box-shadow:0 3px 12px rgba(34,59,84,.035)}
-        .ls-app .ls-shortcut-card:hover{border-color:#607A9B!important}
+        .ls-app .ls-shortcut-card:hover{border-color:var(--ls-accent, #607A9B)!important}
         .ls-app .ls-shortcut-arrow{color:#9AA8B7}
         .ls-app .ls-table-wrap{
           border:1px solid #DDE5EE!important;
@@ -4553,8 +4570,8 @@ export default function App() {
         .ls-app button{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
         /* True AMOLED dark theme */
         .ls-app.ls-dark{
-          --ls-primary:#607A9B;
-          --ls-accent:#607A9B;
+          --ls-primary:var(--ls-accent, #607A9B);
+          --ls-accent:var(--ls-accent, #607A9B);
           --ls-card:#090909;
           --ls-card-soft:#101010;
           --ls-border:#262626;
@@ -4573,7 +4590,7 @@ export default function App() {
           border-color:#242424!important;
           box-shadow:none;
         }
-        .ls-app.ls-dark .ls-brand-mark{background:#607A9B!important;color:#090909!important}
+        .ls-app.ls-dark .ls-brand-mark{background:var(--ls-accent, #607A9B)!important;color:#090909!important}
         .ls-app.ls-dark .ls-sidebar .ls-brand strong,
         .ls-app.ls-dark .ls-sidebar .ls-brand div div{color:#F2F2F2!important}
         .ls-app.ls-dark .ls-nav button{color:#C8C8C8!important}
@@ -4596,17 +4613,17 @@ export default function App() {
         .ls-app.ls-dark .ls-topbar h1,
         .ls-app.ls-dark .ls-section-heading h2,
         .ls-app.ls-dark .ls-panel h2,
-        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
+        .ls-app.ls-dark .ls-panel h3{color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark .ls-stat-primary strong,
-        .ls-app.ls-dark .ls-stat-clickable strong{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-clickable strong{color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark .ls-stat-label,
         .ls-app.ls-dark .ls-section-heading span{color:#B5B5B5!important}
         .ls-app.ls-dark .ls-stat-icon,
-        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:#607A9B!important}
+        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark .ls-table-wrap{background:#090909!important;border-color:#262626!important}
         .ls-app.ls-dark .ls-table,
         .ls-app.ls-dark .ls-table td{background:#090909!important;color:#F2F2F2!important}
-        .ls-app.ls-dark .ls-table th{background:#111111!important;color:#607A9B!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table th{background:#111111!important;color:var(--ls-accent, #607A9B)!important;border-color:#262626!important}
         .ls-app.ls-dark .ls-table td{border-color:#242424!important}
         .ls-app.ls-dark .ls-table tbody tr:hover td{background:#141414!important}
         .ls-app.ls-dark .ls-muted{color:#A3A3A3!important}
@@ -4657,7 +4674,7 @@ export default function App() {
           text-align:left!important;
           border-radius:16px!important;
           border:1px solid #D8E2EC!important;
-          border-inline-start:4px solid #607A9B!important;
+          border-inline-start:4px solid var(--ls-accent, #607A9B)!important;
           box-shadow:0 7px 20px rgba(29,61,93,.065)!important;
         }
         .ls-app .ls-stat-primary:nth-child(1){
@@ -4693,7 +4710,7 @@ export default function App() {
         }
         .ls-app .ls-shortcut-icon{width:48px!important;height:48px!important;flex:0 0 48px!important;border-radius:14px!important}
         .ls-app .ls-shortcut-icon svg{width:23px!important;height:23px!important}
-        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:#607A9B!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
+        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:var(--ls-accent, #607A9B)!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
         .ls-app .ls-table-wrap{border-radius:13px!important;box-shadow:0 4px 15px rgba(29,61,93,.035)!important}
         .ls-app .ls-table{font-size:13.5px!important}
         .ls-app .ls-table thead th{position:sticky;top:0;z-index:2;padding:13px 14px!important;font-size:12px!important;letter-spacing:.25px!important;text-transform:uppercase!important;white-space:nowrap}
@@ -4701,18 +4718,18 @@ export default function App() {
         .ls-app .ls-table tbody tr:nth-child(even) td{background:#FAFBFD}
         .ls-app .ls-table tbody tr:hover td{background:#F3F6FA!important}
         .ls-app .ls-table tbody tr td:first-child{border-inline-start:2px solid transparent}
-        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:#607A9B}
+        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:var(--ls-accent, #607A9B)}
         .ls-app .ls-table th button{font-weight:800!important}
         .ls-app .ls-toolbar button,.ls-app .ls-topbar-actions button{min-height:38px;border-radius:9px!important;font-weight:750!important}
         .ls-app.ls-dark .ls-topbar{background:#050505!important;border-color:#242424!important;box-shadow:none!important}
-        .ls-app.ls-dark .ls-topbar h1{color:#607A9B!important}
-        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:#607A9B!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-topbar h1{color:var(--ls-accent, #607A9B)!important}
+        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:var(--ls-accent, #607A9B)!important;box-shadow:none!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1){background:#101010!important;border-color:#303030!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1) strong,
-        .ls-app.ls-dark .ls-stat-primary strong{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-primary strong{color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5E5E5!important}
         .ls-app.ls-dark .ls-shortcut-card{background:#080808!important;border-color:#262626!important;box-shadow:none!important}
-        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:#607A9B!important}
+        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark .ls-table-wrap{box-shadow:none!important}
         .ls-app.ls-dark .ls-table tbody tr:nth-child(even) td{background:#0D0D0D!important}
         .ls-app.ls-dark .ls-table tbody tr:hover td{background:#171717!important}
@@ -4784,7 +4801,7 @@ export default function App() {
         .ls-app input:not([type="checkbox"]):not([type="radio"]):focus,
         .ls-app select:focus,
         .ls-app textarea:focus{
-          border-color:#607A9B!important;
+          border-color:var(--ls-accent, #607A9B)!important;
           box-shadow:0 0 0 3px rgba(96,122,155,.13)!important;
           outline:none!important;
         }
@@ -4826,7 +4843,7 @@ export default function App() {
           box-shadow:none!important;
         }
         .ls-app.ls-dark .ls-panel h2,
-        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
+        .ls-app.ls-dark .ls-panel h3{color:var(--ls-accent, #607A9B)!important}
         .ls-app.ls-dark input:not([type="checkbox"]):not([type="radio"]),
         .ls-app.ls-dark select,
         .ls-app.ls-dark textarea{
@@ -4835,7 +4852,7 @@ export default function App() {
           border-color:#303030!important;
         }
         .ls-app.ls-dark input[type="checkbox"],
-        .ls-app.ls-dark input[type="radio"]{accent-color:#607A9B}
+        .ls-app.ls-dark input[type="radio"]{accent-color:var(--ls-accent, #607A9B)}
         .ls-app.ls-dark .ls-import-card,
         .ls-app.ls-dark .ls-card-metrics>div{
           background:#090909!important;
@@ -5034,15 +5051,21 @@ export default function App() {
                   </div>
                   <div className="ls-shortcut-grid">
                     {[
+                      { id: 'imports', label: 'Imports et contrôle', icon: 'imports' },
+                      { id: 'statistics', label: 'Statistiques', icon: 'statistics' },
                       { id: 'products', label: 'Liste des produits', icon: 'products' },
-                      { id: 'analysis', label: 'Analyse des produits', icon: 'analysis' },
-                      { id: 'arina', label: 'Matelas Europ Arina', icon: 'arina' },
-                      { id: 'textiles', label: 'Chora / Voilage / Rideau', icon: 'textiles' },
+                      { id: 'analysis', label: 'Analyse Marchandise', icon: 'analysis' },
+                      { id: 'tapis', label: 'Tapis', icon: 'tapis' },
+                      { id: 'mosque-simulation', label: 'Simulation mosquée', icon: 'mosque-simulation' },
+                      { id: 'ai-analysis', label: 'Analyse intelligente', icon: 'ai-analysis' },
+                      { id: 'chora-matelas', label: 'Chora & Matelas', icon: 'textiles' },
                       { id: 'sales', label: 'Bon de vente', icon: 'sales' },
-                      { id: 'labels', label: 'Étiquettes prix', icon: 'labels' },
+                      { id: 'labels', label: 'Étiquettes & Prix', icon: 'labels' },
+                      { id: 'barcode', label: 'Code à barre', icon: 'barcode' },
                       { id: 'photos', label: 'Photos des produits', icon: 'photos' },
                       { id: 'requests', label: 'Demandes clients', icon: 'requests' },
-                    ].filter((item) => visibleNavItems.some((nav) => nav.id === item.id)).map((item) => (
+                      { id: 'notes', label: 'Notes clients', icon: 'notes' },
+                    ].filter((item) => visibleNavItems.some((nav) => nav.id === item.id) && dashboardPages.includes(item.id)).map((item) => (
                       <button key={item.id} type="button" className="ls-shortcut-card" onClick={() => navigateTo(item.id)}>
                         <span className="ls-shortcut-icon"><DashboardIcon name={item.icon} /></span>
                         <span>{item.label}</span>
@@ -5053,67 +5076,6 @@ export default function App() {
               </>
             )}
 
-            {activePage === 'alerts' && isAdmin && (() => {
-              const sourceProducts = alertScope === 'tapis'
-                ? catalogProducts.filter(p => p.catalog_source === 'tapis_products')
-                : products;
-              const suggestions = alertScope === 'tapis' ? tapisSuggestedProducts : suggestedProducts;
-              const negatives = sourceProducts.filter(p => Number(p.current_quantity) < 0);
-              const exhausted = sourceProducts.filter(p => Number(p.current_quantity) === 0);
-              const low = sourceProducts.filter(p => Number(p.min_stock_level) > 0 && Number(p.current_quantity) > 0 && Number(p.current_quantity) <= Number(p.min_stock_level));
-              const imminent = suggestions.filter(p => Number(p.days_remaining) > 0 && Number(p.days_remaining) <= 2)
-                .map(p => ({ ...p, catalog_source: alertScope === 'tapis' ? 'tapis_products' : 'products' }));
-              const groups = [
-                { key: 'negative', title: 'Stock négatif', items: negatives, color: '#b42318' },
-                { key: 'zero', title: 'Stock épuisé', items: exhausted, color: '#b54708' },
-                { key: 'imminent', title: 'Rupture imminente (≤ 2 jours)', items: imminent, color: '#b54708' },
-                { key: 'low', title: 'Stock faible', items: low, color: '#175cd3' },
-              ];
-              const rowKey = (p) => String(p.id || p.product_id || p.product_ref);
-              const productForHide = (p) => ({ ...p, id: p.id || p.product_id, catalog_source: p.catalog_source || (alertScope === 'tapis' ? 'tapis_products' : 'products') });
-              return <section className="ls-panel">
-                <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
-                  <div><h2 style={{margin:'0 0 5px'}}>Alertes de stock</h2><p className="ls-muted" style={{margin:0}}>Les alertes sont calculées à partir du dernier PDF et des suggestions de réapprovisionnement.</p></div>
-                  <div className="ls-toolbar">
-                    <button style={alertScope==='linge'?styles.button:styles.secondary} onClick={()=>setAlertScope('linge')}>Linge</button>
-                    <button style={alertScope==='tapis'?styles.button:styles.secondary} onClick={()=>setAlertScope('tapis')}>Tapis</button>
-                    <button style={styles.secondary} onClick={()=>{if(alertScope==='tapis'){loadProducts({ force: true });loadTapisSuggestedProducts();}else{loadProducts({ force: true });loadSuggestedProducts();}}}>Actualiser</button>
-                  </div>
-                </div>
-                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,margin:'16px 0'}}>
-                  {groups.map(group=><div key={group.key} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:14,background:'var(--ls-card,#fff)'}}><div className="ls-muted">{group.title}</div><strong style={{fontSize:28,color:group.color}}>{group.items.length.toLocaleString('fr-FR')}</strong></div>)}
-                </div>
-                {groups.map(group=>{
-                  const pageSize=alertTablePageSizes[group.key]||10;
-                  const page=alertTablePages[group.key]||1;
-                  const selected=alertTableSelections[group.key]||[];
-                  const pages=Math.max(1,Math.ceil(group.items.length/pageSize));
-                  const safePage=Math.min(page,pages);
-                  const visible=group.items.slice((safePage-1)*pageSize,safePage*pageSize);
-                  const selectedItems=group.items.filter(p=>selected.includes(rowKey(p))).map(productForHide);
-                  return <section key={group.key} style={{marginTop:18}}>
-                    <h3 style={{marginBottom:8}}>{group.title} <span className="ls-muted">({group.items.length})</span></h3>
-                    <div className="ls-toolbar" style={{flexWrap:'wrap',marginBottom:8}}>
-                      <button style={styles.secondary} disabled={!selected.length} onClick={()=>copyCatalogItems(selectedItems)}>Copier ({selected.length})</button>
-                      <button style={styles.secondary} disabled={!selected.length} onClick={()=>hideCatalogItems(selectedItems,()=>setAlertTableSelections(current=>({...current,[group.key]:[]})))}>Masquer sélection ({selected.length})</button>
-                      <button style={styles.secondary} disabled={!selected.length} onClick={()=>setAlertTableSelections(current=>({...current,[group.key]:[]}))}>Désélectionner</button>
-                      <label className="ls-muted">Lignes par page <select style={{...styles.field,width:'auto'}} value={pageSize} onChange={e=>{setAlertTablePageSizes(current=>({...current,[group.key]:Number(e.target.value)}));setAlertTablePages(current=>({...current,[group.key]:1}));}}>{[10,20,100].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-                    </div>
-                    {group.items.length===0?<p className="ls-muted">Aucun produit dans cette catégorie.</p>:<>
-                      <div className="ls-table-wrap"><table className="ls-table"><thead><tr>
-                        <th style={styles.th}><input type="checkbox" aria-label="Tout sélectionner" checked={visible.length>0&&visible.every(p=>selected.includes(rowKey(p)))} onChange={e=>setAlertTableSelections(current=>({...current,[group.key]:e.target.checked?Array.from(new Set([...selected,...visible.map(rowKey)])):selected.filter(id=>!visible.some(p=>rowKey(p)===id))}))}/></th>
-                        <th style={styles.th}>Désignation</th><th style={styles.th}>Quantité actuelle</th>{group.key==='imminent'&&<th style={styles.th}>Jours restants</th>}<th style={styles.th}>Action</th>
-                      </tr></thead><tbody>{visible.map((p,i)=><tr key={rowKey(p)||i}>
-                        <td style={styles.td}><input type="checkbox" checked={selected.includes(rowKey(p))} onChange={e=>setAlertTableSelections(current=>({...current,[group.key]:e.target.checked?[...selected,rowKey(p)]:selected.filter(id=>id!==rowKey(p))}))}/></td>
-                        <td style={styles.td}>{p.name||p.product_name||'—'}</td><td style={styles.td}>{p.current_quantity??'—'}</td>{group.key==='imminent'&&<td style={styles.td}>{p.days_remaining}</td>}
-                        <td style={styles.td}><button style={{...styles.secondary,padding:'5px 9px',fontSize:12}} onClick={()=>hideProduct(productForHide(p))}>Masquer</button></td>
-                      </tr>)}</tbody></table></div>
-                      <div className="ls-toolbar" style={{justifyContent:'space-between',marginTop:8}}><span className="ls-muted">Page {safePage} / {pages} · {group.items.length} produit(s)</span><div className="ls-toolbar"><button style={styles.secondary} disabled={safePage<=1} onClick={()=>setAlertTablePages(current=>({...current,[group.key]:safePage-1}))}>Précédent</button><button style={styles.secondary} disabled={safePage>=pages} onClick={()=>setAlertTablePages(current=>({...current,[group.key]:safePage+1}))}>Suivant</button></div></div>
-                    </>}
-                  </section>;
-                })}
-              </section>;
-            })()}
             {activePage === 'statistics' && isAdmin && (() => {
               const sourceProducts = statsScope === 'linge' ? products : statsScope === 'tapis' ? catalogProducts.filter(p=>p.catalog_source==='tapis_products') : catalogProducts;
               const total = sourceProducts.length;
@@ -5134,7 +5096,12 @@ export default function App() {
               }));
               const sortedDecreases=[...decreases].sort((a,b)=>Number(b.quantity_decreased||0)-Number(a.quantity_decreased||0));
               const maxDecrease=Math.max(1,...sortedDecreases.map(p=>Number(p.quantity_decreased)||0));
-              const metrics=[{label:'Produits suivis',value:total},{label:'Quantité totale actuelle',value:quantity.toLocaleString('fr-FR',{maximumFractionDigits:2})},{label:'Stock positif',value:positive},{label:'Stock négatif',value:negative},{label:'Stock épuisé',value:zero},{label:'Baisses PDF détectées',value:decreases.length}];
+              const metrics=[{key:'products',label:'Produits suivis',value:total},{key:null,label:'Quantité totale actuelle',value:quantity.toLocaleString('fr-FR',{maximumFractionDigits:2})},{key:'positive',label:'Stock positif',value:positive},{key:'negative',label:'Stock négatif',value:negative},{key:'zero',label:'Stock épuisé',value:zero},{key:'decreases',label:'Baisses PDF détectées',value:decreases.length},{key:'hidden',label:'Produits masqués',value:hiddenProducts.length}];
+              const statsRows = statsMetric==='positive' ? sourceProducts.filter(p=>Number(p.current_quantity)>0) : statsMetric==='negative' ? sourceProducts.filter(p=>Number(p.current_quantity)<0) : statsMetric==='zero' ? sourceProducts.filter(p=>Number(p.current_quantity)===0) : statsMetric==='hidden' ? hiddenProducts : sourceProducts;
+              const statsRowsPages=Math.max(1,Math.ceil(statsRows.length/statsPageSize));
+              const statsRowsSafePage=Math.min(statsPage,statsRowsPages);
+              const statsRowsVisible=statsRows.slice((statsRowsSafePage-1)*statsPageSize,statsRowsSafePage*statsPageSize);
+              const statsMetricTitle=statsMetric==='positive'?'Stock positif':statsMetric==='negative'?'Stock négatif':statsMetric==='zero'?'Stock épuisé':statsMetric==='hidden'?'Produits masqués':'Produits suivis';
               const pages=Math.max(1,Math.ceil(sortedDecreases.length/statsPageSize));
               const safePage=Math.min(statsPage,pages);
               const visible=sortedDecreases.slice((safePage-1)*statsPageSize,safePage*statsPageSize);
@@ -5145,11 +5112,18 @@ export default function App() {
                   <div className="ls-toolbar"><button style={statsScope==='all'?styles.button:styles.secondary} onClick={()=>{setStatsScope('all');setStatsPage(1);setStatsSelection([]);}}>Tout</button><button style={statsScope==='linge'?styles.button:styles.secondary} onClick={()=>{setStatsScope('linge');setStatsPage(1);setStatsSelection([]);}}>Linge</button><button style={statsScope==='tapis'?styles.button:styles.secondary} onClick={()=>{setStatsScope('tapis');setStatsPage(1);setStatsSelection([]);}}>Tapis</button><button style={styles.secondary} onClick={()=>{loadStockDecreaseAnalysis();loadTapisStockDecreaseAnalysis();loadProducts({ force: true });}}>Actualiser</button></div>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,margin:'16px 0'}}>
-                  {metrics.map(m=><div key={m.label} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:14,background:'var(--ls-card,#fff)'}}><div className="ls-muted">{m.label}</div><strong style={{fontSize:26}}>{m.value}</strong></div>)}
+                  {metrics.map(m=>m.key ? <button key={m.label} type="button" onClick={()=>{setStatsMetric(m.key);setStatsPage(1);setStatsSelection([]);}} style={{textAlign:'left',border:statsMetric===m.key?'2px solid var(--ls-accent)':'1px solid #e2e8f0',borderRadius:12,padding:14,background:'var(--ls-card,#fff)',color:'inherit',cursor:'pointer'}}><div className="ls-muted">{m.label}</div><strong style={{fontSize:26}}>{m.value}</strong></button> : <div key={m.label} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:14,background:'var(--ls-card,#fff)'}}><div className="ls-muted">{m.label}</div><strong style={{fontSize:26}}>{m.value}</strong></div>)}
                 </div>
                 <h3 style={{marginTop:20}}>Répartition du stock</h3>
                 {[{label:'Stock positif',value:positive,color:'#1570ef'},{label:'Stock négatif',value:negative,color:'#d92d20'},{label:'Stock épuisé',value:zero,color:'#b54708'}].map(item=><div key={item.label} style={{margin:'12px 0'}}><div style={{display:'flex',justifyContent:'space-between',marginBottom:5}}><span>{item.label}</span><strong>{item.value}</strong></div><div style={{height:9,background:'#e9eef5',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:(total?Math.min(100,item.value/total*100):0)+'%',background:item.color,borderRadius:20}}/></div></div>)}
-                <h3 style={{marginTop:22}}>Plus fortes baisses de stock (PDF)</h3>
+                {statsMetric!=='decreases' && <section style={{marginTop:22}}>
+                   <h3 style={{marginTop:0}}>{statsMetricTitle} ({statsRows.length})</h3>
+                   {statsRows.length===0 ? <p className="ls-muted">Aucun produit dans cette catégorie.</p> : <>
+                     <div className="ls-table-wrap"><table className="ls-table"><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Stock actuel</th><th style={styles.th}>Catalogue</th><th style={styles.th}>Action</th></tr></thead><tbody>{statsRowsVisible.map((p,i)=><tr key={`${p.catalog_source||'products'}:${p.id||i}`}><td style={styles.td}>{p.name||p.product_name||'—'}</td><td style={styles.td}>{p.current_quantity??'—'}</td><td style={styles.td}>{p.catalog_source==='tapis_products'?'Tapis':'Linge'}</td><td style={styles.td}>{statsMetric==='hidden' ? <button type="button" style={styles.button} onClick={()=>unhideProduct(p)}>Réafficher</button> : <button type="button" style={styles.secondary} onClick={()=>hideProduct(p)}>Masquer</button>}</td></tr>)}</tbody></table></div>
+                     <div className="ls-pagination"><span className="ls-muted">Page {statsRowsSafePage} / {statsRowsPages} · {statsRows.length} produit(s)</span><div className="ls-toolbar" style={{margin:0}}><button style={styles.secondary} disabled={statsRowsSafePage<=1} onClick={()=>setStatsPage(p=>Math.max(1,p-1))}>← Précédent</button><button style={styles.secondary} disabled={statsRowsSafePage>=statsRowsPages} onClick={()=>setStatsPage(p=>Math.min(statsRowsPages,p+1))}>Suivant →</button></div></div>
+                   </>}
+                 </section>}
+                 {statsMetric==='decreases' && <><h3 style={{marginTop:22}}>Plus fortes baisses de stock (PDF)</h3>
                 <div className="ls-toolbar" style={{flexWrap:'wrap',marginBottom:8}}>
                   <button style={styles.secondary} disabled={!statsSelection.length} onClick={()=>copyCatalogItems(selectedItems)}>Copier ({statsSelection.length})</button>
                   <button style={styles.secondary} disabled={!statsSelection.length} onClick={()=>hideCatalogItems(selectedItems,()=>setStatsSelection([]))}>Masquer sélection ({statsSelection.length})</button>
@@ -5169,7 +5143,8 @@ export default function App() {
                   </tr>})}</tbody></table></div>
                   <div className="ls-toolbar" style={{justifyContent:'space-between',marginTop:8}}><span className="ls-muted">Page {safePage} / {pages} · {sortedDecreases.length} produit(s)</span><div className="ls-toolbar"><button style={styles.secondary} disabled={safePage<=1} onClick={()=>setStatsPage(safePage-1)}>Précédent</button><button style={styles.secondary} disabled={safePage>=pages} onClick={()=>setStatsPage(safePage+1)}>Suivant</button></div></div>
                 </>}
-              </section>;
+              </>}
+               </section>;
             })()}
             {activePage === 'imports' && isAdmin && (
               <>
@@ -6026,6 +6001,11 @@ export default function App() {
                 {productPhotos.length > 0 && !productPhotos.some((photo)=>{const product=products.find((item)=>item.id===photo.product_id)||hiddenProducts.find((item)=>item.id===photo.product_id);return product && productMatchesSearch(product,photoSearch);}) && (
                   <p className="ls-muted">Aucun produit ne correspond à cette recherche.</p>
                 )}
+                {isAdmin && <section className="ls-panel" style={{marginTop:20}}>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><h3 style={{margin:0}}>Corbeille des photos ({deletedProductPhotos.length})</h3><button type="button" style={styles.secondary} onClick={loadDeletedProductPhotos}>Actualiser</button></div>
+                  <p className="ls-muted">Les photos supprimées restent stockées ici. Restaurez-les ou confirmez leur suppression définitive en deux étapes.</p>
+                  {deletedProductPhotos.length===0 ? <p className="ls-muted">La corbeille est vide.</p> : <div className="ls-table-wrap"><table className="ls-table"><thead><tr><th style={styles.th}>Photo</th><th style={styles.th}>Produit</th><th style={styles.th}>Date de suppression</th><th style={styles.th}>Actions</th></tr></thead><tbody>{deletedProductPhotos.map(photo=>{const product=products.find(item=>item.id===photo.product_id)||hiddenProducts.find(item=>item.id===photo.product_id);return <tr key={photo.id}><td style={styles.td}><img src={photo.photo_url} alt="Photo supprimée" style={{width:54,height:54,objectFit:'cover',borderRadius:8}}/></td><td style={styles.td}>{product?.name || 'Produit'}</td><td style={styles.td}>{photo.deleted_at ? new Date(photo.deleted_at).toLocaleString('fr-FR') : '—'}</td><td style={styles.td}><div className="ls-toolbar"><button type="button" style={styles.button} onClick={()=>restoreProductPhoto(photo)}>Restaurer</button><button type="button" style={styles.secondary} onClick={()=>permanentlyDeleteProductPhoto(photo)}>Supprimer définitivement</button></div></td></tr>;})}</tbody></table></div>}
+                </section>}
               </section>
             )}
 
@@ -6397,59 +6377,6 @@ export default function App() {
               </section>
             )}
 
-            {activePage === 'history' && canViewPage('history') && (
-              <section className="ls-panel">
-                <h2 style={{ marginTop: 0 }}>
-                  Historique des modifications du stock
-                </h2>
-                <p className="ls-muted">
-                  Les corrections manuelles sont enregistrées avec date,
-                  ancienne quantité, nouvelle quantité et motif.
-                </p>
-                <div className="ls-table-wrap">
-                  <table className="ls-table">
-                    <thead>
-                      <tr>
-                        {[
-                          'Date',
-                          'Ancienne quantité',
-                          'Nouvelle quantité',
-                          'Motif',
-                          'Administrateur',
-                        ].map((label) => (
-                          <th style={styles.th} key={label}>
-                            {label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stockHistory.map((item) => (
-                        <tr key={item.id}>
-                          <td style={styles.td}>
-                            {new Date(item.created_at).toLocaleString('fr-FR')}
-                          </td>
-                          <td style={styles.td}>
-                            {item.details?.old_quantity}
-                          </td>
-                          <td style={styles.td}>
-                            {item.details?.new_quantity}
-                          </td>
-                          <td style={styles.td}>{item.details?.reason}</td>
-                          <td style={styles.td}>Linge Stock Admin</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {stockHistory.length === 0 && (
-                  <p>Aucune modification enregistrée.</p>
-                )}
-              </section>
-            )}
-
-
-
             {activePage === 'tapis' && isAdmin && (
               <section className="ls-panel">
                 <h2 style={{marginTop:0}}>Catalogue des tickets Tapis</h2>
@@ -6498,8 +6425,16 @@ export default function App() {
 
             {activePage === 'mosque-simulation' && canViewPage('mosque-simulation') && (<MosqueSimulation tapisProducts={[...new Map([...catalogProducts.filter(p => p.catalog_source === 'tapis_products'), ...mosqueTapisProducts].filter(p => [p.name, p.product_ref, p.reference_1].some(value => String(value || '').toUpperCase().includes('MOSQ'))).map(p => [`${p.catalog_source || 'products'}:${p.id}`, p])).values()]} />)}
 
-            {activePage === 'tapis-analysis' && canViewPage('tapis-analysis') && (
-              <section className="ls-panel">
+            {activePage === 'analysis' && canViewPage('analysis') && <section className="ls-panel" style={{paddingBottom:12}}>
+              <h2 style={{marginTop:0}}>Analyse Marchandise</h2>
+              <div className="ls-toolbar" style={{marginBottom:0}}>
+                <button type="button" style={analysisTab==='linge'?styles.button:styles.secondary} onClick={()=>setAnalysisTab('linge')}>Analyse Linge</button>
+                <button type="button" style={analysisTab==='tapis'?styles.button:styles.secondary} onClick={()=>setAnalysisTab('tapis')}>Analyse Tapis</button>
+              </div>
+            </section>}
+            {activePage === 'analysis' && analysisTab === 'tapis' && canViewPage('analysis') && (
+              <section className="ls-panel analysis-layout">
+                 <div className="analysis-suggestions">
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
                   <div>
                     <h2 style={{marginTop:0,marginBottom:6}}>Suggestions de réapprovisionnement Tapis</h2>
@@ -6582,7 +6517,8 @@ export default function App() {
                     </div>
                   </>;
                 })()}
-                <div
+                </div>
+                 <div className="analysis-decrease"
                   style={{
                     marginTop: 28,
                     paddingTop: 22,
@@ -6687,8 +6623,9 @@ export default function App() {
               </section>
             )}
 
-            {activePage === 'analysis' && canViewPage('analysis') && (
-              <section className="ls-panel">
+            {activePage === 'analysis' && analysisTab === 'linge' && canViewPage('analysis') && (
+              <section className="ls-panel analysis-layout">
+                 <div className="analysis-suggestions">
                 <h2 style={{ marginTop: 0 }}>
                   Suggestions de réapprovisionnement urgent
                 </h2>
@@ -6795,7 +6732,8 @@ export default function App() {
                 <div className="ls-pagination"><span className="ls-muted">Page {Math.min(analysisPage, Math.max(1, Math.ceil(suggestedProducts.filter(p=>matchesTableSearch(analysisSearch,p.name,p.product_ref)).length/analysisPageSize)))} sur {Math.max(1, Math.ceil(suggestedProducts.filter(p=>matchesTableSearch(analysisSearch,p.name,p.product_ref)).length/analysisPageSize))}</span><div className="ls-toolbar" style={{margin:0}}><button style={styles.secondary} disabled={analysisPage<=1} onClick={()=>setAnalysisPage(p=>Math.max(1,p-1))}>← Précédent</button><button style={styles.secondary} disabled={analysisPage>=Math.max(1,Math.ceil(suggestedProducts.filter(p=>matchesTableSearch(analysisSearch,p.name,p.product_ref)).length/analysisPageSize))} onClick={()=>setAnalysisPage(p=>Math.min(Math.max(1,Math.ceil(suggestedProducts.filter(p=>matchesTableSearch(analysisSearch,p.name,p.product_ref)).length/analysisPageSize)),p+1))}>Suivant →</button></div></div>
                 </>; })()}
 
-                <div
+                </div>
+                 <div className="analysis-decrease"
                   style={{
                     marginTop: 28,
                     paddingTop: 22,
@@ -6925,78 +6863,6 @@ export default function App() {
               </section>
             )}
 
-            {activePage === 'hidden' && canViewPage('hidden') && (
-              <section className="ls-panel">
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 10,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <h2 style={{ margin: 0 }}>
-                      Produits masqués ({hiddenProducts.length})
-                    </h2>
-                    <p className="ls-muted">
-                      Les produits restent dans la base et leur historique est
-                      conservé.
-                    </p>
-                  </div>
-                  <button style={styles.secondary} onClick={loadHiddenProducts}>
-                    Actualiser
-                  </button>
-                </div>
-                <div className="ls-toolbar" style={{flexWrap:'wrap'}}>
-                  <ClearableSearchInput className="ls-search" style={styles.field} value={hiddenSearch} onChange={(event)=>{setHiddenSearch(event.target.value);setHiddenPage(1);}} placeholder="Rechercher un produit masqué…" />
-                  <label className="ls-muted">Lignes par page <select style={styles.field} value={hiddenPageSize} onChange={(event)=>{setHiddenPageSize(Number(event.target.value));setHiddenPage(1);}}>{[10,20,100].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-                  <label className="ls-muted">Trier par <select style={styles.field} value={hiddenSortKey} onChange={(event)=>{setHiddenSortKey(event.target.value);setHiddenPage(1);}}><option value="name">Désignation</option><option value="current_quantity">Quantité</option></select></label>
-                  <button style={styles.secondary} onClick={()=>{setHiddenSortDirection(d=>d==='asc'?'desc':'asc');setHiddenPage(1);}}>{hiddenSortDirection==='asc'?'Croissant ▲':'Décroissant ▼'}</button>
-                </div>
-                {(() => {const filtered=hiddenProducts.filter(product=>matchesTableSearch(hiddenSearch,product.name,product.product_ref));const sorted=[...filtered].sort((a,b)=>{const av=a[hiddenSortKey],bv=b[hiddenSortKey];const c=hiddenSortKey==='current_quantity'?(Number(av)||0)-(Number(bv)||0):String(av??'').localeCompare(String(bv??''),'fr',{numeric:true,sensitivity:'base'});return hiddenSortDirection==='asc'?c:-c;});const pages=Math.max(1,Math.ceil(sorted.length/hiddenPageSize));const safe=Math.min(hiddenPage,pages);const rows=sorted.slice((safe-1)*hiddenPageSize,safe*hiddenPageSize);return <>
-                {filtered.length === 0 ? (
-                  <p>Aucun produit masqué.</p>
-                ) : (
-                  <div className="ls-table-wrap">
-                    <table className="ls-table">
-                      <thead>
-                        <tr>
-                          
-                          <th style={styles.th}>Désignation</th>
-                          <th style={styles.th}>Quantité</th>
-                          <th style={styles.th}>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((product) => (
-                          <tr key={product.id}>
-                            
-                            <td style={styles.td}>{product.name}</td>
-                            <td style={styles.td}>
-                              {product.current_quantity}
-                            </td>
-                            <td style={styles.td}>
-                              <button
-                                style={styles.button}
-                                onClick={() => unhideProduct(product)}
-                              >
-                                Réafficher
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                <div className="ls-pagination"><span className="ls-muted">Page {safe} sur {pages} · {filtered.length} produit(s)</span><div className="ls-toolbar" style={{margin:0}}><button style={styles.secondary} disabled={safe<=1} onClick={()=>setHiddenPage(p=>Math.max(1,p-1))}>← Précédent</button><button style={styles.secondary} disabled={safe>=pages} onClick={()=>setHiddenPage(p=>Math.min(pages,p+1))}>Suivant →</button></div></div>
-                </>;})()}
-              </section>
-            )}
-
-
             {activePage === 'sales' && canViewPage('sales') && (
               <section className="ls-panel">
                 <h2>Bon de vente</h2>
@@ -7050,8 +6916,11 @@ export default function App() {
 
             {activePage === 'labels' && canViewPage('labels') && (
               <section className="ls-panel">
-                <h2>Étiquettes prix</h2>
-                <h3 style={{marginTop:22}}>1. Ajouter des produits</h3>
+                <h2>Étiquettes &amp; Prix</h2>
+                <div className="ls-toolbar" style={{flexWrap:'wrap',marginBottom:18}}>
+                  {[['etiquette','Étiquette prix'],['couloir','Prix couloir'],['moquette','Prix moquette mosquée'],['solde','Ticket Solde'],['solde-tapis','Ticket Solde Tapis'],['documents','Documents']].map(([id,label])=><button key={id} type="button" style={labelTab===id?styles.button:styles.secondary} onClick={()=>setLabelTab(id)}>{label}</button>)}
+                </div>
+                {labelTab==='etiquette' && <div className="label-tab-content"><h3 style={{marginTop:22}}>1. Ajouter des produits</h3>
                 <label style={{display:'inline-flex',alignItems:'center',gap:7,margin:'8px 0 10px',fontWeight:600}}><input type="checkbox" checked={hideLabelPrice} onChange={(e)=>setHideLabelPrice(e.target.checked)} /> Masquer prix</label>
                 <ClearableSearchInput style={{...styles.field,marginTop:4}} value={labelSearch} onChange={(e)=>setLabelSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,labelSearch));if(first)addLabelLine(first,labelAddQuantities[`${first.catalog_source}:${first.id}`] ?? 1);}}} placeholder="Rechercher par désignation ou référence… (Entrée pour ajouter le premier résultat)" />
                 {labelSearch.trim() && (
@@ -7096,9 +6965,9 @@ export default function App() {
                   <button style={styles.secondary} disabled={pdfBusy || labelLines.length===0 || labelLines.reduce((sum,line)=>sum+Math.max(0,Number(line.quantity)||0),0)>500} onClick={()=>makePdf('labels','share')}>{pdfBusy?'Préparation…':'Enregistrer et partager PDF'}</button>
                   <button type="button" style={styles.secondary} disabled={pdfBusy || (labelLines.length===0 && !labelDocumentTitle && !labelSearch)} onClick={()=>{setLabelLines([]);setLabelSearch('');setLabelDocumentTitle('');setLabelAddQuantities({});}}>Nouveau document</button>
                 </div>
-                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                </div>}{labelTab==='couloir' && <div className="label-tab-content"><div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
                   <h2>Prix couloir</h2>
-                  <p className="ls-muted">Étiquettes carrées 100 × 100 mm. Nom du produit, largeur extraite de la désignation et prix extrait de DETAIL.</p>
+                  
                   <ClearableSearchInput style={{...styles.field,marginTop:4}} value={couloirSearch} onChange={(e)=>setCouloirSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,couloirSearch));if(first)addCouloirLine(first,1);}}} placeholder="Rechercher un produit couloir…"/>
                   {couloirSearch.trim() && <div className="ls-table-wrap ls-force-table" style={{marginTop:10}}><table className="ls-table"><colgroup><col style={{width:'48%'}}/><col style={{width:'32%'}}/><col style={{width:'20%'}}/></colgroup><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Quantité</th><th style={styles.th}>Action</th></tr></thead><tbody>
                     {/* Prix couloir search table: Désignation, Quantité, Action */}
@@ -7113,9 +6982,9 @@ export default function App() {
                     <button type="button" style={styles.secondary} onClick={()=>{setCouloirLines([]);setCouloirSearch('');}}>Vider la sélection</button>
                   </div>
                 </div>
-                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                </div>}{labelTab==='moquette' && <div className="label-tab-content"><div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
                   <h2>Prix moquette mosquée</h2>
-                  <p className="ls-muted">Étiquettes carrées 100 × 100 mm. Nom du produit, largeur extraite de la désignation et prix extrait de DETAIL.</p>
+                  
                   <ClearableSearchInput style={{...styles.field,marginTop:4}} value={moquetteSearch} onChange={(e)=>setMoquetteSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,moquetteSearch));if(first)addMoquetteLine(first,1);}}} placeholder="Rechercher un produit moquette…"/>
                   {moquetteSearch.trim() && <div className="ls-table-wrap ls-force-table" style={{marginTop:10}}><table className="ls-table"><colgroup><col style={{width:'48%'}}/><col style={{width:'32%'}}/><col style={{width:'20%'}}/></colgroup><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Quantité</th><th style={styles.th}>Action</th></tr></thead><tbody>
                     {/* Prix moquette mosquée search table: Désignation, Quantité, Action */}
@@ -7131,9 +7000,9 @@ export default function App() {
                   </div>
                 </div>
 
-                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                </div>}{labelTab==='solde' && <div className="label-tab-content"><div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
                   <h2>Ticket Solde</h2>
-                  <p className="ls-muted">Ancien prix depuis Détail. Saisissez le nouveau prix ; la remise est calculée automatiquement.</p>
+                  
                   <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,marginBottom:10}}>
                     <label>Largeur (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeWidth} onChange={e=>setSoldeWidth(e.target.value)}/></label>
                     <label>Hauteur (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeHeight} onChange={e=>setSoldeHeight(e.target.value)}/></label>
@@ -7148,9 +7017,9 @@ export default function App() {
                   </tbody></table></div>}
                   <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeLines.length} onClick={()=>makeSoldePdf('standard')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeLines([]);setSoldeSearch('');}}>Vider</button></div>
                 </div>
-                <div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
+                </div>}{labelTab==='solde-tapis' && <div className="label-tab-content"><div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
                   <h2>Ticket Solde Tapis Moquette</h2>
-                  <p className="ls-muted">La longueur et le prix de solde sont saisis au mètre. Les anciens et nouveaux totaux ainsi que la remise sont calculés automatiquement.</p>
+                  
                   <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10,marginBottom:10}}>
                     <label>Largeur ticket (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeTapisWidth} onChange={e=>setSoldeTapisWidth(e.target.value)}/></label>
                     <label>Hauteur ticket (mm)<input type="number" min="20" max="500" style={styles.field} value={soldeTapisHeight} onChange={e=>setSoldeTapisHeight(e.target.value)}/></label>
@@ -7165,9 +7034,10 @@ export default function App() {
                   </tbody></table></div>}
                   <div className="ls-toolbar" style={{marginTop:10}}><button type="button" style={styles.button} disabled={pdfBusy||!soldeTapisLines.length} onClick={()=>makeSoldePdf('tapis')}>{pdfBusy?'Préparation…':'Générer PDF Ticket Solde Tapis'}</button><button type="button" style={styles.secondary} onClick={()=>{setSoldeTapisLines([]);setSoldeTapisSearch('');}}>Vider</button></div>
                 </div>
-                <h3 style={{marginTop:28}}>Mes documents d’étiquettes / Historique</h3>
+                </div>}{labelTab==='documents' && <div><h3 style={{marginTop:28}}>Mes documents d’étiquettes / Historique</h3>
                 {documentsLoading ? <p className="ls-muted">Chargement de l’historique…</p> : savedPdfDocuments.filter(d=>d.doc_type==='labels').length===0 ? <p className="ls-muted">Aucun document enregistré.</p> : <><div className="ls-toolbar" style={{marginBottom:10}}><label style={{display:'inline-flex',alignItems:'center',gap:6}}><input type="checkbox" checked={savedPdfDocuments.filter(d=>d.doc_type==='labels').length>0 && selectedLabelDocuments.length===savedPdfDocuments.filter(d=>d.doc_type==='labels').length} onChange={e=>setSelectedLabelDocuments(e.target.checked?savedPdfDocuments.filter(d=>d.doc_type==='labels').map(d=>d.id):[])} /> Tout sélectionner</label><button type="button" style={styles.secondary} disabled={!selectedLabelDocuments.length} onClick={()=>deleteSelectedPdfDocuments('labels',selectedLabelDocuments,setSelectedLabelDocuments)}>Supprimer la sélection ({selectedLabelDocuments.length})</button></div><div className="ls-table-wrap"><table className="ls-table"><thead><tr><th style={styles.th}>Choix</th><th style={styles.th}>Date</th><th style={styles.th}>Document</th><th style={styles.th}>Nombre d’étiquettes</th><th style={styles.th}>Consulter</th><th style={styles.th}>Action</th></tr></thead><tbody>{savedPdfDocuments.filter(d=>d.doc_type==='labels').map(d=><tr key={d.id}><td style={styles.td}><input type="checkbox" checked={selectedLabelDocuments.includes(d.id)} onChange={e=>setSelectedLabelDocuments(current=>e.target.checked?[...current,d.id]:current.filter(id=>id!==d.id))} /></td><td style={styles.td}>{d.document_date}</td><td style={styles.td}>{d.title || 'Étiquettes prix'}</td><td style={styles.td}>{Number(d.total||0)}</td><td style={styles.td}><details><summary style={{cursor:'pointer',fontWeight:700}}>Voir les étiquettes</summary><div style={{minWidth:220,paddingTop:8}}>{(Array.isArray(d.items)?d.items:[]).map((item,index)=><div key={item.product_id || index} style={{padding:'6px 0',borderBottom:'1px solid #e5eaf0'}}><strong>{item.name}</strong><div className="ls-muted">{item.quantity} étiquette(s) · {Number(item.retail_price||0).toFixed(2)} DA</div></div>)}</div></details></td><td style={styles.td}><button type="button" style={styles.secondary} onClick={()=>deleteSavedPdfDocument(d.id)}>Supprimer</button></td></tr>)}</tbody></table></div></>}
-              </section>
+              </div>}
+                </section>
             )}
 
             {activePage === 'settings' && (
@@ -7237,6 +7107,21 @@ export default function App() {
                     <option value="system">Système (selon l’appareil)</option>
                   </select>
                 </div>
+                <section className="ls-panel" style={{marginTop:16}}>
+                  <h3 style={{marginTop:0}}>Couleur de l’application / لون التطبيق</h3>
+                  <p className="ls-muted">Chaque compte conserve sa propre couleur.</p>
+                  <div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
+                    {[['Bleu','#607A9B'],['Vert','#25835A'],['Doré','#B28A32'],['Bordeaux','#8E4D63'],['Violet','#7656A8'],['Turquoise','#268C91']].map(([label,color])=><button key={color} type="button" title={label} aria-label={label} onClick={()=>saveAccentColor(color)} style={{width:38,height:38,borderRadius:10,border:accentColor.toLowerCase()===color.toLowerCase()?'3px solid var(--ls-text)':'1px solid #cbd5e1',background:color,cursor:'pointer'}}/>)}
+                    <label style={{display:'inline-flex',alignItems:'center',gap:8,fontWeight:700}}>Couleur personnalisée <input type="color" value={accentColor} onChange={e=>saveAccentColor(e.target.value)} style={{width:48,height:38,padding:2,border:0,background:'transparent'}}/></label>
+                  </div>
+                </section>
+                <section className="ls-panel" style={{marginTop:16}}>
+                  <h3 style={{marginTop:0}}>Personnaliser le tableau de bord</h3>
+                  <p className="ls-muted">Choisissez les pages qui apparaissent dans la zone Accès rapide.</p>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:8}}>
+                    {navItems.filter(item=>!['dashboard','settings'].includes(item.id) && visibleNavItems.some(nav=>nav.id===item.id)).map(item=><label key={item.id} style={{display:'flex',gap:8,alignItems:'center',padding:8,border:'1px solid var(--ls-border)',borderRadius:9}}><input type="checkbox" checked={dashboardPages.includes(item.id)} onChange={e=>saveDashboardPages(e.target.checked?[...dashboardPages,item.id]:dashboardPages.filter(id=>id!==item.id))}/>{item.label}</label>)}
+                  </div>
+                </section>
 
                 {isAdmin && (
                   <section className="ls-panel" style={{marginBottom:18}}>
@@ -7310,7 +7195,7 @@ export default function App() {
                           borderBottom:'1px solid #e2e8f0',flexWrap:'wrap',
                           borderRadius:pageDragId===item.id?8:0,
                           background:pageDragId===item.id?'#eaf1f8':'transparent',
-                          outline:pageDragId===item.id?'2px dashed #607A9B':'none',
+                          outline:pageDragId===item.id?'2px dashed var(--ls-accent, #607A9B)':'none',
                           cursor:pageDragId?'grabbing':'default',
                           touchAction:'auto',userSelect:'auto',
                           opacity:pageDragId && pageDragId!==item.id ? 0.72 : 1
@@ -7326,7 +7211,7 @@ export default function App() {
                           onLostPointerCapture={stopDrag}
                           onContextMenu={(event)=>event.preventDefault()}
                           style={{
-                            color:'#607A9B',fontSize:22,fontWeight:800,
+                            color:'var(--ls-accent, #607A9B)',fontSize:22,fontWeight:800,
                             cursor:pageDragId===item.id?'grabbing':'grab',
                             touchAction:'none',userSelect:'none',WebkitUserSelect:'none',
                             padding:'4px 7px',borderRadius:7,background:'#eef3f8',
