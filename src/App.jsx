@@ -4631,6 +4631,112 @@ export default function App() {
           .ls-app .ls-shortcut-card,
           .ls-app button{transition:none!important}
         }
+
+        /* Dashboard v2 — stronger visual hierarchy */
+        .ls-app .ls-topbar{
+          background:#FFFFFF!important;
+          border:1px solid #DDE5EE!important;
+          border-radius:16px!important;
+          padding:18px 22px!important;
+          margin-bottom:22px!important;
+          box-shadow:0 8px 24px rgba(29,61,93,.055)!important;
+        }
+        .ls-app .ls-topbar h1{font-size:clamp(27px,3vw,34px)!important;font-weight:850!important;letter-spacing:-.7px}
+        .ls-app .ls-dashboard-stats{
+          display:grid!important;
+          grid-template-columns:repeat(4,minmax(0,1fr))!important;
+          gap:16px!important;
+          margin-bottom:28px!important;
+        }
+        .ls-app .ls-stat-primary{
+          min-height:168px!important;
+          padding:19px 20px!important;
+          display:flex!important;
+          flex-direction:column!important;
+          align-items:stretch!important;
+          justify-content:space-between!important;
+          text-align:left!important;
+          border-radius:16px!important;
+          border:1px solid #D8E2EC!important;
+          border-inline-start:4px solid #C6A04A!important;
+          box-shadow:0 7px 20px rgba(29,61,93,.065)!important;
+        }
+        .ls-app .ls-stat-primary:nth-child(1){
+          background:#24486B!important;
+          border-color:#24486B!important;
+          color:#FFFFFF!important;
+        }
+        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5EDF5!important}
+        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-icon{background:rgba(255,255,255,.13)!important;color:#E8CC83!important}
+        .ls-app .ls-stat-heading{display:flex!important;align-items:center!important;gap:12px!important}
+        .ls-app .ls-stat-icon{width:46px!important;height:46px!important;flex:0 0 46px!important;border-radius:13px!important}
+        .ls-app .ls-stat-label{font-size:14px!important;font-weight:750!important;line-height:1.35!important}
+        .ls-app .ls-stat-primary strong{display:block!important;font-size:clamp(38px,4vw,50px)!important;line-height:1!important;font-weight:900!important;letter-spacing:-1.5px!important}
+        .ls-app .ls-stat-primary:nth-child(1) strong{color:#E8CC83!important}
+        .ls-app .ls-stat-clickable:hover{transform:translateY(-4px)!important;box-shadow:0 14px 28px rgba(29,61,93,.12)!important}
+        .ls-app .ls-dashboard-shortcuts{margin-top:8px!important}
+        .ls-app .ls-section-heading{display:flex!important;align-items:baseline!important;justify-content:space-between!important;gap:12px!important;margin:0 2px 14px!important}
+        .ls-app .ls-section-heading h2{font-size:21px!important;font-weight:850!important;letter-spacing:-.35px}
+        .ls-app .ls-shortcut-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important}
+        .ls-app .ls-shortcut-card{
+          min-height:112px!important;
+          padding:17px!important;
+          display:flex!important;
+          align-items:center!important;
+          gap:13px!important;
+          text-align:left!important;
+          border-radius:15px!important;
+          border:1px solid #DDE5EE!important;
+          box-shadow:0 5px 16px rgba(29,61,93,.045)!important;
+          font-size:14px!important;
+          font-weight:800!important;
+          line-height:1.35!important;
+        }
+        .ls-app .ls-shortcut-icon{width:48px!important;height:48px!important;flex:0 0 48px!important;border-radius:14px!important}
+        .ls-app .ls-shortcut-icon svg{width:23px!important;height:23px!important}
+        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:#C6A04A!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
+        .ls-app .ls-table-wrap{border-radius:13px!important;box-shadow:0 4px 15px rgba(29,61,93,.035)!important}
+        .ls-app .ls-table{font-size:13.5px!important}
+        .ls-app .ls-table thead th{position:sticky;top:0;z-index:2;padding:13px 14px!important;font-size:12px!important;letter-spacing:.25px!important;text-transform:uppercase!important;white-space:nowrap}
+        .ls-app .ls-table tbody td{padding:12px 14px!important;line-height:1.4!important;vertical-align:middle!important}
+        .ls-app .ls-table tbody tr:nth-child(even) td{background:#FAFBFD}
+        .ls-app .ls-table tbody tr:hover td{background:#F3F6FA!important}
+        .ls-app .ls-table tbody tr td:first-child{border-inline-start:2px solid transparent}
+        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:#C6A04A}
+        .ls-app .ls-table th button{font-weight:800!important}
+        .ls-app .ls-toolbar button,.ls-app .ls-topbar-actions button{min-height:38px;border-radius:9px!important;font-weight:750!important}
+        .ls-app.ls-dark .ls-topbar{background:#050505!important;border-color:#242424!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-topbar h1{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:#D8BD78!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1){background:#101010!important;border-color:#303030!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1) strong,
+        .ls-app.ls-dark .ls-stat-primary strong{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5E5E5!important}
+        .ls-app.ls-dark .ls-shortcut-card{background:#080808!important;border-color:#262626!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:#8B713B!important}
+        .ls-app.ls-dark .ls-table-wrap{box-shadow:none!important}
+        .ls-app.ls-dark .ls-table tbody tr:nth-child(even) td{background:#0D0D0D!important}
+        .ls-app.ls-dark .ls-table tbody tr:hover td{background:#171717!important}
+        @media(max-width:900px){
+          .ls-app .ls-dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+          .ls-app .ls-shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+        }
+        @media(max-width:560px){
+          .ls-app .ls-topbar{padding:14px!important;border-radius:13px!important}
+          .ls-app .ls-topbar-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+          .ls-app .ls-topbar-actions button{width:100%}
+          .ls-app .ls-dashboard-stats{gap:10px!important}
+          .ls-app .ls-stat-primary{min-height:142px!important;padding:13px!important;border-radius:13px!important}
+          .ls-app .ls-stat-icon{width:38px!important;height:38px!important;flex-basis:38px!important}
+          .ls-app .ls-stat-label{font-size:12px!important}
+          .ls-app .ls-stat-primary strong{font-size:clamp(31px,9vw,40px)!important}
+          .ls-app .ls-shortcut-grid{gap:9px!important}
+          .ls-app .ls-shortcut-card{min-height:92px!important;padding:11px!important;gap:9px!important;font-size:12px!important}
+          .ls-app .ls-shortcut-icon{width:38px!important;height:38px!important;flex-basis:38px!important}
+          .ls-app .ls-section-heading{align-items:flex-start!important;flex-direction:column!important;gap:3px!important}
+          .ls-app .ls-table thead th{padding:10px 9px!important;font-size:10px!important}
+          .ls-app .ls-table tbody td{padding:10px 9px!important}
+        }
 </style>
 
       {!authReady ? (
