@@ -4048,11 +4048,7 @@ export default function App() {
     return (
       <div className="ls-actions">
         <button style={styles.secondary} onClick={() => hideProduct(product)}>{language === 'ar' ? 'إخفاء' : 'Masquer'}</button>
-        {isAdmin ? (
-          <>
-            {product.catalog_source !== 'tapis_products' && <button style={styles.secondary} onClick={() => adjustStock(product)}>{language === 'ar' ? 'تعديل المخزون' : 'Modifier stock'}</button>}
-          </>
-        ) : product.catalog_source === 'tapis_products' ? (
+        {isAdmin ? null : product.catalog_source === 'tapis_products' ? (
           <span className="ls-muted">Consultation uniquement</span>
         ) : user?.profile?.role === 'trader' && (activePage === 'arina' || (activePage === 'chora-matelas' && (normalizeName(product.name).includes('EUROP') || normalizeName(product.name).includes('AFRICHA')))) ? (
           <>
@@ -4987,40 +4983,7 @@ export default function App() {
             </div>
           </aside>
           <main className="ls-main">
-            <div className="ls-topbar">
-              <div>
-                <div className="ls-muted">
-                  AFRICHA HAMIZ ASSISTANT / {activePageTitle.toLocaleUpperCase('fr')}
-                </div>
-                <h1
-                  style={{
-                    margin: '5px 0 0',
-                    fontSize: 'clamp(23px,3vw,30px)',
-                  }}
-                >
-                  {activePageTitle}
-                </h1>
-                <div className="ls-muted" style={{ marginTop: 5 }}>
-                  Bonjour, {user.profile.full_name || user.email}
-                </div>
-              </div>
-              <div className="ls-topbar-actions">
-                <button
-                  style={styles.secondary}
-                  onClick={() => {
-                    loadProducts({ force: true });
-                    loadReplenishmentRequests();
-                    if (isAdmin) loadStockHistory();
-                    if (activePage === 'photos') loadProductPhotos();
-                  }}
-                >
-                  ↻ Actualiser
-                </button>
-                <button style={styles.secondary} onClick={logout}>
-                  Déconnexion
-                </button>
-              </div>
-            </div>
+
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
