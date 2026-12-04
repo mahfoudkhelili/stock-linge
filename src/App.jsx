@@ -63,6 +63,7 @@ function ClearableSearchInput({ value, onChange, style, className, placeholder, 
           style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, padding: 0, border: 0, borderRadius: '50%', background: 'transparent', color: '#64748b', fontSize: 20, lineHeight: '24px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >×</button>
       )}
+      <FloatingToast toast={toast} onDismiss={() => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); setToast(null); }} />
     </div>
   );
 }
@@ -534,6 +535,76 @@ function MosqueSimulation({ tapisProducts = [] }) {
   );
 }
 
+
+function FloatingToast({ toast, onDismiss }) {
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const pointerStart = useRef(null);
+  if (!toast) return null;
+
+  const palettes = {
+    success: { icon: '✓', background: '#F0FDF4', border: '#BBF7D0', color: '#166534', iconBackground: '#DCFCE7' },
+    error: { icon: '!', background: '#FEF2F2', border: '#FECACA', color: '#991B1B', iconBackground: '#FEE2E2' },
+    warning: { icon: '!', background: '#FFFBEB', border: '#FDE68A', color: '#92400E', iconBackground: '#FEF3C7' },
+    info: { icon: 'i', background: '#EFF6FF', border: '#BFDBFE', color: '#1E40AF', iconBackground: '#DBEAFE' },
+  };
+  const palette = palettes[toast.type] || palettes.info;
+  const opacity = Math.max(0.35, 1 - Math.max(Math.abs(offset.x) / 220, Math.abs(offset.y) / 150) * 0.65);
+
+  const handlePointerDown = (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+  };
+  const handlePointerMove = (event) => {
+    if (!pointerStart.current || pointerStart.current.pointerId !== event.pointerId) return;
+    setOffset({ x: event.clientX - pointerStart.current.x, y: event.clientY - pointerStart.current.y });
+  };
+  const handlePointerEnd = (event) => {
+    if (!pointerStart.current || pointerStart.current.pointerId !== event.pointerId) return;
+    const dx = event.clientX - pointerStart.current.x;
+    const dy = event.clientY - pointerStart.current.y;
+    pointerStart.current = null;
+    if (dy < -48 || dx > 58 || dx < -58) {
+      onDismiss();
+      return;
+    }
+    setOffset({ x: 0, y: 0 });
+  };
+
+  return (
+    <div className="ah-toast-positioner" aria-live={toast.type === 'error' ? 'assertive' : 'polite'}>
+      <div
+        className="ah-floating-toast"
+        role={toast.type === 'error' ? 'alert' : 'status'}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        style={{
+          background: palette.background,
+          borderColor: palette.border,
+          color: palette.color,
+          opacity,
+          transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+          transition: pointerStart.current ? 'none' : 'transform .2s ease, opacity .2s ease',
+        }}
+      >
+        <span className="ah-toast-icon" style={{ background: palette.iconBackground, color: palette.color }}>{palette.icon}</span>
+        <span className="ah-toast-text">{toast.text}</span>
+        <button type="button" className="ah-toast-close" aria-label="إغلاق الإشعار" onClick={onDismiss}>×</button>
+      </div>
+    </div>
+  );
+}
+
+function classifyToastMessage(message) {
+  const value = String(message || '');
+  if (/(erreur|error|échec|echec|تعذر|فشل|خطأ|لم نحفظ|لم يتم|introuvable|failed)/i.test(value)) return 'error';
+  if (/(تنبيه|attention|warning|مختلف|غير متطابق|لم نحذف|بقي السجل|أكبر من)/i.test(value)) return 'warning';
+  if (/(succès|success|تم حفظ|تمت|تم .*بنجاح|enregistré|enregistrée|prêt au|جاهز)/i.test(value)) return 'success';
+  return 'info';
+}
+
 export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -570,7 +641,23 @@ export default function App() {
   const [tapisPdfSearch, setTapisPdfSearch] = useState('');
   const [tapisPdfFileName, setTapisPdfFileName] = useState('');
   const [tapisPdfFileHash, setTapisPdfFileHash] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessageState] = useState('');
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showToast = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return;
+    const type = classifyToastMessage(text);
+    const duration = type === 'success' ? 2500 : type === 'error' ? 5500 : type === 'warning' ? 4500 : 3500;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ text, type });
+    toastTimerRef.current = setTimeout(() => setToast(null), duration);
+  };
+  const setMessage = (value) => {
+    setMessageState(value);
+    if (typeof value === 'string' && value.trim()) showToast(value);
+  };
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -651,7 +738,8 @@ export default function App() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [accountPermissions, setAccountPermissions] = useState([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
-  const [permissionsMessage, setPermissionsMessage] = useState('');
+  const [permissionsMessage, setPermissionsMessageState] = useState('');
+  const setPermissionsMessage = (value) => { setPermissionsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [permissionSavingId, setPermissionSavingId] = useState('');
   const [salesCustomer, setSalesCustomer] = useState('');
   const [salesProductId, setSalesProductId] = useState('');
@@ -685,7 +773,8 @@ export default function App() {
   const [ticketModel, setTicketModel] = useState('');
   const [ticketDraft, setTicketDraft] = useState({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
   const [ticketPhoto, setTicketPhoto] = useState('');
-  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketMessage, setTicketMessageState] = useState('');
+  const setTicketMessage = (value) => { setTicketMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [ticketBusy, setTicketBusy] = useState(false);
   const [ticketQueue, setTicketQueue] = useState([]);
   const [ticketQueueBusy, setTicketQueueBusy] = useState(false);
@@ -696,7 +785,8 @@ export default function App() {
   const ticketFileRef = useRef(null);
   const ticketCameraFileRef = useRef(null);
   const [printSettings, setPrintSettings] = useState({ invoice_width_cm: 10, invoice_height_cm: 15, label_width_cm: 5, label_height_cm: 3 });
-  const [printSettingsMessage, setPrintSettingsMessage] = useState('');
+  const [printSettingsMessage, setPrintSettingsMessageState] = useState('');
+  const setPrintSettingsMessage = (value) => { setPrintSettingsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [pdfBusy, setPdfBusy] = useState(false);
   const [savedPdfDocuments, setSavedPdfDocuments] = useState([]);
   const [selectedInvoiceDocuments, setSelectedInvoiceDocuments] = useState([]);
@@ -4116,7 +4206,12 @@ export default function App() {
         .ls-dark{--ls-card:#182431;--ls-card-soft:#223242;--ls-border:#405266;--ls-text:#e7edf4;--ls-text-muted:#bdc9d6;--ls-table-head:#263747;--ls-table-line:#334456}
         *{box-sizing:border-box} body{margin:0;background:#f3f6fa;font-family:Inter,Arial,sans-serif;color:#102b46}
         .ls-app{min-height:100vh;background:#f3f6fa;color:#102b46}.ls-login{max-width:440px;margin:7vh auto;padding:30px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 15px 45px rgba(16,43,70,.09)}
-        .ls-brand{display:flex;align-items:center;gap:12px}.ls-brand-mark{display:grid;place-items:center;background:#fff;color:#102b46;border-radius:12px;width:42px;height:42px;font-weight:900;font-size:19px}.ls-layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}.ls-sidebar{background:#102b46;color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:20px}.ls-nav{display:flex;flex-direction:column;gap:5px}.ls-nav button{display:flex;gap:11px;align-items:center;width:100%;border:0;border-radius:10px;padding:12px;color:#d8e4f1;background:transparent;text-align:left;cursor:pointer;font-weight:600}.ls-nav button.active,.ls-nav button:hover{background:#214361;color:#fff}.ls-nav .ls-count{margin-left:auto;background:#e5484d;color:white;border-radius:20px;padding:2px 7px;font-size:11px}.ls-main{min-width:0;padding:26px clamp(14px,3vw,34px) 50px}.ls-topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:24px}.ls-panel{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:18px;min-width:0}.ls-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.ls-stat{padding:18px;background:white;border:1px solid #e2e8f0;border-radius:14px}.ls-stat small{display:block;color:#64748b;margin-bottom:8px}.ls-stat strong{font-size:25px}.ls-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 16px}.ls-search{flex:1;min-width:200px}.ls-table-wrap{width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:12px}.ls-table{width:100%;border-collapse:collapse;min-width:850px;background:white}.ls-products-readonly-table th{font-size:13px!important}.ls-products-readonly-table td{font-size:14px}.ls-table th button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0}.ls-actions{display:flex;gap:7px;flex-wrap:wrap}.ls-actions button{font-size:12px;padding:8px 9px}.ls-pagination{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.ls-product-cards{display:none}.ls-photo-placeholder{width:78px;height:78px;display:grid;place-items:center;border-radius:10px;background:#edf2f7;color:#9aaabd;font-weight:900}.ls-card-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.ls-card-metrics>div{background:#f5f8fb;border-radius:9px;padding:10px;min-width:0}.ls-card-metrics small{display:block;color:#64748b;font-size:11px;margin-bottom:5px}.ls-card-metrics strong{font-size:13px;overflow-wrap:anywhere}.ls-alert{padding:12px 14px;border-radius:10px;background:#fff2e0;color:#9a4b00;border:1px solid #ffddb0;margin:12px 0}.ls-message{padding:12px 14px;background:#eaf2ff;border:1px solid #cbdcf5;border-radius:10px;margin-bottom:16px;overflow-wrap:anywhere}.ls-request{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid #edf1f5}.ls-muted{color:#64748b;font-size:13px}.ls-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.ls-photo-grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f1f5f9}.ls-input-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}.ls-footer-note{color:#8ba0b5;font-size:12px;line-height:1.5;margin-top:auto;padding:8px}
+        .ls-brand{display:flex;align-items:center;gap:12px}.ls-brand-mark{display:grid;place-items:center;background:#fff;color:#102b46;border-radius:12px;width:42px;height:42px;font-weight:900;font-size:19px}.ls-layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}.ls-sidebar{background:#102b46;color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:20px}.ls-nav{display:flex;flex-direction:column;gap:5px}.ls-nav button{display:flex;gap:11px;align-items:center;width:100%;border:0;border-radius:10px;padding:12px;color:#d8e4f1;background:transparent;text-align:left;cursor:pointer;font-weight:600}.ls-nav button.active,.ls-nav button:hover{background:#214361;color:#fff}.ls-nav .ls-count{margin-left:auto;background:#e5484d;color:white;border-radius:20px;padding:2px 7px;font-size:11px}.ls-main{min-width:0;padding:26px clamp(14px,3vw,34px) 50px}.ls-topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:24px}.ls-panel{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:18px;min-width:0}.ls-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.ls-stat{padding:18px;background:white;border:1px solid #e2e8f0;border-radius:14px}.ls-stat small{display:block;color:#64748b;margin-bottom:8px}.ls-stat strong{font-size:25px}.ls-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 16px}.ls-search{flex:1;min-width:200px}.ls-table-wrap{width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:12px}.ls-table{width:100%;border-collapse:collapse;min-width:850px;background:white}.ls-products-readonly-table th{font-size:13px!important}.ls-products-readonly-table td{font-size:14px}.ls-table th button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0}.ls-actions{display:flex;gap:7px;flex-wrap:wrap}.ls-actions button{font-size:12px;padding:8px 9px}.ls-pagination{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.ls-product-cards{display:none}.ls-photo-placeholder{width:78px;height:78px;display:grid;place-items:center;border-radius:10px;background:#edf2f7;color:#9aaabd;font-weight:900}.ls-card-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.ls-card-metrics>div{background:#f5f8fb;border-radius:9px;padding:10px;min-width:0}.ls-card-metrics small{display:block;color:#64748b;font-size:11px;margin-bottom:5px}.ls-card-metrics strong{font-size:13px;overflow-wrap:anywhere}.ls-alert{padding:12px 14px;border-radius:10px;background:#fff2e0;color:#9a4b00;border:1px solid #ffddb0;margin:12px 0}.ls-message{padding:12px 14px;background:#eaf2ff;border:1px solid #cbdcf5;border-radius:10px;margin-bottom:16px;overflow-wrap:anywhere}
+        .ah-toast-positioner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);left:50%;transform:translateX(-50%);z-index:30000;width:min(440px,calc(100vw - 28px));pointer-events:none}
+        .ah-floating-toast{display:flex;align-items:center;gap:11px;width:100%;min-height:58px;padding:11px 12px;border:1px solid;border-radius:15px;box-shadow:0 12px 34px rgba(15,23,42,.18);font-size:14px;font-weight:700;line-height:1.4;overflow-wrap:anywhere;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;animation:ah-toast-enter .24s cubic-bezier(.2,.8,.2,1) both}
+        .ah-floating-toast:active{cursor:grabbing}.ah-toast-icon{width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:900}.ah-toast-text{flex:1;min-width:0}.ah-toast-close{width:28px;height:28px;flex:0 0 28px;padding:0;border:0;border-radius:50%;background:rgba(15,23,42,.06);color:inherit;font-size:21px;line-height:1;cursor:pointer;display:grid;place-items:center}
+        @keyframes ah-toast-enter{from{opacity:0;transform:translateY(-12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+        @media(prefers-reduced-motion:reduce){.ah-floating-toast{animation:none!important;transition:none!important}}.ls-request{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid #edf1f5}.ls-muted{color:#64748b;font-size:13px}.ls-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.ls-photo-grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f1f5f9}.ls-input-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}.ls-footer-note{color:#8ba0b5;font-size:12px;line-height:1.5;margin-top:auto;padding:8px}
         .ls-app .ls-muted{color:#526477}.ls-app h1,.ls-app h2,.ls-app h3,.ls-app strong{color:inherit}.ls-app section,.ls-app article{color:#102b46}.ls-app .ls-panel strong{color:inherit}.ls-app .ls-panel h2,.ls-app .ls-panel h3{color:#102b46}.ls-app .ls-panel .ls-muted{color:#475569}.ls-import-panel{background:#ffffff!important;color:#102b46!important}.ls-import-panel h2,.ls-import-panel strong,.ls-import-panel .ls-muted{color:#243b53!important}.ls-dark .ls-import-panel{background:#182431!important;color:#e7edf4!important}.ls-dark .ls-import-panel h2,.ls-dark .ls-import-panel strong,.ls-dark .ls-import-panel .ls-muted{color:#e7edf4!important}.ls-dark{background:#101820!important;color:#e7edf4!important}.ls-dark .ls-panel h2,.ls-dark .ls-panel h3{color:#e7edf4!important}.ls-dark .ls-panel,.ls-dark .ls-panel strong,.ls-dark .ls-panel label{color:#e7edf4!important}.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)'],.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)']{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-app .ls-muted{color:#bdc9d6!important}.ls-dark .ls-main,.ls-dark .ls-panel,.ls-dark .ls-stat,.ls-dark .ls-table,.ls-dark .ls-login{background:#182431!important;color:#e7edf4!important;border-color:#334456!important}.ls-dark .ls-table-wrap{border-color:#334456!important}.ls-dark .ls-app,.ls-dark .ls-panel,.ls-dark .ls-stat,.ls-dark .ls-table,.ls-dark .ls-login{color:#e7edf4!important}.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)'],.ls-dark .ls-panel [style*='background: rgb(255, 255, 255)'],.ls-dark .ls-panel [style*='background: white']{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-panel .ls-muted{color:#bdc9d6!important}.ls-dark [style*='background: rgb(245, 248, 251)'],.ls-dark [style*='background: rgb(255, 255, 255)'],.ls-dark [style*='background: white']{background:#182431!important;color:#e7edf4!important}.ls-dark .ls-alert{background:#3b2b19!important;color:#ffd7a8!important}.ls-dark .ls-table td,.ls-dark .ls-table th,.ls-dark article{border-color:#334456!important;color:#e7edf4}.ls-dark .ls-table td[style*='#102b46']{color:#e7edf4!important}.ls-dark .ls-table td[style*='color: rgb(16, 43, 70)'],.ls-dark .ls-table td[style*='color: #102b46']{color:#e7edf4!important}.ls-dark .ls-table td[style*='color: rgb(180, 35, 24)'],.ls-dark .ls-table td[style*='color: #b42318']{color:#ff9b9b!important}.ls-dark .ls-card-metrics strong[style*='#102b46']{color:#e7edf4!important}.ls-dark input,.ls-dark select,.ls-dark textarea{background:#111b25!important;color:#e7edf4!important;border-color:#405266!important}.ls-dark .ls-card-metrics>div,.ls-dark [style*="background: rgb(245, 248, 251)"],.ls-dark [style*="background: rgb(245, 248, 251)"]{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-muted{color:#a9b8c8!important}.ls-dark .ls-message{background:#20344a!important;color:#e7edf4!important;border-color:#405266!important}
         @media(max-width:1050px){.ls-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ls-layout{grid-template-columns:215px minmax(0,1fr)}}
         @media(max-width:760px){.stock-decrease-table{width:100%;min-width:0!important;table-layout:fixed}.stock-decrease-table th{font-size:10px!important;line-height:1.15;white-space:normal;overflow-wrap:anywhere;padding:7px 3px!important}.stock-decrease-table td{padding:8px 3px!important;text-align:center}.stock-decrease-table th:nth-child(1),.stock-decrease-table td:nth-child(1){width:7%}.stock-decrease-table th:nth-child(2),.stock-decrease-table td:nth-child(2){width:25%}.stock-decrease-table th:nth-child(3),.stock-decrease-table td:nth-child(3),.stock-decrease-table th:nth-child(4),.stock-decrease-table td:nth-child(4),.stock-decrease-table th:nth-child(5),.stock-decrease-table td:nth-child(5){width:11%}.stock-decrease-table th:nth-child(6),.stock-decrease-table td:nth-child(6),.stock-decrease-table th:nth-child(7),.stock-decrease-table td:nth-child(7){width:15%}.stock-decrease-table th:nth-child(8),.stock-decrease-table td:nth-child(8){width:9%}.stock-decrease-designation{font-size:16px!important;font-weight:700;line-height:1.2;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:break-word;word-break:normal}.ls-layout{display:block}.ls-sidebar{position:sticky;top:0;z-index:10;padding:10px 12px;gap:10px}.ls-sidebar-head{display:flex;justify-content:space-between;align-items:center}.ls-nav{flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:thin}.ls-nav button{white-space:nowrap;width:auto;flex-shrink:0;padding:10px 12px;font-size:12px}.ls-nav button .ls-nav-text{display:inline}.ls-footer-note{display:none}.ls-main{padding:16px 12px 38px}.ls-topbar{align-items:flex-start;flex-direction:column;margin-bottom:16px}.ls-topbar-actions{width:100%;display:flex;gap:8px;flex-wrap:wrap}.ls-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ls-stat{padding:13px}.ls-stat strong{font-size:21px}.ls-table-wrap:not(.ls-force-table){display:none}.ls-product-cards{display:grid;grid-template-columns:1fr;gap:12px}.ls-panel{padding:13px}.ls-input-row{grid-template-columns:1fr}.ls-request{grid-template-columns:1fr}.ls-actions button{flex:1}.ls-login{margin:5vh 14px;padding:22px}.ls-card-metrics{gap:6px}.ls-card-metrics>div{padding:8px}.ls-card-metrics strong{font-size:12px}}
@@ -4379,11 +4474,6 @@ export default function App() {
               <div className="ls-muted">Gestion intelligente du stock</div>
             </div>
           </div>
-          {message && (
-            <div className="ls-message" role="status">
-              {message}
-            </div>
-          )}
           <form onSubmit={login}>
             <label
               style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}
@@ -4501,11 +4591,6 @@ export default function App() {
                 </button>
               </div>
             </div>
-            {message && (
-              <div className="ls-message" role="status">
-                {message}
-              </div>
-            )}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
@@ -5989,7 +6074,6 @@ export default function App() {
                 <input ref={ticketCameraFileRef} type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 <input ref={ticketFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 {ticketPhoto && <img src={ticketPhoto} alt="Ticket photographié" style={{display:'block',width:'100%',maxWidth:340,maxHeight:260,objectFit:'contain',marginTop:12,borderRadius:10}}/>}
-                {ticketMessage && <p className="ls-message" role="status">{ticketMessage}</p>}
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:14}}>
                   { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° imprimé بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
                 </div>
@@ -6752,7 +6836,6 @@ export default function App() {
                       <label>Étiquette — hauteur (cm)<input type="number" min="0.1" max="100" step="0.1" style={styles.field} value={printSettings.label_height_cm} onChange={(e)=>setPrintSettings(s=>({...s,label_height_cm:e.target.value}))}/></label>
                     </div>
                     <div className="ls-toolbar" style={{marginTop:12}}><button style={styles.button} onClick={savePrintSettings}>Enregistrer les dimensions</button><button style={styles.secondary} onClick={loadPrintSettings}>Recharger</button></div>
-                    {printSettingsMessage && <p className="ls-message">{printSettingsMessage}</p>}
                   </section>
                 )}
                 <section className="ls-panel" style={{marginTop:16}}>
@@ -7023,15 +7106,6 @@ export default function App() {
                             : 'Actualiser les comptes'}
                         </button>
                       </div>
-                      {permissionsMessage && (
-                        <p
-                          className="ls-message"
-                          role="status"
-                          aria-live="polite"
-                        >
-                          {permissionsMessage}
-                        </p>
-                      )}
                       {permissionsLoading ? (
                         <p>Chargement des comptes…</p>
                       ) : accountPermissions.filter(
