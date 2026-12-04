@@ -5110,20 +5110,20 @@ export default function App() {
                       return <div key={card.id} draggable={dashboardEditMode}
                         onDragStart={()=>dashboardEditMode&&setDashboardDragId(card.id)} onDragOver={event=>dashboardEditMode&&event.preventDefault()}
                         onDrop={()=>{if(dashboardEditMode)moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
-                                                style={{position:'relative',minWidth:0}}
-                        className={`ls-dashboard-card-size-${config.size||'medium'}`}
-                        className={`ls-stat ls-stat-clickable ls-stat-primary ls-dashboard-card-size-${config.size||'medium'}`}
-                        onClick={()=>!dashboardEditMode&&navigateTo(card.page)}>
-                        <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{config.label || card.label}</span></span>
-                        <strong>{Number(card.value||0).toLocaleString('fr-FR')}</strong>
-                      </button>
-                      {dashboardEditMode && <div className="ls-panel" style={{padding:10,marginTop:6,display:'grid',gap:8}}>
-                        <label style={{display:'flex',gap:6,alignItems:'center',fontSize:13}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,visible:event.target.checked}:item)})}/> Afficher cette carte</label>
-                        <input aria-label="Nom de la carte" value={config.label||card.label} onChange={event=>setDashboardLayout(current=>({...current,cards:current.cards.map(item=>item.id===card.id?{...item,label:event.target.value}:item)}))} onBlur={()=>saveDashboardLayout(dashboardLayout)} style={{...styles.field,padding:7,minWidth:0}}/>
-                        <select aria-label="Taille de la carte" value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,size:event.target.value}:item)})} style={{...styles.field,padding:7}}><option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option></select>
-                        {!['products','negative','requests','photos'].includes(card.id) && <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.filter(item=>item.id!==card.id),order:dashboardLayout.order.filter(id=>id!==card.id)})}>حذف البطاقة</button>}
-                        <span style={{fontSize:11,color:'var(--ls-muted)'}}>⠿ اسحب البطاقة لتغيير مكانها</span>
-                      </div>}
+                        style={{position:'relative',minWidth:0}}
+                        className={`ls-dashboard-card-size-${config.size||'medium'}`}>
+                        <button type="button" className="ls-stat ls-stat-clickable ls-stat-primary"
+                          onClick={()=>!dashboardEditMode&&navigateTo(card.page)}>
+                          <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{config.label || card.label}</span></span>
+                          <strong>{Number(card.value||0).toLocaleString('fr-FR')}</strong>
+                        </button>
+                        {dashboardEditMode && <div className="ls-panel" style={{padding:10,marginTop:6,display:'grid',gap:8}}>
+                          <label style={{display:'flex',gap:6,alignItems:'center',fontSize:13}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,visible:event.target.checked}:item)})}/> Afficher cette carte</label>
+                          <input aria-label="Nom de la carte" value={config.label||card.label} onChange={event=>setDashboardLayout(current=>({...current,cards:current.cards.map(item=>item.id===card.id?{...item,label:event.target.value}:item)}))} onBlur={()=>saveDashboardLayout(dashboardLayout)} style={{...styles.field,padding:7,minWidth:0}}/>
+                          <select aria-label="Taille de la carte" value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,size:event.target.value}:item)})} style={{...styles.field,padding:7}}><option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option></select>
+                          {!['products','negative','requests','photos'].includes(card.id) && <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.filter(item=>item.id!==card.id),order:dashboardLayout.order.filter(id=>id!==card.id)})}>حذف البطاقة</button>}
+                          <span style={{fontSize:11,color:'var(--ls-muted)'}}>⠿ اسحب البطاقة لتغيير مكانها</span>
+                        </div>}
                       </div>;
                     })}
                   </div>;
