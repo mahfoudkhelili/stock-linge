@@ -534,6 +534,76 @@ function MosqueSimulation({ tapisProducts = [] }) {
   );
 }
 
+
+function FloatingToast({ toast, onDismiss }) {
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const pointerStart = useRef(null);
+  if (!toast) return null;
+
+  const palettes = {
+    success: { icon: '✓', background: '#F0FDF4', border: '#BBF7D0', color: '#166534', iconBackground: '#DCFCE7' },
+    error: { icon: '!', background: '#FEF2F2', border: '#FECACA', color: '#991B1B', iconBackground: '#FEE2E2' },
+    warning: { icon: '!', background: '#FFFBEB', border: '#FDE68A', color: '#92400E', iconBackground: '#FEF3C7' },
+    info: { icon: 'i', background: '#EFF6FF', border: '#BFDBFE', color: '#1E40AF', iconBackground: '#DBEAFE' },
+  };
+  const palette = palettes[toast.type] || palettes.info;
+  const opacity = Math.max(0.35, 1 - Math.max(Math.abs(offset.x) / 220, Math.abs(offset.y) / 150) * 0.65);
+
+  const handlePointerDown = (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+  };
+  const handlePointerMove = (event) => {
+    if (!pointerStart.current || pointerStart.current.pointerId !== event.pointerId) return;
+    setOffset({ x: event.clientX - pointerStart.current.x, y: event.clientY - pointerStart.current.y });
+  };
+  const handlePointerEnd = (event) => {
+    if (!pointerStart.current || pointerStart.current.pointerId !== event.pointerId) return;
+    const dx = event.clientX - pointerStart.current.x;
+    const dy = event.clientY - pointerStart.current.y;
+    pointerStart.current = null;
+    if (dy < -48 || dx > 58 || dx < -58) {
+      onDismiss();
+      return;
+    }
+    setOffset({ x: 0, y: 0 });
+  };
+
+  return (
+    <div className="ah-toast-positioner" aria-live={toast.type === 'error' ? 'assertive' : 'polite'}>
+      <div
+        className="ah-floating-toast"
+        role={toast.type === 'error' ? 'alert' : 'status'}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        style={{
+          background: palette.background,
+          borderColor: palette.border,
+          color: palette.color,
+          opacity,
+          transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+          transition: pointerStart.current ? 'none' : 'transform .2s ease, opacity .2s ease',
+        }}
+      >
+        <span className="ah-toast-icon" style={{ background: palette.iconBackground, color: palette.color }}>{palette.icon}</span>
+        <span className="ah-toast-text">{toast.text}</span>
+        <button type="button" className="ah-toast-close" aria-label="إغلاق الإشعار" onClick={onDismiss}>×</button>
+      </div>
+    </div>
+  );
+}
+
+function classifyToastMessage(message) {
+  const value = String(message || '');
+  if (/(erreur|error|échec|echec|تعذر|فشل|خطأ|لم نحفظ|لم يتم|introuvable|failed)/i.test(value)) return 'error';
+  if (/(تنبيه|attention|warning|مختلف|غير متطابق|لم نحذف|بقي السجل|أكبر من)/i.test(value)) return 'warning';
+  if (/(succès|success|تم حفظ|تمت|تم .*بنجاح|enregistré|enregistrée|prêt au|جاهز)/i.test(value)) return 'success';
+  return 'info';
+}
+
 export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -570,7 +640,23 @@ export default function App() {
   const [tapisPdfSearch, setTapisPdfSearch] = useState('');
   const [tapisPdfFileName, setTapisPdfFileName] = useState('');
   const [tapisPdfFileHash, setTapisPdfFileHash] = useState('');
-  const [message, setMessage] = useState('');
+  const [, setMessageState] = useState('');
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showToast = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return;
+    const type = classifyToastMessage(text);
+    const duration = type === 'success' ? 2500 : type === 'error' ? 5500 : type === 'warning' ? 4500 : 3500;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ text, type });
+    toastTimerRef.current = setTimeout(() => setToast(null), duration);
+  };
+  const setMessage = (value) => {
+    setMessageState(value);
+    if (typeof value === 'string' && value.trim()) showToast(value);
+  };
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -651,7 +737,8 @@ export default function App() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [accountPermissions, setAccountPermissions] = useState([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
-  const [permissionsMessage, setPermissionsMessage] = useState('');
+  const [, setPermissionsMessageState] = useState('');
+  const setPermissionsMessage = (value) => { setPermissionsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [permissionSavingId, setPermissionSavingId] = useState('');
   const [salesCustomer, setSalesCustomer] = useState('');
   const [salesProductId, setSalesProductId] = useState('');
@@ -685,7 +772,8 @@ export default function App() {
   const [ticketModel, setTicketModel] = useState('');
   const [ticketDraft, setTicketDraft] = useState({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
   const [ticketPhoto, setTicketPhoto] = useState('');
-  const [ticketMessage, setTicketMessage] = useState('');
+  const [, setTicketMessageState] = useState('');
+  const setTicketMessage = (value) => { setTicketMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [ticketBusy, setTicketBusy] = useState(false);
   const [ticketQueue, setTicketQueue] = useState([]);
   const [ticketQueueBusy, setTicketQueueBusy] = useState(false);
@@ -696,7 +784,8 @@ export default function App() {
   const ticketFileRef = useRef(null);
   const ticketCameraFileRef = useRef(null);
   const [printSettings, setPrintSettings] = useState({ invoice_width_cm: 10, invoice_height_cm: 15, label_width_cm: 5, label_height_cm: 3 });
-  const [printSettingsMessage, setPrintSettingsMessage] = useState('');
+  const [, setPrintSettingsMessageState] = useState('');
+  const setPrintSettingsMessage = (value) => { setPrintSettingsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [pdfBusy, setPdfBusy] = useState(false);
   const [savedPdfDocuments, setSavedPdfDocuments] = useState([]);
   const [selectedInvoiceDocuments, setSelectedInvoiceDocuments] = useState([]);
@@ -4116,7 +4205,12 @@ export default function App() {
         .ls-dark{--ls-card:#182431;--ls-card-soft:#223242;--ls-border:#405266;--ls-text:#e7edf4;--ls-text-muted:#bdc9d6;--ls-table-head:#263747;--ls-table-line:#334456}
         *{box-sizing:border-box} body{margin:0;background:#f3f6fa;font-family:Inter,Arial,sans-serif;color:#102b46}
         .ls-app{min-height:100vh;background:#f3f6fa;color:#102b46}.ls-login{max-width:440px;margin:7vh auto;padding:30px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 15px 45px rgba(16,43,70,.09)}
-        .ls-brand{display:flex;align-items:center;gap:12px}.ls-brand-mark{display:grid;place-items:center;background:#fff;color:#102b46;border-radius:12px;width:42px;height:42px;font-weight:900;font-size:19px}.ls-layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}.ls-sidebar{background:#102b46;color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:20px}.ls-nav{display:flex;flex-direction:column;gap:5px}.ls-nav button{display:flex;gap:11px;align-items:center;width:100%;border:0;border-radius:10px;padding:12px;color:#d8e4f1;background:transparent;text-align:left;cursor:pointer;font-weight:600}.ls-nav button.active,.ls-nav button:hover{background:#214361;color:#fff}.ls-nav .ls-count{margin-left:auto;background:#e5484d;color:white;border-radius:20px;padding:2px 7px;font-size:11px}.ls-main{min-width:0;padding:26px clamp(14px,3vw,34px) 50px}.ls-topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:24px}.ls-panel{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:18px;min-width:0}.ls-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.ls-stat{padding:18px;background:white;border:1px solid #e2e8f0;border-radius:14px}.ls-stat small{display:block;color:#64748b;margin-bottom:8px}.ls-stat strong{font-size:25px}.ls-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 16px}.ls-search{flex:1;min-width:200px}.ls-table-wrap{width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:12px}.ls-table{width:100%;border-collapse:collapse;min-width:850px;background:white}.ls-products-readonly-table th{font-size:13px!important}.ls-products-readonly-table td{font-size:14px}.ls-table th button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0}.ls-actions{display:flex;gap:7px;flex-wrap:wrap}.ls-actions button{font-size:12px;padding:8px 9px}.ls-pagination{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.ls-product-cards{display:none}.ls-photo-placeholder{width:78px;height:78px;display:grid;place-items:center;border-radius:10px;background:#edf2f7;color:#9aaabd;font-weight:900}.ls-card-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.ls-card-metrics>div{background:#f5f8fb;border-radius:9px;padding:10px;min-width:0}.ls-card-metrics small{display:block;color:#64748b;font-size:11px;margin-bottom:5px}.ls-card-metrics strong{font-size:13px;overflow-wrap:anywhere}.ls-alert{padding:12px 14px;border-radius:10px;background:#fff2e0;color:#9a4b00;border:1px solid #ffddb0;margin:12px 0}.ls-message{padding:12px 14px;background:#eaf2ff;border:1px solid #cbdcf5;border-radius:10px;margin-bottom:16px;overflow-wrap:anywhere}.ls-request{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid #edf1f5}.ls-muted{color:#64748b;font-size:13px}.ls-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.ls-photo-grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f1f5f9}.ls-input-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}.ls-footer-note{color:#8ba0b5;font-size:12px;line-height:1.5;margin-top:auto;padding:8px}
+        .ls-brand{display:flex;align-items:center;gap:12px}.ls-brand-mark{display:grid;place-items:center;background:#fff;color:#102b46;border-radius:12px;width:42px;height:42px;font-weight:900;font-size:19px}.ls-layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}.ls-sidebar{background:#102b46;color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:20px}.ls-nav{display:flex;flex-direction:column;gap:5px}.ls-nav button{display:flex;gap:11px;align-items:center;width:100%;border:0;border-radius:10px;padding:12px;color:#d8e4f1;background:transparent;text-align:left;cursor:pointer;font-weight:600}.ls-nav button.active,.ls-nav button:hover{background:#214361;color:#fff}.ls-nav .ls-count{margin-left:auto;background:#e5484d;color:white;border-radius:20px;padding:2px 7px;font-size:11px}.ls-main{min-width:0;padding:26px clamp(14px,3vw,34px) 50px}.ls-topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:24px}.ls-panel{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:18px;min-width:0}.ls-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.ls-stat{padding:18px;background:white;border:1px solid #e2e8f0;border-radius:14px}.ls-stat small{display:block;color:#64748b;margin-bottom:8px}.ls-stat strong{font-size:25px}.ls-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 16px}.ls-search{flex:1;min-width:200px}.ls-table-wrap{width:100%;overflow-x:auto;border:1px solid #e2e8f0;border-radius:12px}.ls-table{width:100%;border-collapse:collapse;min-width:850px;background:white}.ls-products-readonly-table th{font-size:13px!important}.ls-products-readonly-table td{font-size:14px}.ls-table th button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0}.ls-actions{display:flex;gap:7px;flex-wrap:wrap}.ls-actions button{font-size:12px;padding:8px 9px}.ls-pagination{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.ls-product-cards{display:none}.ls-photo-placeholder{width:78px;height:78px;display:grid;place-items:center;border-radius:10px;background:#edf2f7;color:#9aaabd;font-weight:900}.ls-card-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.ls-card-metrics>div{background:#f5f8fb;border-radius:9px;padding:10px;min-width:0}.ls-card-metrics small{display:block;color:#64748b;font-size:11px;margin-bottom:5px}.ls-card-metrics strong{font-size:13px;overflow-wrap:anywhere}.ls-alert{padding:12px 14px;border-radius:10px;background:#fff2e0;color:#9a4b00;border:1px solid #ffddb0;margin:12px 0}.ls-message{padding:12px 14px;background:#eaf2ff;border:1px solid #cbdcf5;border-radius:10px;margin-bottom:16px;overflow-wrap:anywhere}
+        .ah-toast-positioner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);left:50%;transform:translateX(-50%);z-index:30000;width:min(440px,calc(100vw - 28px));pointer-events:none}
+        .ah-floating-toast{display:flex;align-items:center;gap:11px;width:100%;min-height:58px;padding:11px 12px;border:1px solid;border-radius:15px;box-shadow:0 12px 34px rgba(15,23,42,.18);font-size:14px;font-weight:700;line-height:1.4;overflow-wrap:anywhere;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;animation:ah-toast-enter .24s cubic-bezier(.2,.8,.2,1) both}
+        .ah-floating-toast:active{cursor:grabbing}.ah-toast-icon{width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:900}.ah-toast-text{flex:1;min-width:0}.ah-toast-close{width:28px;height:28px;flex:0 0 28px;padding:0;border:0;border-radius:50%;background:rgba(15,23,42,.06);color:inherit;font-size:21px;line-height:1;cursor:pointer;display:grid;place-items:center}
+        @keyframes ah-toast-enter{from{opacity:0}to{opacity:1}}
+        @media(prefers-reduced-motion:reduce){.ah-floating-toast{animation:none!important;transition:none!important}}.ls-request{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid #edf1f5}.ls-muted{color:#64748b;font-size:13px}.ls-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.ls-photo-grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f1f5f9}.ls-input-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}.ls-footer-note{color:#8ba0b5;font-size:12px;line-height:1.5;margin-top:auto;padding:8px}
         .ls-app .ls-muted{color:#526477}.ls-app h1,.ls-app h2,.ls-app h3,.ls-app strong{color:inherit}.ls-app section,.ls-app article{color:#102b46}.ls-app .ls-panel strong{color:inherit}.ls-app .ls-panel h2,.ls-app .ls-panel h3{color:#102b46}.ls-app .ls-panel .ls-muted{color:#475569}.ls-import-panel{background:#ffffff!important;color:#102b46!important}.ls-import-panel h2,.ls-import-panel strong,.ls-import-panel .ls-muted{color:#243b53!important}.ls-dark .ls-import-panel{background:#182431!important;color:#e7edf4!important}.ls-dark .ls-import-panel h2,.ls-dark .ls-import-panel strong,.ls-dark .ls-import-panel .ls-muted{color:#e7edf4!important}.ls-dark{background:#101820!important;color:#e7edf4!important}.ls-dark .ls-panel h2,.ls-dark .ls-panel h3{color:#e7edf4!important}.ls-dark .ls-panel,.ls-dark .ls-panel strong,.ls-dark .ls-panel label{color:#e7edf4!important}.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)'],.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)']{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-app .ls-muted{color:#bdc9d6!important}.ls-dark .ls-main,.ls-dark .ls-panel,.ls-dark .ls-stat,.ls-dark .ls-table,.ls-dark .ls-login{background:#182431!important;color:#e7edf4!important;border-color:#334456!important}.ls-dark .ls-table-wrap{border-color:#334456!important}.ls-dark .ls-app,.ls-dark .ls-panel,.ls-dark .ls-stat,.ls-dark .ls-table,.ls-dark .ls-login{color:#e7edf4!important}.ls-dark .ls-panel [style*='background: rgb(245, 248, 251)'],.ls-dark .ls-panel [style*='background: rgb(255, 255, 255)'],.ls-dark .ls-panel [style*='background: white']{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-panel .ls-muted{color:#bdc9d6!important}.ls-dark [style*='background: rgb(245, 248, 251)'],.ls-dark [style*='background: rgb(255, 255, 255)'],.ls-dark [style*='background: white']{background:#182431!important;color:#e7edf4!important}.ls-dark .ls-alert{background:#3b2b19!important;color:#ffd7a8!important}.ls-dark .ls-table td,.ls-dark .ls-table th,.ls-dark article{border-color:#334456!important;color:#e7edf4}.ls-dark .ls-table td[style*='#102b46']{color:#e7edf4!important}.ls-dark .ls-table td[style*='color: rgb(16, 43, 70)'],.ls-dark .ls-table td[style*='color: #102b46']{color:#e7edf4!important}.ls-dark .ls-table td[style*='color: rgb(180, 35, 24)'],.ls-dark .ls-table td[style*='color: #b42318']{color:#ff9b9b!important}.ls-dark .ls-card-metrics strong[style*='#102b46']{color:#e7edf4!important}.ls-dark input,.ls-dark select,.ls-dark textarea{background:#111b25!important;color:#e7edf4!important;border-color:#405266!important}.ls-dark .ls-card-metrics>div,.ls-dark [style*="background: rgb(245, 248, 251)"],.ls-dark [style*="background: rgb(245, 248, 251)"]{background:#223242!important;color:#e7edf4!important}.ls-dark .ls-muted{color:#a9b8c8!important}.ls-dark .ls-message{background:#20344a!important;color:#e7edf4!important;border-color:#405266!important}
         @media(max-width:1050px){.ls-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ls-layout{grid-template-columns:215px minmax(0,1fr)}}
         @media(max-width:760px){.stock-decrease-table{width:100%;min-width:0!important;table-layout:fixed}.stock-decrease-table th{font-size:10px!important;line-height:1.15;white-space:normal;overflow-wrap:anywhere;padding:7px 3px!important}.stock-decrease-table td{padding:8px 3px!important;text-align:center}.stock-decrease-table th:nth-child(1),.stock-decrease-table td:nth-child(1){width:7%}.stock-decrease-table th:nth-child(2),.stock-decrease-table td:nth-child(2){width:25%}.stock-decrease-table th:nth-child(3),.stock-decrease-table td:nth-child(3),.stock-decrease-table th:nth-child(4),.stock-decrease-table td:nth-child(4),.stock-decrease-table th:nth-child(5),.stock-decrease-table td:nth-child(5){width:11%}.stock-decrease-table th:nth-child(6),.stock-decrease-table td:nth-child(6),.stock-decrease-table th:nth-child(7),.stock-decrease-table td:nth-child(7){width:15%}.stock-decrease-table th:nth-child(8),.stock-decrease-table td:nth-child(8){width:9%}.stock-decrease-designation{font-size:16px!important;font-weight:700;line-height:1.2;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:break-word;word-break:normal}.ls-layout{display:block}.ls-sidebar{position:sticky;top:0;z-index:10;padding:10px 12px;gap:10px}.ls-sidebar-head{display:flex;justify-content:space-between;align-items:center}.ls-nav{flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:thin}.ls-nav button{white-space:nowrap;width:auto;flex-shrink:0;padding:10px 12px;font-size:12px}.ls-nav button .ls-nav-text{display:inline}.ls-footer-note{display:none}.ls-main{padding:16px 12px 38px}.ls-topbar{align-items:flex-start;flex-direction:column;margin-bottom:16px}.ls-topbar-actions{width:100%;display:flex;gap:8px;flex-wrap:wrap}.ls-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ls-stat{padding:13px}.ls-stat strong{font-size:21px}.ls-table-wrap:not(.ls-force-table){display:none}.ls-product-cards{display:grid;grid-template-columns:1fr;gap:12px}.ls-panel{padding:13px}.ls-input-row{grid-template-columns:1fr}.ls-request{grid-template-columns:1fr}.ls-actions button{flex:1}.ls-login{margin:5vh 14px;padding:22px}.ls-card-metrics{gap:6px}.ls-card-metrics>div{padding:8px}.ls-card-metrics strong{font-size:12px}}
@@ -4352,6 +4446,420 @@ export default function App() {
         .ls-app.ls-dark .ah-boot-title{color:#f1f5f9}
         .ls-app.ls-dark .ah-boot-subtitle,.ls-app.ls-dark .ah-boot-status{color:#94a3b8}
         @media(prefers-reduced-motion:reduce){.ah-boot-screen:before,.ah-boot-screen:after,.ah-boot-emblem:before,.ah-boot-emblem:after,.ah-boot-track span{animation:none!important}}
+        /* Africha UI polish — consistent blue / white / gold system */
+        .ls-app{
+          --ls-primary:#24486B;
+          --ls-accent:#607A9B;
+          --ls-sand:#607A9B;
+          --ls-charcoal:#1D2938;
+          --ls-card:#FFFFFF;
+          --ls-card-soft:#F6F8FB;
+          --ls-border:#DDE5EE;
+          --ls-text:#243447;
+          --ls-text-muted:#6B7B8D;
+          --ls-table-head:#EDF2F8;
+          --ls-table-line:#E6ECF2;
+          background:#F4F7FB!important;
+          color:var(--ls-text)!important;
+        }
+        .ls-app .ls-layout{background:#F4F7FB}
+        .ls-app .ls-sidebar{
+          background:#1D3D5D!important;
+          color:#F7FAFD!important;
+          border:1px solid #193650!important;
+          box-shadow:0 8px 24px rgba(25,54,80,.10);
+        }
+        .ls-app .ls-sidebar .ls-brand strong,
+        .ls-app .ls-sidebar .ls-brand div div{color:#F7FAFD!important}
+        .ls-app .ls-brand-mark{
+          background:#607A9B!important;
+          color:#1D3D5D!important;
+          border-radius:11px;
+        }
+        .ls-app .ls-nav button{
+          color:#DCE7F1!important;
+          border-radius:9px;
+          transition:background-color .16s ease,color .16s ease;
+        }
+        .ls-app .ls-nav button.active,
+        .ls-app .ls-nav button:hover{
+          background:rgba(96,122,155,.18)!important;
+          color:#DCE5EF!important;
+        }
+        .ls-app .ls-nav .ls-count{background:#607A9B!important;color:#172B40!important}
+        .ls-app .ls-main{color:var(--ls-text)}
+        .ls-app .ls-topbar h1,
+        .ls-app .ls-section-heading h2{color:#24486B!important}
+        .ls-app .ls-panel,
+        .ls-app .ls-stat,
+        .ls-app .ls-shortcut-card,
+        .ls-app .ls-login{
+          background:#FFFFFF!important;
+          border:1px solid #DDE5EE!important;
+          border-radius:14px;
+          box-shadow:0 4px 16px rgba(34,59,84,.045);
+          color:#243447!important;
+        }
+        .ls-app .ls-panel{padding:18px}
+        .ls-app .ls-panel h2,
+        .ls-app .ls-panel h3{color:#24486B!important}
+        .ls-app .ls-stat-clickable{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+        .ls-app .ls-stat-clickable:hover{
+          transform:translateY(-2px);
+          border-color:#607A9B!important;
+          box-shadow:0 9px 22px rgba(34,59,84,.09);
+        }
+        .ls-app .ls-stat-primary strong,
+        .ls-app .ls-stat-clickable strong{color:#607A9B!important}
+        .ls-app .ls-stat-label{color:#63758A!important}
+        .ls-app .ls-stat-icon,
+        .ls-app .ls-shortcut-icon{
+          background:#EDF2F8!important;
+          color:#607A9B!important;
+        }
+        .ls-app .ls-shortcut-card{box-shadow:0 3px 12px rgba(34,59,84,.035)}
+        .ls-app .ls-shortcut-card:hover{border-color:#607A9B!important}
+        .ls-app .ls-shortcut-arrow{color:#9AA8B7}
+        .ls-app .ls-table-wrap{
+          border:1px solid #DDE5EE!important;
+          border-radius:11px;
+          background:#FFFFFF;
+        }
+        .ls-app .ls-table{
+          background:#FFFFFF!important;
+          color:#243447!important;
+          border-collapse:separate;
+          border-spacing:0;
+        }
+        .ls-app .ls-table th{
+          background:#EDF2F8!important;
+          color:#24486B!important;
+          font-weight:750;
+          border-bottom:1px solid #DDE5EE!important;
+        }
+        .ls-app .ls-table td{
+          color:#34465A;
+          border-bottom:1px solid #E6ECF2!important;
+        }
+        .ls-app .ls-table tbody tr:last-child td{border-bottom:0!important}
+        .ls-app .ls-table tbody tr:hover td{background:#F7F9FC}
+        .ls-app .ls-muted{color:#6B7B8D!important}
+        .ls-app input:focus-visible,
+        .ls-app select:focus-visible,
+        .ls-app textarea:focus-visible{
+          outline:2px solid rgba(96,122,155,.55);
+          outline-offset:1px;
+        }
+        .ls-app button{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+        /* True AMOLED dark theme */
+        .ls-app.ls-dark{
+          --ls-primary:#607A9B;
+          --ls-accent:#607A9B;
+          --ls-card:#090909;
+          --ls-card-soft:#101010;
+          --ls-border:#262626;
+          --ls-text:#F2F2F2;
+          --ls-text-muted:#A3A3A3;
+          --ls-table-head:#111111;
+          --ls-table-line:#242424;
+          background:#000000!important;
+          color:#F2F2F2!important;
+        }
+        .ls-app.ls-dark,
+        .ls-app.ls-dark .ls-layout,
+        .ls-app.ls-dark .ls-main{background:#000000!important;color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-sidebar{
+          background:#050505!important;
+          border-color:#242424!important;
+          box-shadow:none;
+        }
+        .ls-app.ls-dark .ls-brand-mark{background:#607A9B!important;color:#090909!important}
+        .ls-app.ls-dark .ls-sidebar .ls-brand strong,
+        .ls-app.ls-dark .ls-sidebar .ls-brand div div{color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-nav button{color:#C8C8C8!important}
+        .ls-app.ls-dark .ls-nav button.active,
+        .ls-app.ls-dark .ls-nav button:hover{
+          background:rgba(96,122,155,.13)!important;
+          color:#DCE5EF!important;
+        }
+        .ls-app.ls-dark .ls-panel,
+        .ls-app.ls-dark .ls-stat,
+        .ls-app.ls-dark .ls-stat-clickable,
+        .ls-app.ls-dark .ls-shortcut-card,
+        .ls-app.ls-dark .ls-login,
+        .ls-app.ls-dark .ls-import-card{
+          background:#090909!important;
+          border-color:#262626!important;
+          color:#F2F2F2!important;
+          box-shadow:none;
+        }
+        .ls-app.ls-dark .ls-topbar h1,
+        .ls-app.ls-dark .ls-section-heading h2,
+        .ls-app.ls-dark .ls-panel h2,
+        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-primary strong,
+        .ls-app.ls-dark .ls-stat-clickable strong{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-label,
+        .ls-app.ls-dark .ls-section-heading span{color:#B5B5B5!important}
+        .ls-app.ls-dark .ls-stat-icon,
+        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:#607A9B!important}
+        .ls-app.ls-dark .ls-table-wrap{background:#090909!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table,
+        .ls-app.ls-dark .ls-table td{background:#090909!important;color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-table th{background:#111111!important;color:#607A9B!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table td{border-color:#242424!important}
+        .ls-app.ls-dark .ls-table tbody tr:hover td{background:#141414!important}
+        .ls-app.ls-dark .ls-muted{color:#A3A3A3!important}
+        .ls-app.ls-dark input,
+        .ls-app.ls-dark select,
+        .ls-app.ls-dark textarea{background:#080808!important;color:#F2F2F2!important;border-color:#303030!important}
+        .ls-app.ls-dark .ls-message{background:#111!important;color:#E8E8E8!important;border-color:#333!important}
+        @media(max-width:760px){
+          .ls-app .ls-main{padding-top:54px}
+          .ls-app .ls-topbar{margin-bottom:14px}
+          .ls-app .ls-panel{padding:12px;border-radius:11px}
+          .ls-app .ls-dashboard-stats{gap:9px}
+          .ls-app .ls-stat-primary{min-height:145px;padding:13px;border-radius:12px}
+          .ls-app .ls-stat-primary strong{font-size:clamp(32px,8vw,42px)}
+          .ls-app .ls-shortcut-grid{gap:9px}
+          .ls-app .ls-shortcut-card{min-height:86px;padding:11px;border-radius:11px}
+          .ls-app .ls-shortcut-icon{width:36px;height:36px;flex-basis:36px}
+        }
+        @media(prefers-reduced-motion:reduce){
+          .ls-app .ls-stat-clickable,
+          .ls-app .ls-shortcut-card,
+          .ls-app button{transition:none!important}
+        }
+
+        /* Dashboard v2 — stronger visual hierarchy */
+        .ls-app .ls-topbar{
+          background:#FFFFFF!important;
+          border:1px solid #DDE5EE!important;
+          border-radius:16px!important;
+          padding:18px 22px!important;
+          margin-bottom:22px!important;
+          box-shadow:0 8px 24px rgba(29,61,93,.055)!important;
+        }
+        .ls-app .ls-topbar h1{font-size:clamp(27px,3vw,34px)!important;font-weight:850!important;letter-spacing:-.7px}
+        .ls-app .ls-dashboard-stats{
+          display:grid!important;
+          grid-template-columns:repeat(4,minmax(0,1fr))!important;
+          gap:16px!important;
+          margin-bottom:28px!important;
+        }
+        .ls-app .ls-stat-primary{
+          min-height:168px!important;
+          padding:19px 20px!important;
+          display:flex!important;
+          flex-direction:column!important;
+          align-items:stretch!important;
+          justify-content:space-between!important;
+          text-align:left!important;
+          border-radius:16px!important;
+          border:1px solid #D8E2EC!important;
+          border-inline-start:4px solid #607A9B!important;
+          box-shadow:0 7px 20px rgba(29,61,93,.065)!important;
+        }
+        .ls-app .ls-stat-primary:nth-child(1){
+          background:#24486B!important;
+          border-color:#24486B!important;
+          color:#FFFFFF!important;
+        }
+        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5EDF5!important}
+        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-icon{background:rgba(255,255,255,.13)!important;color:#C8D5E3!important}
+        .ls-app .ls-stat-heading{display:flex!important;align-items:center!important;gap:12px!important}
+        .ls-app .ls-stat-icon{width:46px!important;height:46px!important;flex:0 0 46px!important;border-radius:13px!important}
+        .ls-app .ls-stat-label{font-size:14px!important;font-weight:750!important;line-height:1.35!important}
+        .ls-app .ls-stat-primary strong{display:block!important;font-size:clamp(38px,4vw,50px)!important;line-height:1!important;font-weight:900!important;letter-spacing:-1.5px!important}
+        .ls-app .ls-stat-primary:nth-child(1) strong{color:#C8D5E3!important}
+        .ls-app .ls-stat-clickable:hover{transform:translateY(-4px)!important;box-shadow:0 14px 28px rgba(29,61,93,.12)!important}
+        .ls-app .ls-dashboard-shortcuts{margin-top:8px!important}
+        .ls-app .ls-section-heading{display:flex!important;align-items:baseline!important;justify-content:space-between!important;gap:12px!important;margin:0 2px 14px!important}
+        .ls-app .ls-section-heading h2{font-size:21px!important;font-weight:850!important;letter-spacing:-.35px}
+        .ls-app .ls-shortcut-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important}
+        .ls-app .ls-shortcut-card{
+          min-height:112px!important;
+          padding:17px!important;
+          display:flex!important;
+          align-items:center!important;
+          gap:13px!important;
+          text-align:left!important;
+          border-radius:15px!important;
+          border:1px solid #DDE5EE!important;
+          box-shadow:0 5px 16px rgba(29,61,93,.045)!important;
+          font-size:14px!important;
+          font-weight:800!important;
+          line-height:1.35!important;
+        }
+        .ls-app .ls-shortcut-icon{width:48px!important;height:48px!important;flex:0 0 48px!important;border-radius:14px!important}
+        .ls-app .ls-shortcut-icon svg{width:23px!important;height:23px!important}
+        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:#607A9B!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
+        .ls-app .ls-table-wrap{border-radius:13px!important;box-shadow:0 4px 15px rgba(29,61,93,.035)!important}
+        .ls-app .ls-table{font-size:13.5px!important}
+        .ls-app .ls-table thead th{position:sticky;top:0;z-index:2;padding:13px 14px!important;font-size:12px!important;letter-spacing:.25px!important;text-transform:uppercase!important;white-space:nowrap}
+        .ls-app .ls-table tbody td{padding:12px 14px!important;line-height:1.4!important;vertical-align:middle!important}
+        .ls-app .ls-table tbody tr:nth-child(even) td{background:#FAFBFD}
+        .ls-app .ls-table tbody tr:hover td{background:#F3F6FA!important}
+        .ls-app .ls-table tbody tr td:first-child{border-inline-start:2px solid transparent}
+        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:#607A9B}
+        .ls-app .ls-table th button{font-weight:800!important}
+        .ls-app .ls-toolbar button,.ls-app .ls-topbar-actions button{min-height:38px;border-radius:9px!important;font-weight:750!important}
+        .ls-app.ls-dark .ls-topbar{background:#050505!important;border-color:#242424!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-topbar h1{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:#607A9B!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1){background:#101010!important;border-color:#303030!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1) strong,
+        .ls-app.ls-dark .ls-stat-primary strong{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5E5E5!important}
+        .ls-app.ls-dark .ls-shortcut-card{background:#080808!important;border-color:#262626!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:#607A9B!important}
+        .ls-app.ls-dark .ls-table-wrap{box-shadow:none!important}
+        .ls-app.ls-dark .ls-table tbody tr:nth-child(even) td{background:#0D0D0D!important}
+        .ls-app.ls-dark .ls-table tbody tr:hover td{background:#171717!important}
+        @media(max-width:900px){
+          .ls-app .ls-dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+          .ls-app .ls-shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+        }
+        @media(max-width:560px){
+          .ls-app .ls-topbar{padding:14px!important;border-radius:13px!important}
+          .ls-app .ls-topbar-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+          .ls-app .ls-topbar-actions button{width:100%}
+          .ls-app .ls-dashboard-stats{gap:10px!important}
+          .ls-app .ls-stat-primary{min-height:142px!important;padding:13px!important;border-radius:13px!important}
+          .ls-app .ls-stat-icon{width:38px!important;height:38px!important;flex-basis:38px!important}
+          .ls-app .ls-stat-label{font-size:12px!important}
+          .ls-app .ls-stat-primary strong{font-size:clamp(31px,9vw,40px)!important}
+          .ls-app .ls-shortcut-grid{gap:9px!important}
+          .ls-app .ls-shortcut-card{min-height:92px!important;padding:11px!important;gap:9px!important;font-size:12px!important}
+          .ls-app .ls-shortcut-icon{width:38px!important;height:38px!important;flex-basis:38px!important}
+          .ls-app .ls-section-heading{align-items:flex-start!important;flex-direction:column!important;gap:3px!important}
+          .ls-app .ls-table thead th{padding:10px 9px!important;font-size:10px!important}
+          .ls-app .ls-table tbody td{padding:10px 9px!important}
+        }
+
+        /* Global page system — apply the same visual language across every module */
+        .ls-app .ls-panel{
+          border-radius:15px!important;
+          padding:20px!important;
+          margin-bottom:18px!important;
+          box-shadow:0 5px 18px rgba(29,61,93,.045)!important;
+        }
+        .ls-app .ls-panel>h2,
+        .ls-app .ls-panel h2{
+          font-size:clamp(18px,2vw,21px)!important;
+          font-weight:850!important;
+          letter-spacing:-.3px!important;
+          line-height:1.3!important;
+        }
+        .ls-app .ls-panel h3{
+          font-size:15px!important;
+          font-weight:800!important;
+          line-height:1.35!important;
+        }
+        .ls-app .ls-panel p{line-height:1.55}
+        .ls-app .ls-toolbar{
+          align-items:center!important;
+          gap:9px!important;
+        }
+        .ls-app .ls-toolbar button,
+        .ls-app .ls-panel button:not(.ls-table button){
+          border-radius:9px!important;
+          font-weight:700;
+          transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease,background-color .15s ease;
+        }
+        .ls-app .ls-toolbar button:not(:disabled):hover,
+        .ls-app .ls-panel button:not(:disabled):hover{
+          box-shadow:0 3px 10px rgba(29,61,93,.09);
+        }
+        .ls-app input:not([type="checkbox"]):not([type="radio"]),
+        .ls-app select,
+        .ls-app textarea{
+          border-radius:9px!important;
+          min-height:38px;
+          border-color:#D4DEE8!important;
+          background:#FFFFFF;
+          color:#243447;
+        }
+        .ls-app textarea{min-height:84px}
+        .ls-app input:not([type="checkbox"]):not([type="radio"]):focus,
+        .ls-app select:focus,
+        .ls-app textarea:focus{
+          border-color:#607A9B!important;
+          box-shadow:0 0 0 3px rgba(96,122,155,.13)!important;
+          outline:none!important;
+        }
+        .ls-app input[type="checkbox"],
+        .ls-app input[type="radio"]{accent-color:#24486B}
+        .ls-app .ls-search{border-radius:10px!important}
+        .ls-app .ls-pagination{gap:7px!important;flex-wrap:wrap}
+        .ls-app .ls-pagination button{border-radius:8px!important;min-width:36px;min-height:36px}
+        .ls-app .ls-import-card{
+          border:1px solid #DDE5EE!important;
+          border-radius:14px!important;
+          box-shadow:0 4px 14px rgba(29,61,93,.04)!important;
+        }
+        .ls-app .ls-message,
+        .ls-app .ls-alert{
+          border-radius:11px!important;
+          padding:11px 14px!important;
+          line-height:1.45!important;
+        }
+        .ls-app .ls-product-cards{gap:13px!important}
+        .ls-app .ls-card-metrics>div{
+          border-radius:12px!important;
+          border-color:#DDE5EE!important;
+        }
+        .ls-app .ls-table-wrap{
+          overflow:auto;
+          overscroll-behavior-x:contain;
+          scrollbar-width:thin;
+          scrollbar-color:#B9C7D5 transparent;
+        }
+        .ls-app .ls-table{min-width:100%}
+        .ls-app .ls-table tbody tr{transition:background-color .14s ease}
+        .ls-app .ls-table td button{border-radius:8px!important}
+        .ls-app .ls-muted{line-height:1.45}
+        .ls-app .ls-dark .ls-muted{color:#A3A3A3!important}
+        .ls-app.ls-dark .ls-panel{
+          background:#080808!important;
+          border-color:#262626!important;
+          box-shadow:none!important;
+        }
+        .ls-app.ls-dark .ls-panel h2,
+        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
+        .ls-app.ls-dark input:not([type="checkbox"]):not([type="radio"]),
+        .ls-app.ls-dark select,
+        .ls-app.ls-dark textarea{
+          background:#090909!important;
+          color:#F2F2F2!important;
+          border-color:#303030!important;
+        }
+        .ls-app.ls-dark input[type="checkbox"],
+        .ls-app.ls-dark input[type="radio"]{accent-color:#607A9B}
+        .ls-app.ls-dark .ls-import-card,
+        .ls-app.ls-dark .ls-card-metrics>div{
+          background:#090909!important;
+          border-color:#262626!important;
+          box-shadow:none!important;
+        }
+        .ls-app.ls-dark .ls-message,
+        .ls-app.ls-dark .ls-alert{
+          background:#111111!important;
+          border-color:#303030!important;
+          color:#E8E8E8!important;
+        }
+        .ls-app.ls-dark .ls-table-wrap{scrollbar-color:#454545 transparent}
+        @media(max-width:760px){
+          .ls-app .ls-panel{padding:14px!important;margin-bottom:13px!important;border-radius:12px!important}
+          .ls-app .ls-toolbar{gap:7px!important}
+          .ls-app .ls-toolbar button{min-height:36px}
+          .ls-app .ls-table-wrap{border-radius:10px!important}
+        }
+        @media(prefers-reduced-motion:reduce){
+          .ls-app .ls-toolbar button,
+          .ls-app .ls-panel button,
+          .ls-app .ls-table tbody tr{transition:none!important}
+        }
       `}</style>
 
       {!authReady ? (
@@ -4379,11 +4887,6 @@ export default function App() {
               <div className="ls-muted">Gestion intelligente du stock</div>
             </div>
           </div>
-          {message && (
-            <div className="ls-message" role="status">
-              {message}
-            </div>
-          )}
           <form onSubmit={login}>
             <label
               style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}
@@ -4501,11 +5004,6 @@ export default function App() {
                 </button>
               </div>
             </div>
-            {message && (
-              <div className="ls-message" role="status">
-                {message}
-              </div>
-            )}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
@@ -5989,7 +6487,6 @@ export default function App() {
                 <input ref={ticketCameraFileRef} type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 <input ref={ticketFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 {ticketPhoto && <img src={ticketPhoto} alt="Ticket photographié" style={{display:'block',width:'100%',maxWidth:340,maxHeight:260,objectFit:'contain',marginTop:12,borderRadius:10}}/>}
-                {ticketMessage && <p className="ls-message" role="status">{ticketMessage}</p>}
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:14}}>
                   { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° imprimé بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
                 </div>
@@ -6752,7 +7249,6 @@ export default function App() {
                       <label>Étiquette — hauteur (cm)<input type="number" min="0.1" max="100" step="0.1" style={styles.field} value={printSettings.label_height_cm} onChange={(e)=>setPrintSettings(s=>({...s,label_height_cm:e.target.value}))}/></label>
                     </div>
                     <div className="ls-toolbar" style={{marginTop:12}}><button style={styles.button} onClick={savePrintSettings}>Enregistrer les dimensions</button><button style={styles.secondary} onClick={loadPrintSettings}>Recharger</button></div>
-                    {printSettingsMessage && <p className="ls-message">{printSettingsMessage}</p>}
                   </section>
                 )}
                 <section className="ls-panel" style={{marginTop:16}}>
@@ -7023,15 +7519,6 @@ export default function App() {
                             : 'Actualiser les comptes'}
                         </button>
                       </div>
-                      {permissionsMessage && (
-                        <p
-                          className="ls-message"
-                          role="status"
-                          aria-live="polite"
-                        >
-                          {permissionsMessage}
-                        </p>
-                      )}
                       {permissionsLoading ? (
                         <p>Chargement des comptes…</p>
                       ) : accountPermissions.filter(
@@ -7130,6 +7617,7 @@ export default function App() {
           </main>
         </div>
       )}
+      <FloatingToast toast={toast} onDismiss={() => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); setToast(null); }} />
     </div>
   );
 }
