@@ -641,7 +641,7 @@ export default function App() {
   const [tapisPdfSearch, setTapisPdfSearch] = useState('');
   const [tapisPdfFileName, setTapisPdfFileName] = useState('');
   const [tapisPdfFileHash, setTapisPdfFileHash] = useState('');
-  const [message, setMessageState] = useState('');
+  const [, setMessageState] = useState('');
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
   const showToast = (value) => {
@@ -738,7 +738,7 @@ export default function App() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [accountPermissions, setAccountPermissions] = useState([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
-  const [permissionsMessage, setPermissionsMessageState] = useState('');
+  const [, setPermissionsMessageState] = useState('');
   const setPermissionsMessage = (value) => { setPermissionsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [permissionSavingId, setPermissionSavingId] = useState('');
   const [salesCustomer, setSalesCustomer] = useState('');
@@ -773,7 +773,7 @@ export default function App() {
   const [ticketModel, setTicketModel] = useState('');
   const [ticketDraft, setTicketDraft] = useState({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
   const [ticketPhoto, setTicketPhoto] = useState('');
-  const [ticketMessage, setTicketMessageState] = useState('');
+  const [, setTicketMessageState] = useState('');
   const setTicketMessage = (value) => { setTicketMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [ticketBusy, setTicketBusy] = useState(false);
   const [ticketQueue, setTicketQueue] = useState([]);
@@ -785,7 +785,7 @@ export default function App() {
   const ticketFileRef = useRef(null);
   const ticketCameraFileRef = useRef(null);
   const [printSettings, setPrintSettings] = useState({ invoice_width_cm: 10, invoice_height_cm: 15, label_width_cm: 5, label_height_cm: 3 });
-  const [printSettingsMessage, setPrintSettingsMessageState] = useState('');
+  const [, setPrintSettingsMessageState] = useState('');
   const setPrintSettingsMessage = (value) => { setPrintSettingsMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
   const [pdfBusy, setPdfBusy] = useState(false);
   const [savedPdfDocuments, setSavedPdfDocuments] = useState([]);
