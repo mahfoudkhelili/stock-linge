@@ -5083,7 +5083,7 @@ export default function App() {
                         onDrop={()=>{moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
                         className={`ls-stat ls-stat-clickable ls-stat-primary ls-dashboard-card-size-${config.size||'medium'}`}
                         onClick={()=>navigateTo(card.page)}>
-                        <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{card.label}</span></span>
+                        <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{config.label || card.label}</span></span>
                         <strong>{Number(card.value||0).toLocaleString('fr-FR')}</strong>
                       </button>;
                     })}
@@ -7173,11 +7173,13 @@ export default function App() {
                         {ordered.map(([id,label])=>{
                           const config=dashboardLayout.cards.find(card=>card.id===id)||{visible:false,size:'medium'};
                           return <div key={id} draggable onDragStart={()=>setDashboardDragId(id)} onDragOver={event=>event.preventDefault()} onDrop={()=>{moveDashboardCard(dashboardDragId,id);setDashboardDragId(null);}}
-                            style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:10,alignItems:'center',padding:10,border:'1px solid var(--ls-border)',borderRadius:10}}>
+                            style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(120px,180px) auto auto',gap:10,alignItems:'center',padding:10,border:'1px solid var(--ls-border)',borderRadius:10}}>
                             <label style={{display:'flex',gap:8,alignItems:'center',fontWeight:700}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,visible:event.target.checked}:card)})}/>{label}</label>
+                            <input aria-label={'اسم البطاقة '+label} value={config.label || label} onChange={event=>setDashboardLayout(current=>({...current,cards:current.cards.map(card=>card.id===id?{...card,label:event.target.value}:card)}))} onBlur={()=>saveDashboardLayout(dashboardLayout)} style={{...styles.field,padding:7,minWidth:0}}/>
                             <select aria-label={'Taille '+label} value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,size:event.target.value}:card)})} style={{...styles.field,width:112,padding:7}}>
                               <option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option>
-                            </select><span style={{color:'var(--ls-muted)',fontSize:12}}>⠿</span>
+                            </select>
+                            {['products','negative','requests','photos'].includes(id) ? <span style={{color:'var(--ls-muted)',fontSize:12}}>⠿</span> : <button type="button" aria-label={'حذف '+label} title="حذف البطاقة المضافة" style={styles.secondary} onClick={()=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.filter(card=>card.id!==id),order:dashboardLayout.order.filter(value=>value!==id)})}>حذف</button>}
                           </div>;
                         })}
                       </div>
