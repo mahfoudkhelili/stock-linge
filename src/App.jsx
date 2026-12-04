@@ -1581,8 +1581,8 @@ export default function App() {
     if (error) {
       setMessage('Erreur import CSV Tapis : ' + error.message);
       return;
-    await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     }
+    await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
     await loadProducts();
     setMessage(designationError
@@ -1637,8 +1637,8 @@ export default function App() {
     if (error) {
       setMessage('Erreur import CSV : ' + error.message);
       return;
-    await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     }
+    await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
     await loadProducts();
     await loadLastImport();
@@ -1773,8 +1773,8 @@ export default function App() {
     if (error) {
       setMessage('Erreur import PDF : ' + error.message);
       return;
-    await recordImportFingerprint('linge','pdf',pdfFileHash,pdfFileName);
     }
+    await recordImportFingerprint('linge','pdf',pdfFileHash,pdfFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', pdfPreview);
     await loadProducts();
     setMessage(designationError
@@ -1898,8 +1898,8 @@ export default function App() {
     if (error) {
       setMessage('Erreur import PDF Tapis : ' + error.message);
       return;
-    await recordImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName);
     }
+    await recordImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', tapisPdfPreview);
     setMessage(
       designationError
