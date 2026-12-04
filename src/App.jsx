@@ -4446,7 +4446,192 @@ export default function App() {
         .ls-app.ls-dark .ah-boot-title{color:#f1f5f9}
         .ls-app.ls-dark .ah-boot-subtitle,.ls-app.ls-dark .ah-boot-status{color:#94a3b8}
         @media(prefers-reduced-motion:reduce){.ah-boot-screen:before,.ah-boot-screen:after,.ah-boot-emblem:before,.ah-boot-emblem:after,.ah-boot-track span{animation:none!important}}
-      `}</style>
+      `}
+        /* Africha UI polish — consistent blue / white / gold system */
+        .ls-app{
+          --ls-primary:#24486B;
+          --ls-accent:#C6A04A;
+          --ls-sand:#D9C28A;
+          --ls-charcoal:#1D2938;
+          --ls-card:#FFFFFF;
+          --ls-card-soft:#F6F8FB;
+          --ls-border:#DDE5EE;
+          --ls-text:#243447;
+          --ls-text-muted:#6B7B8D;
+          --ls-table-head:#EDF2F8;
+          --ls-table-line:#E6ECF2;
+          background:#F4F7FB!important;
+          color:var(--ls-text)!important;
+        }
+        .ls-app .ls-layout{background:#F4F7FB}
+        .ls-app .ls-sidebar{
+          background:#1D3D5D!important;
+          color:#F7FAFD!important;
+          border:1px solid #193650!important;
+          box-shadow:0 8px 24px rgba(25,54,80,.10);
+        }
+        .ls-app .ls-sidebar .ls-brand strong,
+        .ls-app .ls-sidebar .ls-brand div div{color:#F7FAFD!important}
+        .ls-app .ls-brand-mark{
+          background:#D8BD78!important;
+          color:#1D3D5D!important;
+          border-radius:11px;
+        }
+        .ls-app .ls-nav button{
+          color:#DCE7F1!important;
+          border-radius:9px;
+          transition:background-color .16s ease,color .16s ease;
+        }
+        .ls-app .ls-nav button.active,
+        .ls-app .ls-nav button:hover{
+          background:rgba(214,187,119,.18)!important;
+          color:#F2D891!important;
+        }
+        .ls-app .ls-nav .ls-count{background:#C6A04A!important;color:#172B40!important}
+        .ls-app .ls-main{color:var(--ls-text)}
+        .ls-app .ls-topbar h1,
+        .ls-app .ls-section-heading h2{color:#24486B!important}
+        .ls-app .ls-panel,
+        .ls-app .ls-stat,
+        .ls-app .ls-shortcut-card,
+        .ls-app .ls-login{
+          background:#FFFFFF!important;
+          border:1px solid #DDE5EE!important;
+          border-radius:14px;
+          box-shadow:0 4px 16px rgba(34,59,84,.045);
+          color:#243447!important;
+        }
+        .ls-app .ls-panel{padding:18px}
+        .ls-app .ls-panel h2,
+        .ls-app .ls-panel h3{color:#24486B!important}
+        .ls-app .ls-stat-clickable{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+        .ls-app .ls-stat-clickable:hover{
+          transform:translateY(-2px);
+          border-color:#C6A04A!important;
+          box-shadow:0 9px 22px rgba(34,59,84,.09);
+        }
+        .ls-app .ls-stat-primary strong,
+        .ls-app .ls-stat-clickable strong{color:#B28A32!important}
+        .ls-app .ls-stat-label{color:#63758A!important}
+        .ls-app .ls-stat-icon,
+        .ls-app .ls-shortcut-icon{
+          background:#EDF2F8!important;
+          color:#607A9B!important;
+        }
+        .ls-app .ls-shortcut-card{box-shadow:0 3px 12px rgba(34,59,84,.035)}
+        .ls-app .ls-shortcut-card:hover{border-color:#C6A04A!important}
+        .ls-app .ls-shortcut-arrow{color:#9AA8B7}
+        .ls-app .ls-table-wrap{
+          border:1px solid #DDE5EE!important;
+          border-radius:11px;
+          background:#FFFFFF;
+        }
+        .ls-app .ls-table{
+          background:#FFFFFF!important;
+          color:#243447!important;
+          border-collapse:separate;
+          border-spacing:0;
+        }
+        .ls-app .ls-table th{
+          background:#EDF2F8!important;
+          color:#24486B!important;
+          font-weight:750;
+          border-bottom:1px solid #DDE5EE!important;
+        }
+        .ls-app .ls-table td{
+          color:#34465A;
+          border-bottom:1px solid #E6ECF2!important;
+        }
+        .ls-app .ls-table tbody tr:last-child td{border-bottom:0!important}
+        .ls-app .ls-table tbody tr:hover td{background:#F7F9FC}
+        .ls-app .ls-muted{color:#6B7B8D!important}
+        .ls-app input:focus-visible,
+        .ls-app select:focus-visible,
+        .ls-app textarea:focus-visible{
+          outline:2px solid rgba(198,160,74,.55);
+          outline-offset:1px;
+        }
+        .ls-app button{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+        /* True AMOLED dark theme */
+        .ls-app.ls-dark{
+          --ls-primary:#D8BD78;
+          --ls-accent:#D8BD78;
+          --ls-card:#090909;
+          --ls-card-soft:#101010;
+          --ls-border:#262626;
+          --ls-text:#F2F2F2;
+          --ls-text-muted:#A3A3A3;
+          --ls-table-head:#111111;
+          --ls-table-line:#242424;
+          background:#000000!important;
+          color:#F2F2F2!important;
+        }
+        .ls-app.ls-dark,
+        .ls-app.ls-dark .ls-layout,
+        .ls-app.ls-dark .ls-main{background:#000000!important;color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-sidebar{
+          background:#050505!important;
+          border-color:#242424!important;
+          box-shadow:none;
+        }
+        .ls-app.ls-dark .ls-brand-mark{background:#D8BD78!important;color:#090909!important}
+        .ls-app.ls-dark .ls-sidebar .ls-brand strong,
+        .ls-app.ls-dark .ls-sidebar .ls-brand div div{color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-nav button{color:#C8C8C8!important}
+        .ls-app.ls-dark .ls-nav button.active,
+        .ls-app.ls-dark .ls-nav button:hover{
+          background:rgba(216,189,120,.13)!important;
+          color:#E4CC8F!important;
+        }
+        .ls-app.ls-dark .ls-panel,
+        .ls-app.ls-dark .ls-stat,
+        .ls-app.ls-dark .ls-stat-clickable,
+        .ls-app.ls-dark .ls-shortcut-card,
+        .ls-app.ls-dark .ls-login,
+        .ls-app.ls-dark .ls-import-card{
+          background:#090909!important;
+          border-color:#262626!important;
+          color:#F2F2F2!important;
+          box-shadow:none;
+        }
+        .ls-app.ls-dark .ls-topbar h1,
+        .ls-app.ls-dark .ls-section-heading h2,
+        .ls-app.ls-dark .ls-panel h2,
+        .ls-app.ls-dark .ls-panel h3{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-primary strong,
+        .ls-app.ls-dark .ls-stat-clickable strong{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-label,
+        .ls-app.ls-dark .ls-section-heading span{color:#B5B5B5!important}
+        .ls-app.ls-dark .ls-stat-icon,
+        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:#D8BD78!important}
+        .ls-app.ls-dark .ls-table-wrap{background:#090909!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table,
+        .ls-app.ls-dark .ls-table td{background:#090909!important;color:#F2F2F2!important}
+        .ls-app.ls-dark .ls-table th{background:#111111!important;color:#D8BD78!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table td{border-color:#242424!important}
+        .ls-app.ls-dark .ls-table tbody tr:hover td{background:#141414!important}
+        .ls-app.ls-dark .ls-muted{color:#A3A3A3!important}
+        .ls-app.ls-dark input,
+        .ls-app.ls-dark select,
+        .ls-app.ls-dark textarea{background:#080808!important;color:#F2F2F2!important;border-color:#303030!important}
+        .ls-app.ls-dark .ls-message{background:#111!important;color:#E8E8E8!important;border-color:#333!important}
+        @media(max-width:760px){
+          .ls-app .ls-main{padding-top:54px}
+          .ls-app .ls-topbar{margin-bottom:14px}
+          .ls-app .ls-panel{padding:12px;border-radius:11px}
+          .ls-app .ls-dashboard-stats{gap:9px}
+          .ls-app .ls-stat-primary{min-height:145px;padding:13px;border-radius:12px}
+          .ls-app .ls-stat-primary strong{font-size:clamp(32px,8vw,42px)}
+          .ls-app .ls-shortcut-grid{gap:9px}
+          .ls-app .ls-shortcut-card{min-height:86px;padding:11px;border-radius:11px}
+          .ls-app .ls-shortcut-icon{width:36px;height:36px;flex-basis:36px}
+        }
+        @media(prefers-reduced-motion:reduce){
+          .ls-app .ls-stat-clickable,
+          .ls-app .ls-shortcut-card,
+          .ls-app button{transition:none!important}
+        }
+</style>
 
       {!authReady ? (
         <div className="ah-boot-screen" role="status" aria-live="polite">
