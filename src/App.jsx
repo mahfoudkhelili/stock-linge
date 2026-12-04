@@ -4449,8 +4449,8 @@ export default function App() {
         /* Africha UI polish — consistent blue / white / gold system */
         .ls-app{
           --ls-primary:#24486B;
-          --ls-accent:#C6A04A;
-          --ls-sand:#D9C28A;
+          --ls-accent:#607A9B;
+          --ls-sand:#607A9B;
           --ls-charcoal:#1D2938;
           --ls-card:#FFFFFF;
           --ls-card-soft:#F6F8FB;
@@ -4472,7 +4472,7 @@ export default function App() {
         .ls-app .ls-sidebar .ls-brand strong,
         .ls-app .ls-sidebar .ls-brand div div{color:#F7FAFD!important}
         .ls-app .ls-brand-mark{
-          background:#D8BD78!important;
+          background:#607A9B!important;
           color:#1D3D5D!important;
           border-radius:11px;
         }
@@ -4483,10 +4483,10 @@ export default function App() {
         }
         .ls-app .ls-nav button.active,
         .ls-app .ls-nav button:hover{
-          background:rgba(214,187,119,.18)!important;
-          color:#F2D891!important;
+          background:rgba(96,122,155,.18)!important;
+          color:#DCE5EF!important;
         }
-        .ls-app .ls-nav .ls-count{background:#C6A04A!important;color:#172B40!important}
+        .ls-app .ls-nav .ls-count{background:#607A9B!important;color:#172B40!important}
         .ls-app .ls-main{color:var(--ls-text)}
         .ls-app .ls-topbar h1,
         .ls-app .ls-section-heading h2{color:#24486B!important}
@@ -4506,11 +4506,11 @@ export default function App() {
         .ls-app .ls-stat-clickable{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
         .ls-app .ls-stat-clickable:hover{
           transform:translateY(-2px);
-          border-color:#C6A04A!important;
+          border-color:#607A9B!important;
           box-shadow:0 9px 22px rgba(34,59,84,.09);
         }
         .ls-app .ls-stat-primary strong,
-        .ls-app .ls-stat-clickable strong{color:#B28A32!important}
+        .ls-app .ls-stat-clickable strong{color:#607A9B!important}
         .ls-app .ls-stat-label{color:#63758A!important}
         .ls-app .ls-stat-icon,
         .ls-app .ls-shortcut-icon{
@@ -4518,7 +4518,7 @@ export default function App() {
           color:#607A9B!important;
         }
         .ls-app .ls-shortcut-card{box-shadow:0 3px 12px rgba(34,59,84,.035)}
-        .ls-app .ls-shortcut-card:hover{border-color:#C6A04A!important}
+        .ls-app .ls-shortcut-card:hover{border-color:#607A9B!important}
         .ls-app .ls-shortcut-arrow{color:#9AA8B7}
         .ls-app .ls-table-wrap{
           border:1px solid #DDE5EE!important;
@@ -4547,14 +4547,14 @@ export default function App() {
         .ls-app input:focus-visible,
         .ls-app select:focus-visible,
         .ls-app textarea:focus-visible{
-          outline:2px solid rgba(198,160,74,.55);
+          outline:2px solid rgba(96,122,155,.55);
           outline-offset:1px;
         }
         .ls-app button{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
         /* True AMOLED dark theme */
         .ls-app.ls-dark{
-          --ls-primary:#D8BD78;
-          --ls-accent:#D8BD78;
+          --ls-primary:#607A9B;
+          --ls-accent:#607A9B;
           --ls-card:#090909;
           --ls-card-soft:#101010;
           --ls-border:#262626;
@@ -4573,14 +4573,14 @@ export default function App() {
           border-color:#242424!important;
           box-shadow:none;
         }
-        .ls-app.ls-dark .ls-brand-mark{background:#D8BD78!important;color:#090909!important}
+        .ls-app.ls-dark .ls-brand-mark{background:#607A9B!important;color:#090909!important}
         .ls-app.ls-dark .ls-sidebar .ls-brand strong,
         .ls-app.ls-dark .ls-sidebar .ls-brand div div{color:#F2F2F2!important}
         .ls-app.ls-dark .ls-nav button{color:#C8C8C8!important}
         .ls-app.ls-dark .ls-nav button.active,
         .ls-app.ls-dark .ls-nav button:hover{
-          background:rgba(216,189,120,.13)!important;
-          color:#E4CC8F!important;
+          background:rgba(96,122,155,.13)!important;
+          color:#DCE5EF!important;
         }
         .ls-app.ls-dark .ls-panel,
         .ls-app.ls-dark .ls-stat,
@@ -4596,17 +4596,17 @@ export default function App() {
         .ls-app.ls-dark .ls-topbar h1,
         .ls-app.ls-dark .ls-section-heading h2,
         .ls-app.ls-dark .ls-panel h2,
-        .ls-app.ls-dark .ls-panel h3{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
         .ls-app.ls-dark .ls-stat-primary strong,
-        .ls-app.ls-dark .ls-stat-clickable strong{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-clickable strong{color:#607A9B!important}
         .ls-app.ls-dark .ls-stat-label,
         .ls-app.ls-dark .ls-section-heading span{color:#B5B5B5!important}
         .ls-app.ls-dark .ls-stat-icon,
-        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:#D8BD78!important}
+        .ls-app.ls-dark .ls-shortcut-icon{background:#111111!important;color:#607A9B!important}
         .ls-app.ls-dark .ls-table-wrap{background:#090909!important;border-color:#262626!important}
         .ls-app.ls-dark .ls-table,
         .ls-app.ls-dark .ls-table td{background:#090909!important;color:#F2F2F2!important}
-        .ls-app.ls-dark .ls-table th{background:#111111!important;color:#D8BD78!important;border-color:#262626!important}
+        .ls-app.ls-dark .ls-table th{background:#111111!important;color:#607A9B!important;border-color:#262626!important}
         .ls-app.ls-dark .ls-table td{border-color:#242424!important}
         .ls-app.ls-dark .ls-table tbody tr:hover td{background:#141414!important}
         .ls-app.ls-dark .ls-muted{color:#A3A3A3!important}
@@ -4657,7 +4657,7 @@ export default function App() {
           text-align:left!important;
           border-radius:16px!important;
           border:1px solid #D8E2EC!important;
-          border-inline-start:4px solid #C6A04A!important;
+          border-inline-start:4px solid #607A9B!important;
           box-shadow:0 7px 20px rgba(29,61,93,.065)!important;
         }
         .ls-app .ls-stat-primary:nth-child(1){
@@ -4666,12 +4666,12 @@ export default function App() {
           color:#FFFFFF!important;
         }
         .ls-app .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5EDF5!important}
-        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-icon{background:rgba(255,255,255,.13)!important;color:#E8CC83!important}
+        .ls-app .ls-stat-primary:nth-child(1) .ls-stat-icon{background:rgba(255,255,255,.13)!important;color:#C8D5E3!important}
         .ls-app .ls-stat-heading{display:flex!important;align-items:center!important;gap:12px!important}
         .ls-app .ls-stat-icon{width:46px!important;height:46px!important;flex:0 0 46px!important;border-radius:13px!important}
         .ls-app .ls-stat-label{font-size:14px!important;font-weight:750!important;line-height:1.35!important}
         .ls-app .ls-stat-primary strong{display:block!important;font-size:clamp(38px,4vw,50px)!important;line-height:1!important;font-weight:900!important;letter-spacing:-1.5px!important}
-        .ls-app .ls-stat-primary:nth-child(1) strong{color:#E8CC83!important}
+        .ls-app .ls-stat-primary:nth-child(1) strong{color:#C8D5E3!important}
         .ls-app .ls-stat-clickable:hover{transform:translateY(-4px)!important;box-shadow:0 14px 28px rgba(29,61,93,.12)!important}
         .ls-app .ls-dashboard-shortcuts{margin-top:8px!important}
         .ls-app .ls-section-heading{display:flex!important;align-items:baseline!important;justify-content:space-between!important;gap:12px!important;margin:0 2px 14px!important}
@@ -4693,7 +4693,7 @@ export default function App() {
         }
         .ls-app .ls-shortcut-icon{width:48px!important;height:48px!important;flex:0 0 48px!important;border-radius:14px!important}
         .ls-app .ls-shortcut-icon svg{width:23px!important;height:23px!important}
-        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:#C6A04A!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
+        .ls-app .ls-shortcut-card:hover{transform:translateY(-3px)!important;border-color:#607A9B!important;box-shadow:0 12px 24px rgba(29,61,93,.09)!important}
         .ls-app .ls-table-wrap{border-radius:13px!important;box-shadow:0 4px 15px rgba(29,61,93,.035)!important}
         .ls-app .ls-table{font-size:13.5px!important}
         .ls-app .ls-table thead th{position:sticky;top:0;z-index:2;padding:13px 14px!important;font-size:12px!important;letter-spacing:.25px!important;text-transform:uppercase!important;white-space:nowrap}
@@ -4701,18 +4701,18 @@ export default function App() {
         .ls-app .ls-table tbody tr:nth-child(even) td{background:#FAFBFD}
         .ls-app .ls-table tbody tr:hover td{background:#F3F6FA!important}
         .ls-app .ls-table tbody tr td:first-child{border-inline-start:2px solid transparent}
-        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:#C6A04A}
+        .ls-app .ls-table tbody tr:hover td:first-child{border-inline-start-color:#607A9B}
         .ls-app .ls-table th button{font-weight:800!important}
         .ls-app .ls-toolbar button,.ls-app .ls-topbar-actions button{min-height:38px;border-radius:9px!important;font-weight:750!important}
         .ls-app.ls-dark .ls-topbar{background:#050505!important;border-color:#242424!important;box-shadow:none!important}
-        .ls-app.ls-dark .ls-topbar h1{color:#D8BD78!important}
-        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:#D8BD78!important;box-shadow:none!important}
+        .ls-app.ls-dark .ls-topbar h1{color:#607A9B!important}
+        .ls-app.ls-dark .ls-stat-primary{background:#090909!important;border-color:#292929!important;border-inline-start-color:#607A9B!important;box-shadow:none!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1){background:#101010!important;border-color:#303030!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1) strong,
-        .ls-app.ls-dark .ls-stat-primary strong{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-stat-primary strong{color:#607A9B!important}
         .ls-app.ls-dark .ls-stat-primary:nth-child(1) .ls-stat-label{color:#E5E5E5!important}
         .ls-app.ls-dark .ls-shortcut-card{background:#080808!important;border-color:#262626!important;box-shadow:none!important}
-        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:#8B713B!important}
+        .ls-app.ls-dark .ls-shortcut-card:hover{border-color:#607A9B!important}
         .ls-app.ls-dark .ls-table-wrap{box-shadow:none!important}
         .ls-app.ls-dark .ls-table tbody tr:nth-child(even) td{background:#0D0D0D!important}
         .ls-app.ls-dark .ls-table tbody tr:hover td{background:#171717!important}
@@ -4784,8 +4784,8 @@ export default function App() {
         .ls-app input:not([type="checkbox"]):not([type="radio"]):focus,
         .ls-app select:focus,
         .ls-app textarea:focus{
-          border-color:#C6A04A!important;
-          box-shadow:0 0 0 3px rgba(198,160,74,.13)!important;
+          border-color:#607A9B!important;
+          box-shadow:0 0 0 3px rgba(96,122,155,.13)!important;
           outline:none!important;
         }
         .ls-app input[type="checkbox"],
@@ -4826,7 +4826,7 @@ export default function App() {
           box-shadow:none!important;
         }
         .ls-app.ls-dark .ls-panel h2,
-        .ls-app.ls-dark .ls-panel h3{color:#D8BD78!important}
+        .ls-app.ls-dark .ls-panel h3{color:#607A9B!important}
         .ls-app.ls-dark input:not([type="checkbox"]):not([type="radio"]),
         .ls-app.ls-dark select,
         .ls-app.ls-dark textarea{
@@ -4835,7 +4835,7 @@ export default function App() {
           border-color:#303030!important;
         }
         .ls-app.ls-dark input[type="checkbox"],
-        .ls-app.ls-dark input[type="radio"]{accent-color:#D8BD78}
+        .ls-app.ls-dark input[type="radio"]{accent-color:#607A9B}
         .ls-app.ls-dark .ls-import-card,
         .ls-app.ls-dark .ls-card-metrics>div{
           background:#090909!important;
