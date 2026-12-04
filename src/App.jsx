@@ -63,7 +63,6 @@ function ClearableSearchInput({ value, onChange, style, className, placeholder, 
           style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, padding: 0, border: 0, borderRadius: '50%', background: 'transparent', color: '#64748b', fontSize: 20, lineHeight: '24px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >×</button>
       )}
-      <FloatingToast toast={toast} onDismiss={() => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); setToast(null); }} />
     </div>
   );
 }
@@ -7204,6 +7203,7 @@ export default function App() {
           </main>
         </div>
       )}
+      <FloatingToast toast={toast} onDismiss={() => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); setToast(null); }} />
     </div>
   );
 }
