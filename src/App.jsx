@@ -4446,7 +4446,6 @@ export default function App() {
         .ls-app.ls-dark .ah-boot-title{color:#f1f5f9}
         .ls-app.ls-dark .ah-boot-subtitle,.ls-app.ls-dark .ah-boot-status{color:#94a3b8}
         @media(prefers-reduced-motion:reduce){.ah-boot-screen:before,.ah-boot-screen:after,.ah-boot-emblem:before,.ah-boot-emblem:after,.ah-boot-track span{animation:none!important}}
-      `}
         /* Africha UI polish — consistent blue / white / gold system */
         .ls-app{
           --ls-primary:#24486B;
