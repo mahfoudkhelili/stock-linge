@@ -706,6 +706,10 @@ export default function App() {
   const [hiddenPages, setHiddenPages] = useState([]);
   const [accentColor, setAccentColor] = useState('#607A9B');
   const [dashboardPages, setDashboardPages] = useState([]);
+  const defaultDashboardLayout = { cards: [{id:'products',visible:true,size:'medium'},{id:'negative',visible:true,size:'medium'},{id:'requests',visible:true,size:'medium'},{id:'photos',visible:true,size:'medium'},{id:'linge-products',visible:false,size:'medium'},{id:'tapis-products',visible:false,size:'medium'},{id:'linge-negative',visible:false,size:'medium'},{id:'tapis-negative',visible:false,size:'medium'}], order:['products','negative','requests','photos','linge-products','tapis-products','linge-negative','tapis-negative'] };
+  const [dashboardLayout, setDashboardLayout] = useState(defaultDashboardLayout);
+  const [dashboardNewCard, setDashboardNewCard] = useState('linge-products');
+  const [dashboardDragId, setDashboardDragId] = useState(null);
   const [pageDragId, setPageDragId] = useState(null);
   const [pageDragOrder, setPageDragOrder] = useState([]);
   const pageDragTimer = useRef(null);
@@ -2654,17 +2658,19 @@ export default function App() {
 
   async function loadUserAppPreferences(userId) {
     if (!userId) return;
-    const { data, error } = await supabase.from('user_app_preferences').select('accent_color, dashboard_pages').eq('user_id', userId).maybeSingle();
+    const { data, error } = await supabase.from('user_app_preferences').select('accent_color, dashboard_pages, dashboard_layout').eq('user_id', userId).maybeSingle();
     if (error) { setMessage('Erreur chargement des préférences : ' + error.message); return; }
     setAccentColor(/^#[0-9A-Fa-f]{6}$/.test(data?.accent_color || '') ? data.accent_color : '#607A9B');
     setDashboardPages(Array.isArray(data?.dashboard_pages) ? data.dashboard_pages : [...defaultDashboardPages]);
+    const savedLayout = data?.dashboard_layout;
+    setDashboardLayout(savedLayout && Array.isArray(savedLayout.cards) && Array.isArray(savedLayout.order) ? savedLayout : defaultDashboardLayout);
   }
 
   async function saveAccentColor(nextColor) {
     if (!/^#[0-9A-Fa-f]{6}$/.test(nextColor || '') || !user?.id) return;
     const previous = accentColor;
     setAccentColor(nextColor);
-    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: nextColor, dashboard_pages: dashboardPages, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: nextColor, dashboard_pages: dashboardPages, dashboard_layout: dashboardLayout, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     if (error) { setAccentColor(previous); setMessage('Erreur sauvegarde couleur : ' + error.message); return; }
     setMessage('Votre couleur est enregistrée dans votre compte.');
   }
@@ -2673,9 +2679,32 @@ export default function App() {
     if (!user?.id) return;
     const previous = dashboardPages;
     setDashboardPages(nextPages);
-    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: accentColor, dashboard_pages: nextPages, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    const { error } = await supabase.from('user_app_preferences').upsert({ user_id: user.id, accent_color: accentColor, dashboard_pages: nextPages, dashboard_layout: dashboardLayout, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     if (error) { setDashboardPages(previous); setMessage('Erreur sauvegarde du tableau de bord : ' + error.message); return; }
     setMessage('Les raccourcis du tableau de bord sont enregistrés.');
+  }
+
+  async function saveDashboardLayout(nextLayout) {
+    if (!user?.id) return;
+    const previous = dashboardLayout;
+    setDashboardLayout(nextLayout);
+    const { error } = await supabase.from('user_app_preferences').upsert({
+      user_id: user.id, accent_color: accentColor, dashboard_pages: dashboardPages,
+      dashboard_layout: nextLayout, updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (error) { setDashboardLayout(previous); setMessage('Erreur sauvegarde du tableau de bord : ' + error.message); return; }
+    setMessage('Votre tableau de bord personnalisé est enregistré.');
+  }
+
+  function moveDashboardCard(dragId, targetId) {
+    if (!dragId || !targetId || dragId === targetId) return;
+    const order = [...dashboardLayout.order];
+    const from = order.indexOf(dragId);
+    const to = order.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    order.splice(from, 1);
+    order.splice(to, 0, dragId);
+    saveDashboardLayout({ ...dashboardLayout, order });
   }
 
   async function saveThemeSetting(nextTheme) {
@@ -4282,6 +4311,11 @@ export default function App() {
         .ls-topbar h1{color:#2a2f38;letter-spacing:-.6px}
         .ls-panel,.ls-stat,.ls-login{background:#fff;border:1px solid #ebe9e3;border-radius:18px;box-shadow:0 7px 24px rgba(43,48,58,.035)}
         .ls-dashboard-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:26px}
+        .ls-dashboard-custom-grid .ls-dashboard-card-size-small{grid-column:span 1;min-height:125px;aspect-ratio:auto;padding:14px}
+        .ls-dashboard-custom-grid .ls-dashboard-card-size-medium{grid-column:span 1}
+        .ls-dashboard-custom-grid .ls-dashboard-card-size-large{grid-column:span 2;min-height:178px;aspect-ratio:auto}
+        @media(max-width:700px){.ls-dashboard-custom-grid .ls-dashboard-card-size-large{grid-column:span 2;min-height:145px}.ls-dashboard-custom-grid .ls-dashboard-card-size-small{min-height:118px;padding:12px}}
+
         .ls-stat-clickable{appearance:none;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:178px;aspect-ratio:1.08/1;padding:20px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
         .ls-stat-clickable:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(43,48,58,.09);border-color:#d8d1e8}
         .ls-stat-icon,.ls-shortcut-icon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:21px;font-weight:800}
@@ -5028,24 +5062,33 @@ export default function App() {
 
             {activePage === 'dashboard' && canViewPage('dashboard') && (
               <>
-                <div className="ls-grid ls-dashboard-stats">
-                  <button type="button" className="ls-stat ls-stat-clickable ls-stat-primary" onClick={() => navigateTo('products')}>
-                    <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name="products" /></span><span className="ls-stat-label">Produits<br />visibles</span></span>
-                    <strong>{catalogProducts.filter(product => product.is_active !== false).length.toLocaleString('fr-FR')}</strong>
-                  </button>
-                  <button type="button" className="ls-stat ls-stat-clickable ls-stat-primary" onClick={() => navigateTo('analysis')}>
-                    <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name="analysis" /></span><span className="ls-stat-label">Quantités<br />négatives</span></span>
-                    <strong>{negativeProducts.length + negativeTapisProducts.length}</strong>
-                  </button>
-                  <button type="button" className="ls-stat ls-stat-clickable ls-stat-primary" onClick={() => navigateTo('requests')}>
-                    <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name="requests" /></span><span className="ls-stat-label">Nouvelles<br />demandes</span></span>
-                    <strong>{newRequestsCount}</strong>
-                  </button>
-                  <button type="button" className="ls-stat ls-stat-clickable ls-stat-primary" onClick={() => navigateTo('photos')}>
-                    <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name="photos" /></span><span className="ls-stat-label">Photos<br />enregistrées</span></span>
-                    <strong>{productPhotos.length}</strong>
-                  </button>
-                </div>
+                {(() => {
+                  const cardDefinitions = [
+                    {id:'products',label:'Produits visibles',icon:'products',value:catalogProducts.filter(product=>product.is_active!==false).length,page:'products'},
+                    {id:'negative',label:'Quantités négatives',icon:'analysis',value:negativeProducts.length+negativeTapisProducts.length,page:'analysis'},
+                    {id:'requests',label:'Nouvelles demandes',icon:'requests',value:newRequestsCount,page:'requests'},
+                    {id:'photos',label:'Photos enregistrées',icon:'photos',value:productPhotos.length,page:'photos'},
+                    {id:'linge-products',label:'Produits Linge',icon:'products',value:products.filter(product=>product.is_active!==false).length,page:'products'},
+                    {id:'tapis-products',label:'Produits Tapis',icon:'tapis',value:catalogProducts.filter(product=>product.catalog_source==='tapis_products'&&product.is_active!==false).length,page:'tapis'},
+                    {id:'linge-negative',label:'Stocks négatifs Linge',icon:'analysis',value:negativeProducts.length,page:'analysis'},
+                    {id:'tapis-negative',label:'Stocks négatifs Tapis',icon:'tapis',value:negativeTapisProducts.length,page:'tapis'}
+                  ];
+                  const configById = new Map(dashboardLayout.cards.map(card=>[card.id,card]));
+                  const orderedCards = dashboardLayout.order.map(id=>cardDefinitions.find(card=>card.id===id)).filter(card=>card&&configById.get(card.id)?.visible!==false);
+                  return <div className="ls-grid ls-dashboard-stats ls-dashboard-custom-grid">
+                    {orderedCards.map(card=>{
+                      const config=configById.get(card.id)||{size:'medium'};
+                      return <button key={card.id} type="button" draggable
+                        onDragStart={()=>setDashboardDragId(card.id)} onDragOver={event=>event.preventDefault()}
+                        onDrop={()=>{moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
+                        className={`ls-stat ls-stat-clickable ls-stat-primary ls-dashboard-card-size-${config.size||'medium'}`}
+                        onClick={()=>navigateTo(card.page)}>
+                        <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{card.label}</span></span>
+                        <strong>{Number(card.value||0).toLocaleString('fr-FR')}</strong>
+                      </button>;
+                    })}
+                  </div>;
+                })()}
                 <section className="ls-dashboard-shortcuts">
                   <div className="ls-section-heading">
                     <h2>Accès rapide</h2>
@@ -7116,6 +7159,43 @@ export default function App() {
                     {[['Bleu','#607A9B'],['Vert','#25835A'],['Doré','#B28A32'],['Bordeaux','#8E4D63'],['Violet','#7656A8'],['Turquoise','#268C91']].map(([label,color])=><button key={color} type="button" title={label} aria-label={label} onClick={()=>saveAccentColor(color)} style={{width:38,height:38,borderRadius:10,border:accentColor.toLowerCase()===color.toLowerCase()?'3px solid var(--ls-text)':'1px solid #cbd5e1',background:color,cursor:'pointer'}}/>)}
                     <label style={{display:'inline-flex',alignItems:'center',gap:8,fontWeight:700}}>Couleur personnalisée <input type="color" value={accentColor} onChange={e=>saveAccentColor(e.target.value)} style={{width:48,height:38,padding:2,border:0,background:'transparent'}}/></label>
                   </div>
+                </section>
+                <section className="ls-panel" style={{marginTop:16}}>
+                  <h3 style={{marginTop:0}}>Personnaliser les cartes du tableau de bord</h3>
+                  <p className="ls-muted">Affichez ou masquez les indicateurs, changez leur taille et réorganisez-les par glisser-déposer. Ces réglages restent propres à votre compte.</p>
+                  {(() => {
+                    const options=[['products','Produits visibles'],['negative','Quantités négatives'],['requests','Nouvelles demandes'],['photos','Photos enregistrées'],['linge-products','Produits Linge'],['tapis-products','Produits Tapis'],['linge-negative','Stocks négatifs Linge'],['tapis-negative','Stocks négatifs Tapis']];
+                    const known=new Set(dashboardLayout.cards.map(card=>card.id));
+                    const ordered=dashboardLayout.order.map(id=>options.find(option=>option[0]===id)).filter(Boolean);
+                    const addable=options.filter(option=>!known.has(option[0]));
+                    return <>
+                      <div style={{display:'grid',gap:8}}>
+                        {ordered.map(([id,label])=>{
+                          const config=dashboardLayout.cards.find(card=>card.id===id)||{visible:false,size:'medium'};
+                          return <div key={id} draggable onDragStart={()=>setDashboardDragId(id)} onDragOver={event=>event.preventDefault()} onDrop={()=>{moveDashboardCard(dashboardDragId,id);setDashboardDragId(null);}}
+                            style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:10,alignItems:'center',padding:10,border:'1px solid var(--ls-border)',borderRadius:10}}>
+                            <label style={{display:'flex',gap:8,alignItems:'center',fontWeight:700}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,visible:event.target.checked}:card)})}/>{label}</label>
+                            <select aria-label={'Taille '+label} value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,size:event.target.value}:card)})} style={{...styles.field,width:112,padding:7}}>
+                              <option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option>
+                            </select><span style={{color:'var(--ls-muted)',fontSize:12}}>⠿</span>
+                          </div>;
+                        })}
+                      </div>
+                      <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:12}}>
+                        <select value={dashboardNewCard} onChange={event=>setDashboardNewCard(event.target.value)} style={{...styles.field,maxWidth:250}}>
+                          {addable.length?addable.map(([id,label])=><option key={id} value={id}>{label}</option>):<option value="">كل المؤشرات مضافة</option>}
+                        </select>
+                        <button type="button" style={styles.button} disabled={!addable.length} onClick={()=>{
+                          const id=dashboardNewCard||addable[0]?.[0];if(!id)return;
+                          const cards=[...dashboardLayout.cards,{id,visible:true,size:'medium'}];
+                          const order=[...dashboardLayout.order.filter(value=>value!==id),id];
+                          setDashboardNewCard(addable.find(option=>option[0]!==id)?.[0]||'');
+                          saveDashboardLayout({...dashboardLayout,cards,order});
+                        }}>إضافة بطاقة</button>
+                        <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout(defaultDashboardLayout)}>استرجاع التصميم الأصلي</button>
+                      </div>
+                    </>;
+                  })()}
                 </section>
                 <section className="ls-panel" style={{marginTop:16}}>
                   <h3 style={{marginTop:0}}>Personnaliser le tableau de bord</h3>
