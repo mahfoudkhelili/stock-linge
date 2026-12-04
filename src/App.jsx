@@ -1514,7 +1514,7 @@ export default function App() {
     } catch(e) { window.alert('تعذر التحقق من نوع الملف: '+e.message+'\nلم يتم الاستيراد.'); return false; }
   }
 
-  async function confirmImportFingerprint(dataset, format, hash, fileName) {
+  async function confirmImportFingerprint(dataset, format, hash) {
     if(!hash){window.alert('بصمة الملف غير متوفرة. أعد اختيار الملف.');return false;}
     const {data,error}=await supabase.from('import_file_fingerprints').select('file_name,last_imported_at,import_count')
       .eq('dataset',dataset).eq('file_format',format).eq('sha256',hash).maybeSingle();
@@ -1568,7 +1568,7 @@ export default function App() {
     }
 
     if (!(await validateImportDataset('tapis', rows))) return;
-    if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName))) return;
+    if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash))) return;
 
     if (!window.confirm(`Importer ${rows.length} lignes CSV Tapis pour les prix et l’historique ?\n\nLe stock actuel Tapis ne sera PAS modifié.\nFichier : ${tapisCsvFileName}\nDate : ${snapshotDate}`)) return;
 
@@ -1626,7 +1626,7 @@ export default function App() {
     }
 
     if (!(await validateImportDataset('linge', rows))) return;
-    if (!(await confirmImportFingerprint('linge','csv',csvFileHash,csvFileName))) return;
+    if (!(await confirmImportFingerprint('linge','csv',csvFileHash))) return;
 
     setMessage('Enregistrement de l’historique et des prix en cours...');
     const { data, error } = await supabase.rpc('admin_import_csv_history_prices', {
@@ -1762,7 +1762,7 @@ export default function App() {
       return;
     }
     if (!(await validateImportDataset('linge', pdfPreview))) return;
-    if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash,pdfFileName))) return;
+    if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash))) return;
     if (!window.confirm(`Mettre à jour les quantités actuelles depuis le PDF ?\\n\\nSeules les quantités seront modifiées, jamais les prix ni l’historique CSV.\\nFichier : ${pdfFileName}\\nDate : ${date}\\nLignes : ${pdfPreview.length}`)) return;
     setMessage('Mise à jour des quantités depuis le PDF...');
     const { data, error } = await supabase.rpc('admin_import_pdf_current_stock_with_history', {
@@ -1885,7 +1885,7 @@ export default function App() {
       return;
     }
     if (!(await validateImportDataset('tapis', tapisPdfPreview))) return;
-    if (!(await confirmImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName))) return;
+    if (!(await confirmImportFingerprint('tapis','pdf',tapisPdfFileHash))) return;
     if (!window.confirm(
       `Importer le stock actuel Tapis ?\n\nLes nouveaux produits seront créés dans la base Tapis. Les produits absents du PDF passeront à zéro. Aucune donnée Linge ne sera modifiée.\n\nFichier : ${tapisPdfFileName}\nDate : ${date}\nLignes : ${tapisPdfPreview.length}`
     )) return;
