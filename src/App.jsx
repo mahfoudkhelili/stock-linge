@@ -1514,15 +1514,27 @@ export default function App() {
     } catch(e) { window.alert('تعذر التحقق من نوع الملف: '+e.message+'\nلم يتم الاستيراد.'); return false; }
   }
 
-  async function confirmImportFingerprint(dataset, format, hash) {
+  async function confirmImportFingerprint(dataset, format, hash, fileName) {
     if(!hash){window.alert('بصمة الملف غير متوفرة. أعد اختيار الملف.');return false;}
     const {data,error}=await supabase.from('import_file_fingerprints').select('file_name,last_imported_at,import_count')
       .eq('dataset',dataset).eq('file_format',format).eq('sha256',hash).maybeSingle();
     if(error){window.alert('تعذر فحص سجل الاستيراد: '+error.message);return false;}
-    if(!data)return true;
-    return window.confirm('تنبيه: هذا الملف سبق استيراده إلى '+(dataset==='tapis'?'Tapis':'Linge')+
-      '.\nالاسم السابق: '+data.file_name+'\nآخر استيراد: '+new Date(data.last_imported_at).toLocaleString('fr-FR')+
-      '\nمرات الاستيراد السابقة: '+data.import_count+'\n\nهل تريد إعادة الاستيراد رغم ذلك؟');
+    let previous = data;
+    let legacyMatch = false;
+    if (!previous) {
+      const legacyTable = dataset === 'tapis'
+        ? (format === 'csv' ? 'tapis_import_batches' : 'tapis_pdf_stock_imports')
+        : (format === 'csv' ? 'import_batches' : 'pdf_stock_imports');
+      const dateColumn = format === 'csv' ? 'created_at' : 'imported_at';
+      const {data:legacy} = await supabase.from(legacyTable).select('file_name,'+dateColumn)
+        .eq('file_name',fileName).order(dateColumn,{ascending:false}).limit(1).maybeSingle();
+      if (legacy) { previous = {file_name:legacy.file_name,last_imported_at:legacy[dateColumn],import_count:'غير معروف'}; legacyMatch = true; }
+    }
+    if(!previous)return true;
+    return window.confirm('تنبيه: '+(legacyMatch?'يوجد سجل قديم بنفس اسم الملف (لم تكن البصمة الرقمية محفوظة سابقاً).':'هذا الملف سبق استيراده إلى ' +(dataset==='tapis'?'Tapis':'Linge'))+
+      '.\\nالملف: '+previous.file_name+'\\nآخر استيراد: '+new Date(previous.last_imported_at).toLocaleString('fr-FR')+
+      (legacyMatch?'':'\\nمرات الاستيراد السابقة: '+previous.import_count)+
+      '\\n\\nهل تريد إعادة الاستيراد رغم ذلك؟');
   }
 
   async function recordImportFingerprint(dataset, format, hash, fileName) {
@@ -1568,7 +1580,7 @@ export default function App() {
     }
 
     if (!(await validateImportDataset('tapis', rows))) return;
-    if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash))) return;
+    if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName))) return;
 
     if (!window.confirm(`Importer ${rows.length} lignes CSV Tapis pour les prix et l’historique ?\n\nLe stock actuel Tapis ne sera PAS modifié.\nFichier : ${tapisCsvFileName}\nDate : ${snapshotDate}`)) return;
 
@@ -1626,7 +1638,7 @@ export default function App() {
     }
 
     if (!(await validateImportDataset('linge', rows))) return;
-    if (!(await confirmImportFingerprint('linge','csv',csvFileHash))) return;
+    if (!(await confirmImportFingerprint('linge','csv',csvFileHash,csvFileName))) return;
 
     setMessage('Enregistrement de l’historique et des prix en cours...');
     const { data, error } = await supabase.rpc('admin_import_csv_history_prices', {
@@ -1762,7 +1774,7 @@ export default function App() {
       return;
     }
     if (!(await validateImportDataset('linge', pdfPreview))) return;
-    if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash))) return;
+    if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash,pdfFileName))) return;
     if (!window.confirm(`Mettre à jour les quantités actuelles depuis le PDF ?\\n\\nSeules les quantités seront modifiées, jamais les prix ni l’historique CSV.\\nFichier : ${pdfFileName}\\nDate : ${date}\\nLignes : ${pdfPreview.length}`)) return;
     setMessage('Mise à jour des quantités depuis le PDF...');
     const { data, error } = await supabase.rpc('admin_import_pdf_current_stock_with_history', {
@@ -1885,7 +1897,7 @@ export default function App() {
       return;
     }
     if (!(await validateImportDataset('tapis', tapisPdfPreview))) return;
-    if (!(await confirmImportFingerprint('tapis','pdf',tapisPdfFileHash))) return;
+    if (!(await confirmImportFingerprint('tapis','pdf',tapisPdfFileHash,tapisPdfFileName))) return;
     if (!window.confirm(
       `Importer le stock actuel Tapis ?\n\nLes nouveaux produits seront créés dans la base Tapis. Les produits absents du PDF passeront à zéro. Aucune donnée Linge ne sera modifiée.\n\nFichier : ${tapisPdfFileName}\nDate : ${date}\nLignes : ${tapisPdfPreview.length}`
     )) return;
