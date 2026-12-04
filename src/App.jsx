@@ -4737,6 +4737,130 @@ export default function App() {
           .ls-app .ls-table thead th{padding:10px 9px!important;font-size:10px!important}
           .ls-app .ls-table tbody td{padding:10px 9px!important}
         }
+
+        /* Global page system — apply the same visual language across every module */
+        .ls-app .ls-panel{
+          border-radius:15px!important;
+          padding:20px!important;
+          margin-bottom:18px!important;
+          box-shadow:0 5px 18px rgba(29,61,93,.045)!important;
+        }
+        .ls-app .ls-panel>h2,
+        .ls-app .ls-panel h2{
+          font-size:clamp(18px,2vw,21px)!important;
+          font-weight:850!important;
+          letter-spacing:-.3px!important;
+          line-height:1.3!important;
+        }
+        .ls-app .ls-panel h3{
+          font-size:15px!important;
+          font-weight:800!important;
+          line-height:1.35!important;
+        }
+        .ls-app .ls-panel p{line-height:1.55}
+        .ls-app .ls-toolbar{
+          align-items:center!important;
+          gap:9px!important;
+        }
+        .ls-app .ls-toolbar button,
+        .ls-app .ls-panel button:not(.ls-table button){
+          border-radius:9px!important;
+          font-weight:700;
+          transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease,background-color .15s ease;
+        }
+        .ls-app .ls-toolbar button:not(:disabled):hover,
+        .ls-app .ls-panel button:not(:disabled):hover{
+          box-shadow:0 3px 10px rgba(29,61,93,.09);
+        }
+        .ls-app input:not([type="checkbox"]):not([type="radio"]),
+        .ls-app select,
+        .ls-app textarea{
+          border-radius:9px!important;
+          min-height:38px;
+          border-color:#D4DEE8!important;
+          background:#FFFFFF;
+          color:#243447;
+        }
+        .ls-app textarea{min-height:84px}
+        .ls-app input:not([type="checkbox"]):not([type="radio"]):focus,
+        .ls-app select:focus,
+        .ls-app textarea:focus{
+          border-color:#C6A04A!important;
+          box-shadow:0 0 0 3px rgba(198,160,74,.13)!important;
+          outline:none!important;
+        }
+        .ls-app input[type="checkbox"],
+        .ls-app input[type="radio"]{accent-color:#24486B}
+        .ls-app .ls-search{border-radius:10px!important}
+        .ls-app .ls-pagination{gap:7px!important;flex-wrap:wrap}
+        .ls-app .ls-pagination button{border-radius:8px!important;min-width:36px;min-height:36px}
+        .ls-app .ls-import-card{
+          border:1px solid #DDE5EE!important;
+          border-radius:14px!important;
+          box-shadow:0 4px 14px rgba(29,61,93,.04)!important;
+        }
+        .ls-app .ls-message,
+        .ls-app .ls-alert{
+          border-radius:11px!important;
+          padding:11px 14px!important;
+          line-height:1.45!important;
+        }
+        .ls-app .ls-product-cards{gap:13px!important}
+        .ls-app .ls-card-metrics>div{
+          border-radius:12px!important;
+          border-color:#DDE5EE!important;
+        }
+        .ls-app .ls-table-wrap{
+          overflow:auto;
+          overscroll-behavior-x:contain;
+          scrollbar-width:thin;
+          scrollbar-color:#B9C7D5 transparent;
+        }
+        .ls-app .ls-table{min-width:100%}
+        .ls-app .ls-table tbody tr{transition:background-color .14s ease}
+        .ls-app .ls-table td button{border-radius:8px!important}
+        .ls-app .ls-muted{line-height:1.45}
+        .ls-app .ls-dark .ls-muted{color:#A3A3A3!important}
+        .ls-app.ls-dark .ls-panel{
+          background:#080808!important;
+          border-color:#262626!important;
+          box-shadow:none!important;
+        }
+        .ls-app.ls-dark .ls-panel h2,
+        .ls-app.ls-dark .ls-panel h3{color:#D8BD78!important}
+        .ls-app.ls-dark input:not([type="checkbox"]):not([type="radio"]),
+        .ls-app.ls-dark select,
+        .ls-app.ls-dark textarea{
+          background:#090909!important;
+          color:#F2F2F2!important;
+          border-color:#303030!important;
+        }
+        .ls-app.ls-dark input[type="checkbox"],
+        .ls-app.ls-dark input[type="radio"]{accent-color:#D8BD78}
+        .ls-app.ls-dark .ls-import-card,
+        .ls-app.ls-dark .ls-card-metrics>div{
+          background:#090909!important;
+          border-color:#262626!important;
+          box-shadow:none!important;
+        }
+        .ls-app.ls-dark .ls-message,
+        .ls-app.ls-dark .ls-alert{
+          background:#111111!important;
+          border-color:#303030!important;
+          color:#E8E8E8!important;
+        }
+        .ls-app.ls-dark .ls-table-wrap{scrollbar-color:#454545 transparent}
+        @media(max-width:760px){
+          .ls-app .ls-panel{padding:14px!important;margin-bottom:13px!important;border-radius:12px!important}
+          .ls-app .ls-toolbar{gap:7px!important}
+          .ls-app .ls-toolbar button{min-height:36px}
+          .ls-app .ls-table-wrap{border-radius:10px!important}
+        }
+        @media(prefers-reduced-motion:reduce){
+          .ls-app .ls-toolbar button,
+          .ls-app .ls-panel button,
+          .ls-app .ls-table tbody tr{transition:none!important}
+        }
 </style>
 
       {!authReady ? (
