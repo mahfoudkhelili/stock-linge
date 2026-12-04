@@ -3570,6 +3570,8 @@ export default function App() {
   function navigateTo(page) {
     setScannerTarget(null);
     setActivePage(page);
+    // Reuse the short-lived catalogue cache when returning to product pages.
+    if (page === 'products' || page === 'tapis') loadProducts();
     setCurrentPage(1);
     setSearchTerm('');
     setTableSearch('');
