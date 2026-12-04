@@ -605,6 +605,45 @@ function classifyToastMessage(message) {
 }
 
 export default function App() {
+  // Keep browser-saved passwords, addresses and form values from appearing
+  // as Autofill suggestions over the on-screen keyboard. Leave spellcheck and
+  // normal keyboard word suggestions untouched.
+  useEffect(() => {
+    const disableFormAutofill = (root = document) => {
+      root.querySelectorAll?.('form').forEach((form) => {
+        form.setAttribute('autocomplete', 'off');
+      });
+      root.querySelectorAll?.('input, textarea').forEach((field) => {
+        field.setAttribute('autocomplete', 'off');
+        field.setAttribute('data-1p-ignore', 'true');
+        field.setAttribute('data-lpignore', 'true');
+        field.setAttribute('data-bwignore', 'true');
+      });
+    };
+
+    disableFormAutofill();
+    const observer = new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.matches?.('form, input, textarea')) {
+              if (node.matches('form')) node.setAttribute('autocomplete', 'off');
+              else {
+                node.setAttribute('autocomplete', 'off');
+                node.setAttribute('data-1p-ignore', 'true');
+                node.setAttribute('data-lpignore', 'true');
+                node.setAttribute('data-bwignore', 'true');
+              }
+            }
+            disableFormAutofill(node);
+          }
+        });
+      });
+    });
+
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [user, setUser] = useState(null);
@@ -4900,7 +4939,7 @@ export default function App() {
               <div className="ls-muted">Gestion intelligente du stock</div>
             </div>
           </div>
-          <form onSubmit={login}>
+          <form onSubmit={login} autoComplete="off">
             <label
               style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}
             >
