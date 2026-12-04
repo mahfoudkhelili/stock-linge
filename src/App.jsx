@@ -4860,7 +4860,7 @@ export default function App() {
           .ls-app .ls-panel button,
           .ls-app .ls-table tbody tr{transition:none!important}
         }
-</style>
+      `}</style>
 
       {!authReady ? (
         <div className="ah-boot-screen" role="status" aria-live="polite">
