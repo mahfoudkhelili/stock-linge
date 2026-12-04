@@ -710,6 +710,7 @@ export default function App() {
   const [dashboardLayout, setDashboardLayout] = useState(defaultDashboardLayout);
   const [dashboardNewCard, setDashboardNewCard] = useState('linge-products');
   const [dashboardDragId, setDashboardDragId] = useState(null);
+  const [dashboardEditMode, setDashboardEditMode] = useState(false);
   const [pageDragId, setPageDragId] = useState(null);
   const [pageDragOrder, setPageDragOrder] = useState([]);
   const pageDragTimer = useRef(null);
@@ -5062,6 +5063,34 @@ export default function App() {
 
             {activePage === 'dashboard' && canViewPage('dashboard') && (
               <>
+                <div className="ls-panel" style={{marginBottom:16,display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+                  <div>
+                    <strong>Tableau de bord</strong>
+                    <div className="ls-muted" style={{fontSize:13}}>{dashboardEditMode ? 'Mode édition : modifiez les cartes directement ici.' : 'Vos indicateurs et raccourcis personnalisés.'}</div>
+                  </div>
+                  <button type="button" style={dashboardEditMode ? styles.secondary : styles.button} onClick={()=>setDashboardEditMode(value=>!value)}>
+                    {dashboardEditMode ? 'Terminer la modification' : 'Modifier le tableau de bord'}
+                  </button>
+                </div>
+                {dashboardEditMode && <section className="ls-panel" style={{marginBottom:16}}>
+                  <strong>Ajouter un indicateur</strong>
+                  <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10}}>
+                    <select value={dashboardNewCard} onChange={event=>setDashboardNewCard(event.target.value)} style={{...styles.field,maxWidth:260}}>
+                      {[
+                        ['linge-products','Produits Linge'],['tapis-products','Produits Tapis'],
+                        ['linge-negative','Stocks négatifs Linge'],['tapis-negative','Stocks négatifs Tapis']
+                      ].filter(([id])=>!dashboardLayout.cards.some(card=>card.id===id)).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                    </select>
+                    <button type="button" style={styles.button} disabled={dashboardLayout.cards.length>=8 || dashboardLayout.cards.some(card=>card.id===dashboardNewCard)} onClick={()=>{
+                      const id=dashboardNewCard;
+                      if(!id || dashboardLayout.cards.some(card=>card.id===id))return;
+                      const next={...dashboardLayout,cards:[...dashboardLayout.cards,{id,visible:true,size:'medium'}],order:[...dashboardLayout.order,id]};
+                      saveDashboardLayout(next);
+                      setDashboardNewCard(['linge-products','tapis-products','linge-negative','tapis-negative'].find(value=>value!==id&&!next.cards.some(card=>card.id===value))||'');
+                    }}>+ Ajouter</button>
+                    <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout(defaultDashboardLayout)}>Réinitialiser</button>
+                  </div>
+                </section>}
                 {(() => {
                   const cardDefinitions = [
                     {id:'products',label:'Produits visibles',icon:'products',value:catalogProducts.filter(product=>product.is_active!==false).length,page:'products'},
@@ -5074,18 +5103,27 @@ export default function App() {
                     {id:'tapis-negative',label:'Stocks négatifs Tapis',icon:'tapis',value:negativeTapisProducts.length,page:'tapis'}
                   ];
                   const configById = new Map(dashboardLayout.cards.map(card=>[card.id,card]));
-                  const orderedCards = dashboardLayout.order.map(id=>cardDefinitions.find(card=>card.id===id)).filter(card=>card&&configById.get(card.id)?.visible!==false);
+                  const orderedCards = dashboardLayout.order.map(id=>cardDefinitions.find(card=>card.id===id)).filter(card=>card&&(dashboardEditMode||configById.get(card.id)?.visible!==false));
                   return <div className="ls-grid ls-dashboard-stats ls-dashboard-custom-grid">
                     {orderedCards.map(card=>{
                       const config=configById.get(card.id)||{size:'medium'};
-                      return <button key={card.id} type="button" draggable
-                        onDragStart={()=>setDashboardDragId(card.id)} onDragOver={event=>event.preventDefault()}
-                        onDrop={()=>{moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
+                      return <div key={card.id} draggable={dashboardEditMode}
+                        onDragStart={()=>dashboardEditMode&&setDashboardDragId(card.id)} onDragOver={event=>dashboardEditMode&&event.preventDefault()}
+                        onDrop={()=>{if(dashboardEditMode)moveDashboardCard(dashboardDragId,card.id);setDashboardDragId(null);}} onDragEnd={()=>setDashboardDragId(null)}
+                        style={{position:'relative',minWidth:0}}
                         className={`ls-stat ls-stat-clickable ls-stat-primary ls-dashboard-card-size-${config.size||'medium'}`}
-                        onClick={()=>navigateTo(card.page)}>
+                        onClick={()=>!dashboardEditMode&&navigateTo(card.page)}>
                         <span className="ls-stat-heading"><span className="ls-stat-icon"><DashboardIcon name={card.icon}/></span><span className="ls-stat-label">{config.label || card.label}</span></span>
                         <strong>{Number(card.value||0).toLocaleString('fr-FR')}</strong>
-                      </button>;
+                      </button>
+                      {dashboardEditMode && <div className="ls-panel" style={{padding:10,marginTop:6,display:'grid',gap:8}}>
+                        <label style={{display:'flex',gap:6,alignItems:'center',fontSize:13}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,visible:event.target.checked}:item)})}/> Afficher cette carte</label>
+                        <input aria-label="Nom de la carte" value={config.label||card.label} onChange={event=>setDashboardLayout(current=>({...current,cards:current.cards.map(item=>item.id===card.id?{...item,label:event.target.value}:item)}))} onBlur={()=>saveDashboardLayout(dashboardLayout)} style={{...styles.field,padding:7,minWidth:0}}/>
+                        <select aria-label="Taille de la carte" value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(item=>item.id===card.id?{...item,size:event.target.value}:item)})} style={{...styles.field,padding:7}}><option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option></select>
+                        {!['products','negative','requests','photos'].includes(card.id) && <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.filter(item=>item.id!==card.id),order:dashboardLayout.order.filter(id=>id!==card.id)})}>حذف البطاقة</button>}
+                        <span style={{fontSize:11,color:'var(--ls-muted)'}}>⠿ اسحب البطاقة لتغيير مكانها</span>
+                      </div>}
+                      </div>;
                     })}
                   </div>;
                 })()}
@@ -7159,45 +7197,6 @@ export default function App() {
                     {[['Bleu','#607A9B'],['Vert','#25835A'],['Doré','#B28A32'],['Bordeaux','#8E4D63'],['Violet','#7656A8'],['Turquoise','#268C91']].map(([label,color])=><button key={color} type="button" title={label} aria-label={label} onClick={()=>saveAccentColor(color)} style={{width:38,height:38,borderRadius:10,border:accentColor.toLowerCase()===color.toLowerCase()?'3px solid var(--ls-text)':'1px solid #cbd5e1',background:color,cursor:'pointer'}}/>)}
                     <label style={{display:'inline-flex',alignItems:'center',gap:8,fontWeight:700}}>Couleur personnalisée <input type="color" value={accentColor} onChange={e=>saveAccentColor(e.target.value)} style={{width:48,height:38,padding:2,border:0,background:'transparent'}}/></label>
                   </div>
-                </section>
-                <section className="ls-panel" style={{marginTop:16}}>
-                  <h3 style={{marginTop:0}}>Personnaliser les cartes du tableau de bord</h3>
-                  <p className="ls-muted">Affichez ou masquez les indicateurs, changez leur taille et réorganisez-les par glisser-déposer. Ces réglages restent propres à votre compte.</p>
-                  {(() => {
-                    const options=[['products','Produits visibles'],['negative','Quantités négatives'],['requests','Nouvelles demandes'],['photos','Photos enregistrées'],['linge-products','Produits Linge'],['tapis-products','Produits Tapis'],['linge-negative','Stocks négatifs Linge'],['tapis-negative','Stocks négatifs Tapis']];
-                    const known=new Set(dashboardLayout.cards.map(card=>card.id));
-                    const ordered=dashboardLayout.order.map(id=>options.find(option=>option[0]===id)).filter(Boolean);
-                    const addable=options.filter(option=>!known.has(option[0]));
-                    return <>
-                      <div style={{display:'grid',gap:8}}>
-                        {ordered.map(([id,label])=>{
-                          const config=dashboardLayout.cards.find(card=>card.id===id)||{visible:false,size:'medium'};
-                          return <div key={id} draggable onDragStart={()=>setDashboardDragId(id)} onDragOver={event=>event.preventDefault()} onDrop={()=>{moveDashboardCard(dashboardDragId,id);setDashboardDragId(null);}}
-                            style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(120px,180px) auto auto',gap:10,alignItems:'center',padding:10,border:'1px solid var(--ls-border)',borderRadius:10}}>
-                            <label style={{display:'flex',gap:8,alignItems:'center',fontWeight:700}}><input type="checkbox" checked={config.visible!==false} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,visible:event.target.checked}:card)})}/>{label}</label>
-                            <input aria-label={'اسم البطاقة '+label} value={config.label || label} onChange={event=>setDashboardLayout(current=>({...current,cards:current.cards.map(card=>card.id===id?{...card,label:event.target.value}:card)}))} onBlur={()=>saveDashboardLayout(dashboardLayout)} style={{...styles.field,padding:7,minWidth:0}}/>
-                            <select aria-label={'Taille '+label} value={config.size||'medium'} onChange={event=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.map(card=>card.id===id?{...card,size:event.target.value}:card)})} style={{...styles.field,width:112,padding:7}}>
-                              <option value="small">صغيرة</option><option value="medium">متوسطة</option><option value="large">كبيرة</option>
-                            </select>
-                            {['products','negative','requests','photos'].includes(id) ? <span style={{color:'var(--ls-muted)',fontSize:12}}>⠿</span> : <button type="button" aria-label={'حذف '+label} title="حذف البطاقة المضافة" style={styles.secondary} onClick={()=>saveDashboardLayout({...dashboardLayout,cards:dashboardLayout.cards.filter(card=>card.id!==id),order:dashboardLayout.order.filter(value=>value!==id)})}>حذف</button>}
-                          </div>;
-                        })}
-                      </div>
-                      <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:12}}>
-                        <select value={dashboardNewCard} onChange={event=>setDashboardNewCard(event.target.value)} style={{...styles.field,maxWidth:250}}>
-                          {addable.length?addable.map(([id,label])=><option key={id} value={id}>{label}</option>):<option value="">كل المؤشرات مضافة</option>}
-                        </select>
-                        <button type="button" style={styles.button} disabled={!addable.length} onClick={()=>{
-                          const id=dashboardNewCard||addable[0]?.[0];if(!id)return;
-                          const cards=[...dashboardLayout.cards,{id,visible:true,size:'medium'}];
-                          const order=[...dashboardLayout.order.filter(value=>value!==id),id];
-                          setDashboardNewCard(addable.find(option=>option[0]!==id)?.[0]||'');
-                          saveDashboardLayout({...dashboardLayout,cards,order});
-                        }}>إضافة بطاقة</button>
-                        <button type="button" style={styles.secondary} onClick={()=>saveDashboardLayout(defaultDashboardLayout)}>استرجاع التصميم الأصلي</button>
-                      </div>
-                    </>;
-                  })()}
                 </section>
                 <section className="ls-panel" style={{marginTop:16}}>
                   <h3 style={{marginTop:0}}>Personnaliser le tableau de bord</h3>
