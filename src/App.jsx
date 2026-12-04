@@ -9,6 +9,10 @@ import AIAnalysis from './AIAnalysis';
 const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
 const APP_SESSION_MAX_AGE_MS = 9 * 60 * 60 * 1000;
 
+// Short in-memory catalogue cache: never persisted between app launches.
+let productCatalogCache = null;
+const PRODUCT_CATALOG_CACHE_TTL_MS = 15 * 1000;
+
 // Reuse one OCR worker across ticket photos to avoid reloading the language model each time.
 let tapisTicketOcrWorkerPromise = null;
 
@@ -700,7 +704,20 @@ export default function App() {
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [labelDocumentTitle, setLabelDocumentTitle] = useState('');
 
-  async function loadProducts() {
+  async function loadProducts({ force = false } = {}) {
+    if (
+      !force &&
+      productCatalogCache &&
+      Date.now() - productCatalogCache.timestamp < PRODUCT_CATALOG_CACHE_TTL_MS
+    ) {
+      setProducts(productCatalogCache.products);
+      setCatalogProducts(productCatalogCache.catalogProducts);
+      setMosqueTapisProducts(productCatalogCache.mosqueTapisProducts);
+      setCurrentPage(1);
+      setMessage('');
+      return;
+    }
+
     let allProducts = [];
     const pageSize = 500;
     let start = 0;
@@ -803,11 +820,24 @@ export default function App() {
     // tant que la détection des références présentes dans le PDF n'est pas fiabilisée.
     // La quantité enregistrée en base reste affichée sans modification.
 
-    setProducts(allProducts.map((product) => ({ ...product, catalog_source: 'products' })));
-    setCatalogProducts([
-      ...allProducts.map((product) => ({ ...product, catalog_source: 'products' })),
+    const mappedProducts = allProducts.map((product) => ({ ...product, catalog_source: 'products' }));
+    const mappedCatalogProducts = [
+      ...mappedProducts,
       ...tapisProducts.map((product) => ({ ...product, catalog_source: 'tapis_products' })),
-    ]);
+    ];
+    const mappedMosqueTapisProducts = Array.from(mosqueMap.values()).sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'fr')
+    );
+
+    productCatalogCache = {
+      timestamp: Date.now(),
+      products: mappedProducts,
+      catalogProducts: mappedCatalogProducts,
+      mosqueTapisProducts: mappedMosqueTapisProducts,
+    };
+    setProducts(mappedProducts);
+    setCatalogProducts(mappedCatalogProducts);
+    setMosqueTapisProducts(mappedMosqueTapisProducts);
     setCurrentPage(1);
     setMessage('');
   }
@@ -1078,7 +1108,7 @@ export default function App() {
       current.filter((item) => item.id !== product.id)
     );
 
-    await loadProducts();
+    await loadProducts({ force: true });
 
     window.alert('Produit réaffiché avec succès.');
   }
@@ -1596,7 +1626,7 @@ export default function App() {
     }
     await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
-    await loadProducts();
+    await loadProducts({ force: true });
     setMessage(designationError
       ? `CSV Tapis enregistré, mais échec de mise à jour des désignations : ${designationError.message}`
       : `CSV Tapis enregistré : ${data?.rows_saved ?? 0} lignes historiques. Prix et désignations Tapis actualisés. Le stock actuel n’a pas été modifié.`);
@@ -1652,7 +1682,7 @@ export default function App() {
     }
     await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
-    await loadProducts();
+    await loadProducts({ force: true });
     await loadLastImport();
     setMessage(designationError
       ? `CSV enregistré, mais échec de mise à jour des désignations : ${designationError.message}`
@@ -1788,7 +1818,7 @@ export default function App() {
     }
     await recordImportFingerprint('linge','pdf',pdfFileHash,pdfFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', pdfPreview);
-    await loadProducts();
+    await loadProducts({ force: true });
     setMessage(designationError
       ? `PDF importé, mais échec de mise à jour des désignations : ${designationError.message}`
       : `PDF importé : ${data?.rows_updated ?? 0} quantités mises à jour et désignations synchronisées. Références introuvables : ${data?.products_not_found ?? 0}. Prix et historique CSV inchangés.`);
@@ -1921,7 +1951,7 @@ export default function App() {
     setTapisPdfPreview([]);
     setTapisPdfSearch('');
     setTapisPdfFileName('');
-    await loadProducts();
+    await loadProducts({ force: true });
   }
 
   async function login(event) {
@@ -1979,7 +2009,7 @@ export default function App() {
           : 'light'
       );
       setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
-      await loadProducts();
+      await loadProducts({ force: true });
       await loadProductPhotos();
       await loadQuantitySetting();
       await loadProductNotes();
@@ -2002,6 +2032,7 @@ export default function App() {
   }
 
   async function logout() {
+    productCatalogCache = null;
     localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
     await supabase.auth.signOut();
     setUser(null);
@@ -2062,7 +2093,7 @@ export default function App() {
         setTheme(['dark', 'system'].includes(profile.preferred_theme) ? profile.preferred_theme : 'light');
         setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
 
-        await loadProducts();
+        await loadProducts({ force: true });
         await loadProductPhotos();
         await loadQuantitySetting();
         await loadProductNotes();
@@ -2170,7 +2201,7 @@ export default function App() {
     }
 
     setMessage('Quantité modifiée avec succès.');
-    await loadProducts();
+    await loadProducts({ force: true });
   }
 
   async function loadProductNotes() {
@@ -4431,7 +4462,7 @@ export default function App() {
                 <button
                   style={styles.secondary}
                   onClick={() => {
-                    loadProducts();
+                    loadProducts({ force: true });
                     loadReplenishmentRequests();
                     if (isAdmin) loadStockHistory();
                     if (activePage === 'photos') loadProductPhotos();
@@ -4522,7 +4553,7 @@ export default function App() {
                   <div className="ls-toolbar">
                     <button style={alertScope==='linge'?styles.button:styles.secondary} onClick={()=>setAlertScope('linge')}>Linge</button>
                     <button style={alertScope==='tapis'?styles.button:styles.secondary} onClick={()=>setAlertScope('tapis')}>Tapis</button>
-                    <button style={styles.secondary} onClick={()=>{if(alertScope==='tapis'){loadProducts();loadTapisSuggestedProducts();}else{loadProducts();loadSuggestedProducts();}}}>Actualiser</button>
+                    <button style={styles.secondary} onClick={()=>{if(alertScope==='tapis'){loadProducts({ force: true });loadTapisSuggestedProducts();}else{loadProducts({ force: true });loadSuggestedProducts();}}}>Actualiser</button>
                   </div>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,margin:'16px 0'}}>
@@ -4587,7 +4618,7 @@ export default function App() {
               return <section className="ls-panel">
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
                   <div><h2 style={{margin:'0 0 5px'}}>Statistiques du stock</h2><p className="ls-muted" style={{margin:0}}>Vue synthétique calculée à partir des quantités actuelles et des comparaisons PDF.</p></div>
-                  <div className="ls-toolbar"><button style={statsScope==='all'?styles.button:styles.secondary} onClick={()=>{setStatsScope('all');setStatsPage(1);setStatsSelection([]);}}>Tout</button><button style={statsScope==='linge'?styles.button:styles.secondary} onClick={()=>{setStatsScope('linge');setStatsPage(1);setStatsSelection([]);}}>Linge</button><button style={statsScope==='tapis'?styles.button:styles.secondary} onClick={()=>{setStatsScope('tapis');setStatsPage(1);setStatsSelection([]);}}>Tapis</button><button style={styles.secondary} onClick={()=>{loadStockDecreaseAnalysis();loadTapisStockDecreaseAnalysis();loadProducts();}}>Actualiser</button></div>
+                  <div className="ls-toolbar"><button style={statsScope==='all'?styles.button:styles.secondary} onClick={()=>{setStatsScope('all');setStatsPage(1);setStatsSelection([]);}}>Tout</button><button style={statsScope==='linge'?styles.button:styles.secondary} onClick={()=>{setStatsScope('linge');setStatsPage(1);setStatsSelection([]);}}>Linge</button><button style={statsScope==='tapis'?styles.button:styles.secondary} onClick={()=>{setStatsScope('tapis');setStatsPage(1);setStatsSelection([]);}}>Tapis</button><button style={styles.secondary} onClick={()=>{loadStockDecreaseAnalysis();loadTapisStockDecreaseAnalysis();loadProducts({ force: true });}}>Actualiser</button></div>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,margin:'16px 0'}}>
                   {metrics.map(m=><div key={m.label} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:14,background:'var(--ls-card,#fff)'}}><div className="ls-muted">{m.label}</div><strong style={{fontSize:26}}>{m.value}</strong></div>)}
