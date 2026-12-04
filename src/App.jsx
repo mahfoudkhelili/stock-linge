@@ -704,6 +704,24 @@ export default function App() {
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [labelDocumentTitle, setLabelDocumentTitle] = useState('');
 
+  async function checkAppRateLimit(action, limit, windowSeconds) {
+    const { data, error } = await supabase.rpc('check_app_rate_limit', {
+      p_action: action,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error) {
+      console.error('Rate limit check failed:', error);
+      setMessage('تعذر التحقق من حماية الطلبات. أعد المحاولة بعد لحظات.');
+      return false;
+    }
+    if (data !== true) {
+      setMessage('تم تجاوز عدد الطلبات المسموح به مؤقتاً. انتظر قليلاً ثم أعد المحاولة.');
+      return false;
+    }
+    return true;
+  }
+
   async function loadProducts({ force = false } = {}) {
     if (
       !force &&
@@ -717,6 +735,8 @@ export default function App() {
       setMessage('');
       return;
     }
+
+    if (!(await checkAppRateLimit('catalogue_read', 90, 60))) return;
 
     let allProducts = [];
     const pageSize = 500;
@@ -1614,6 +1634,7 @@ export default function App() {
 
     if (!window.confirm(`Importer ${rows.length} lignes CSV Tapis pour les prix et l’historique ?\n\nLe stock actuel Tapis ne sera PAS modifié.\nFichier : ${tapisCsvFileName}\nDate : ${snapshotDate}`)) return;
 
+    if (!(await checkAppRateLimit('tapis_csv_import', 3, 600))) return;
     setMessage('Enregistrement des prix et de l’historique Tapis en cours...');
     const { data, error } = await supabase.rpc('admin_import_tapis_csv_history_prices', {
       p_file_name: tapisCsvFileName,
@@ -1670,6 +1691,7 @@ export default function App() {
     if (!(await validateImportDataset('linge', rows))) return;
     if (!(await confirmImportFingerprint('linge','csv',csvFileHash,csvFileName))) return;
 
+    if (!(await checkAppRateLimit('linge_csv_import', 3, 600))) return;
     setMessage('Enregistrement de l’historique et des prix en cours...');
     const { data, error } = await supabase.rpc('admin_import_csv_history_prices', {
       p_file_name: csvFileName,
@@ -1806,6 +1828,7 @@ export default function App() {
     if (!(await validateImportDataset('linge', pdfPreview))) return;
     if (!(await confirmImportFingerprint('linge','pdf',pdfFileHash,pdfFileName))) return;
     if (!window.confirm(`Mettre à jour les quantités actuelles depuis le PDF ?\\n\\nSeules les quantités seront modifiées, jamais les prix ni l’historique CSV.\\nFichier : ${pdfFileName}\\nDate : ${date}\\nLignes : ${pdfPreview.length}`)) return;
+    if (!(await checkAppRateLimit('linge_pdf_import', 2, 600))) return;
     setMessage('Mise à jour des quantités depuis le PDF...');
     const { data, error } = await supabase.rpc('admin_import_pdf_current_stock_with_history', {
       p_file_name: pdfFileName,
@@ -1931,6 +1954,7 @@ export default function App() {
     if (!window.confirm(
       `Importer le stock actuel Tapis ?\n\nLes nouveaux produits seront créés dans la base Tapis. Les produits absents du PDF passeront à zéro. Aucune donnée Linge ne sera modifiée.\n\nFichier : ${tapisPdfFileName}\nDate : ${date}\nLignes : ${tapisPdfPreview.length}`
     )) return;
+    if (!(await checkAppRateLimit('tapis_pdf_import', 2, 600))) return;
     setMessage('Import du stock Tapis et création des produits en cours...');
     const { data, error } = await supabase.rpc('admin_import_tapis_pdf_current_stock_with_history', {
       p_file_name: tapisPdfFileName,
