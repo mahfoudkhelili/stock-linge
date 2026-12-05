@@ -820,7 +820,7 @@ export default function App() {
   const [mosqueTapisProducts, setMosqueTapisProducts] = useState([]);
   const [tapisTickets, setTapisTickets] = useState([]);
   const [ticketModel, setTicketModel] = useState('');
-  const [ticketDraft, setTicketDraft] = useState({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
+  const [ticketDraft, setTicketDraft] = useState({type:'',denomination:'',dimension:'',dessin:'',couleur:'',reference:'',code_barres:''});
   const [ticketPhoto, setTicketPhoto] = useState('');
   const [, setTicketMessageState] = useState('');
   const setTicketMessage = (value) => { setTicketMessageState(value); if (typeof value === 'string' && value.trim()) showToast(value); };
@@ -3559,7 +3559,7 @@ export default function App() {
 
 
   async function loadTapisTickets() {
-    const {data,error}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres,created_at').order('created_at',{ascending:false}).limit(500);
+    const {data,error}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,reference,code_barres,created_at').order('created_at',{ascending:false}).limit(500);
     if(error) setTicketMessage('Erreur : '+error.message); else setTapisTickets(data||[]);
   }
 
@@ -3573,7 +3573,7 @@ export default function App() {
       return {...row,preview_url:signed?.signedUrl||''};
     }));
     setTicketQueue(rows);
-    setTicketQueueDrafts(old=>{const next={...old};for(const row of rows){const extracted=row.extracted_fields||{};if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:'',...extracted};else if(row.status==='ready'){const draft={...next[row.id]};for(const k of ['type','denomination','dimension','dessin','couleur','code_barres'])if(!String(draft[k]||'').trim()&&String(extracted[k]||'').trim())draft[k]=extracted[k];next[row.id]=draft;}}return next;});
+    setTicketQueueDrafts(old=>{const next={...old};for(const row of rows){const extracted=row.extracted_fields||{};if(!next[row.id])next[row.id]={type:'',denomination:'',dimension:'',dessin:'',couleur:'',reference:'',code_barres:'',...extracted};else if(row.status==='ready'){const draft={...next[row.id]};for(const k of ['type','denomination','dimension','dessin','couleur','reference','code_barres'])if(!String(draft[k]||'').trim()&&String(extracted[k]||'').trim())draft[k]=extracted[k];next[row.id]=draft;}}return next;});
     setTicketQueueBusy(false);
   }
   async function retryQueuedTapisTicket(row) {
@@ -3587,7 +3587,7 @@ export default function App() {
         extracted_fields:{},review:[],error_message:null,processed_at:null,updated_at:new Date().toISOString()
       }).eq('id',row.id).eq('status',row.status).select('id').maybeSingle();
       if(error||!data) throw error||new Error('تغيرت حالة الصورة؛ حدّث الطابور وحاول مجدداً.');
-      setTicketQueueDrafts(old=>({...old,[row.id]:{type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''}}));
+      setTicketQueueDrafts(old=>({...old,[row.id]:{type:'',denomination:'',dimension:'',dessin:'',couleur:'',reference:'',code_barres:''}}));
       setTicketMessage('تمت إعادة الصورة إلى الطابور. سيعيد Gemini قراءة نفس الصورة تلقائياً.');
       await loadTapisTicketQueue();
     } catch(error) {
@@ -3691,15 +3691,15 @@ export default function App() {
   }
   async function saveQueuedTapisTicket(row) {
     const raw=ticketQueueDrafts[row.id]||row.extracted_fields||{};
-    const v=Object.fromEntries(['type','denomination','dimension','dessin','couleur','code_barres'].map(k=>[k,String(raw[k]||'').trim()]));
-    if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل الخانات الستة قبل الحفظ.');return;}
+    const v=Object.fromEntries(['type','denomination','dimension','dessin','couleur','reference','code_barres'].map(k=>[k,String(raw[k]||'').trim()]));
+    if(['type','denomination','dimension','couleur','code_barres'].some(k=>!v[k])){setTicketMessage('أكمل الخانات الأساسية: Type وDénomination وDimension وCouleur ورقم الباركود. Dessin وRéférence اختياريان حسب نوع البطاقة.');return;}
     if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
-    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres').eq('code_barres',v.code_barres).maybeSingle();
+    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,reference,code_barres').eq('code_barres',v.code_barres).maybeSingle();
     if(check){setTicketMessage('تعذر التحقق من QR: '+check.message);return;}
     if(old){
-      const keys=['type','denomination','dimension','dessin','couleur'];
+      const keys=['type','denomination','dimension','dessin','couleur','reference'];
       const diff=keys.filter(k=>String(old[k]||'').trim().toLowerCase()!==String(v[k]||'').trim().toLowerCase());
-      const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur'};
+      const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur',reference:'Référence'};
       setTicketMessage(diff.length?'QR مسجل بمعلومات مختلفة ('+diff.map(k=>labels[k]).join('، ')+'). لم نحفظ ولم نحذف الصورة.':'هذا التيكي مسجل من قبل. لم نحفظ ولم نحذف الصورة.');
       return;
     }
@@ -3748,6 +3748,7 @@ export default function App() {
         dimension: String(fields.dimension || '').trim(),
         dessin: String(fields.dessin || '').trim(),
         couleur: String(fields.couleur || '').trim(),
+        reference: String(fields.reference || '').trim(),
         code_barres: String(fields.code_barres || '').replace(/\\s+/g, '').trim()
       };
       setTicketDraft(draft);
@@ -3760,15 +3761,15 @@ export default function App() {
   }
   async function saveTapisTicket() {
     const v=Object.fromEntries(Object.entries(ticketDraft).map(([k,x])=>[k,String(x||'').trim()]));
-    if(Object.values(v).some(x=>!x)){setTicketMessage('أكمل جميع الخانات.');return;}
+    if(['type','denomination','dimension','couleur','code_barres'].some(k=>!v[k])){setTicketMessage('أكمل الخانات الأساسية: Type وDénomination وDimension وCouleur ورقم الباركود. Dessin وRéférence اختياريان حسب نوع البطاقة.');return;}
     if(!/^\d{10,14}$/.test(v.code_barres)){setTicketMessage('رقم التعريف المطبوع بجانب QR يجب أن يكون من 10 إلى 14 رقماً.');return;}
-    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,code_barres').eq('code_barres',v.code_barres).maybeSingle();
+    const {data:old,error:check}=await supabase.from('tapis_ticket_catalog').select('id,type,denomination,dimension,dessin,couleur,reference,code_barres').eq('code_barres',v.code_barres).maybeSingle();
     if(check){setTicketMessage('تعذر التحقق من رقم التيكي: '+check.message);return;}
     if(old){
-      const fields=['type','denomination','dimension','dessin','couleur'];
+      const fields=['type','denomination','dimension','dessin','couleur','reference'];
       const differences=fields.filter(key=>String(old[key]||'').trim().toLowerCase()!==String(v[key]||'').trim().toLowerCase());
       if(differences.length){
-        const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur'};
+        const labels={type:'Type',denomination:'Dénomination',dimension:'Dimension',dessin:'Dessin',couleur:'Couleur',reference:'Référence'};
         setTicketMessage('تنبيه: رقم QR هذا مسجل من قبل، لكن توجد معلومات مختلفة ('+differences.map(key=>labels[key]).join('، ')+'). لم تتم إضافة سجل جديد؛ راجع التيكي المسجل.');
       } else {
         setTicketMessage('هذا التيكي مسجل بنفس المعلومات من قبل. لم تتم إضافة تكرار.');
@@ -3786,7 +3787,7 @@ export default function App() {
     setTicketPhoto('');
     if(ticketFileRef.current) ticketFileRef.current.value='';
     if(ticketCameraFileRef.current) ticketCameraFileRef.current.value='';
-    setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});
+    setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',reference:'',code_barres:''});
     setTicketMessage('تم حفظ المعلومات بنجاح وحذف الصورة المؤقتة من الجهاز.');
     await loadTapisTickets();
   }
@@ -6480,13 +6481,13 @@ export default function App() {
                         <img src={row.preview_url} alt="صورة التيكي" style={{width:'100%',height:'100%',objectFit:'contain',borderRadius:8}}/>
                         <button type="button" aria-label="حذف الصورة من الطابور" title={row.status==='processing'?'لا يمكن الحذف أثناء التحليل':'حذف الصورة'} onClick={()=>deleteQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]||row.status==='processing'||!['pending','ready','failed','cleanup_pending','deleting'].includes(row.status)} style={{position:'absolute',top:3,right:3,width:25,height:25,padding:0,border:0,borderRadius:'50%',background:'#dc2626',color:'#fff',fontSize:19,fontWeight:800,lineHeight:'22px',cursor:'pointer',opacity:(ticketQueueDeleting[row.id]||row.status==='processing')?0.55:1,boxShadow:'0 1px 5px rgba(0,0,0,.25)'}}>×</button>
                       </div>}
-                      <div style={{flex:1,minWidth:180}}><strong>{row.model_hint||'تيكي'}</strong><div className="ls-muted">الحالة: {({pending:'في انتظار التحليل',processing:'Gemini يحلل الصورة…',ready:'جاهز للمراجعة',failed:'فشل التحليل — الصورة محفوظة',cleanup_pending:'تم الحفظ — حذف الصورة قيد المحاولة',deleting:'جاري حذف الصورة…',saved:'تم الحفظ وحذف الصورة'})[row.status]||row.status}</div><div className="ls-muted">الخانات المقروءة: {['type','denomination','dimension','dessin','couleur','code_barres'].filter(k=>String((row.extracted_fields||{})[k]||'').trim()).length}/6</div>{row.error_message&&<div style={{color:'#b45309',fontSize:13}}>{row.error_message}</div>}{row.review?.length>0&&<div className="ls-muted">راجع: {row.review.join('، ')}</div>}</div>
+                      <div style={{flex:1,minWidth:180}}><strong>{row.model_hint||'تيكي'}</strong><div className="ls-muted">الحالة: {({pending:'في انتظار التحليل',processing:'Gemini يحلل الصورة…',ready:'جاهز للمراجعة',failed:'فشل التحليل — الصورة محفوظة',cleanup_pending:'تم الحفظ — حذف الصورة قيد المحاولة',deleting:'جاري حذف الصورة…',saved:'تم الحفظ وحذف الصورة'})[row.status]||row.status}</div><div className="ls-muted">الخانات المقروءة: {['type','denomination','dimension','dessin','couleur','reference','code_barres'].filter(k=>String((row.extracted_fields||{})[k]||'').trim()).length}/6</div>{row.error_message&&<div style={{color:'#b45309',fontSize:13}}>{row.error_message}</div>}{row.review?.length>0&&<div className="ls-muted">راجع: {row.review.join('، ')}</div>}</div>
                     </div>
                     {row.status==='ready'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:9,marginTop:12}}>
-                      { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:4,fontWeight:600}}>{label}<input style={styles.field} value={ticketQueueDrafts[row.id]?.[k]??row.extracted_fields?.[k]??''} onChange={e=>setTicketQueueDrafts(old=>({...old,[row.id]:{...(old[row.id]||row.extracted_fields),[k]:e.target.value}}))}/></label>)}
+                      { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['reference','Référence'],['code_barres','N° بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:4,fontWeight:600}}>{label}<input style={styles.field} value={ticketQueueDrafts[row.id]?.[k]??row.extracted_fields?.[k]??''} onChange={e=>setTicketQueueDrafts(old=>({...old,[row.id]:{...(old[row.id]||row.extracted_fields),[k]:e.target.value}}))}/></label>)}
                     </div>}
                     {row.status==='ready'&&<button type="button" style={{...styles.button,marginTop:10}} onClick={()=>saveQueuedTapisTicket(row)}>مراجعة وحفظ التيكي</button>}
-                    {((['failed','ready'].includes(row.status)&&(row.status==='failed'||['type','denomination','dimension','dessin','couleur','code_barres'].some(k=>!String((ticketQueueDrafts[row.id]||row.extracted_fields||{})[k]||'').trim())))||(row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))))&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={()=>retryQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الإرسال…':row.status==='pending'?'↻ إعادة المحاولة الآن':'↻ إعادة قراءة البيانات'}</button>}
+                    {((['failed','ready'].includes(row.status)&&(row.status==='failed'||['type','denomination','dimension','dessin','couleur','reference','code_barres'].some(k=>!String((ticketQueueDrafts[row.id]||row.extracted_fields||{})[k]||'').trim())))||(row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))))&&<button type="button" style={{...styles.secondary,marginTop:10}} onClick={()=>retryQueuedTapisTicket(row)} disabled={!!ticketQueueDeleting[row.id]}>{ticketQueueDeleting[row.id]?'جاري الإرسال…':row.status==='pending'?'↻ إعادة المحاولة الآن':'↻ إعادة قراءة البيانات'}</button>}
                     {row.status==='processing'&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>لا يمكن حذفها أثناء تحليل Gemini.</span>}
                     {row.status==='pending'&&/الحصة اليومية/i.test(String(row.error_message||''))&&<span className="ls-muted" style={{display:'inline-block',marginTop:10}}>الصورة محفوظة. ستُعاد تلقائياً بعد 24 ساعة، أو اضغط إعادة المحاولة بعد تجدد الحصة.</span>}
                   </div>)}
@@ -6499,11 +6500,11 @@ export default function App() {
                 <input ref={ticketFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)readTapisTicket(file);e.target.value='';}}/>
                 {ticketPhoto && <img src={ticketPhoto} alt="Ticket photographié" style={{display:'block',width:'100%',maxWidth:340,maxHeight:260,objectFit:'contain',marginTop:12,borderRadius:10}}/>}
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:14}}>
-                  { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['code_barres','N° imprimé بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
+                  { [['type','Type'],['denomination','Dénomination'],['dimension','Dimension'],['dessin','Dessin'],['couleur','Couleur'],['reference','Référence'],['code_barres','N° imprimé بجانب QR']].map(([k,label])=><label key={k} style={{display:'grid',gap:5,fontWeight:600}}>{label}<input style={styles.field} value={ticketDraft[k]} onChange={e=>setTicketDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
                 </div>
-                <div style={{display:'flex',gap:10,marginTop:14,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={saveTapisTicket}>Valider et enregistrer</button><button type="button" style={styles.secondary} onClick={()=>{if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',code_barres:''});setTicketPhoto('');setTicketMessage('');if(ticketFileRef.current)ticketFileRef.current.value='';if(ticketCameraFileRef.current)ticketCameraFileRef.current.value='';}}>Effacer</button></div>
+                <div style={{display:'flex',gap:10,marginTop:14,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={saveTapisTicket}>Valider et enregistrer</button><button type="button" style={styles.secondary} onClick={()=>{if(ticketPhoto && ticketPhoto.startsWith('blob:')) URL.revokeObjectURL(ticketPhoto);setTicketDraft({type:'',denomination:'',dimension:'',dessin:'',couleur:'',reference:'',code_barres:''});setTicketPhoto('');setTicketMessage('');if(ticketFileRef.current)ticketFileRef.current.value='';if(ticketCameraFileRef.current)ticketCameraFileRef.current.value='';}}>Effacer</button></div>
                 <h3 style={{marginTop:24}}>Tickets enregistrés ({tapisTickets.length})</h3>
-                <div style={{overflowX:'auto'}}><table className="ls-table"><thead><tr>{['Type','Dénomination','Dimension','Dessin','Couleur','N° vertical'].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead><tbody>{tapisTickets.map(x=><tr key={x.id}>{[x.type,x.denomination,x.dimension,x.dessin,x.couleur,x.code_barres].map((v,i)=><td style={styles.td} key={i}>{v}</td>)}</tr>)}</tbody></table></div>
+                <div style={{overflowX:'auto'}}><table className="ls-table"><thead><tr>{['Type','Dénomination','Dimension','Dessin','Couleur','Référence','N° vertical'].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead><tbody>{tapisTickets.map(x=><tr key={x.id}>{[x.type,x.denomination,x.dimension,x.dessin,x.couleur,x.reference,x.code_barres].map((v,i)=><td style={styles.td} key={i}>{v}</td>)}</tr>)}</tbody></table></div>
               </section>
             )}
 
