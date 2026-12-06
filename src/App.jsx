@@ -741,7 +741,6 @@ export default function App() {
   const [rfidNfcScanning, setRfidNfcScanning] = useState(false);
   const rfidNfcAbortRef = useRef(null);
   const [rfidDemoHistory, setRfidDemoHistory] = useState([]);
-  const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
 
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -3908,19 +3907,10 @@ export default function App() {
     if(!rfidDemoDraft.client.trim()||!rfidDemoDraft.phone.trim()||!rfidDemoDraft.rug.trim()){setRfidDemoMessage('أكمل اسم العميل ورقم الهاتف ومعلومات الزربية.');return;}
     if(!rfidDemoDraftTags.length){setRfidDemoMessage('أضف Tag واحداً على الأقل إلى الطلبية.');return;}
     setRfidDemoLoading(true);
-    setRfidCustomerTrackingLink('');
     const {data,error}=await supabase.rpc('rfid_create_order',{p_client_name:rfidDemoDraft.client.trim(),p_phone:rfidDemoDraft.phone.trim(),p_rug_description:rfidDemoDraft.rug.trim(),p_notes:rfidDemoDraft.notes.trim(),p_tag_uids:rfidDemoDraftTags});
     if(error){setRfidDemoMessage('لم يتم حفظ الطلبية: '+error.message);setRfidDemoLoading(false);return;}
     setRfidDemoDraft({client:'',phone:'',rug:'',notes:''});setRfidDemoDraftTags([]);
-    const {data: trackingToken,error: trackingError}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:data?.order_id});
-    await loadRfidDatabase();
-    if(trackingError||!trackingToken){
-      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+'، لكن تعذر إنشاء رابط التتبع: '+(trackingError?.message||'خطأ غير معروف'));
-    } else {
-      setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);
-      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+' وإنشاء رابط وQR خاص بها.');
-    }
-    setRfidDemoLoading(false);
+    await loadRfidDatabase();setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+' في قاعدة البيانات بنجاح.');
   };
   const confirmRfidDemoBatch = async () => {
     if(!rfidDemoBatch.length){setRfidDemoMessage('امسح Tag واحداً على الأقل قبل التأكيد.');return;}
@@ -4003,17 +3993,6 @@ export default function App() {
 
   const isAdmin = user?.profile?.role === 'admin';
   useEffect(()=>{if(activePage==='rfid-couloir'&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
-  useEffect(()=>{
-    if(!rfidCustomerTrackingLink)return;
-    const target=document.getElementById('rfid-customer-qr');
-    if(!target)return;
-    target.innerHTML='';
-    if(window.QRCode){
-      new window.QRCode(target,{text:rfidCustomerTrackingLink,width:180,height:180,colorDark:'#102d50',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M||0});
-    }
-    return ()=>{target.innerHTML='';};
-  },[rfidCustomerTrackingLink]);
-
   const canViewPage = (pageId) => pageId === 'tapis' ? isAdmin : isAdmin || (['sales', 'labels', 'barcode'].includes(pageId) ? pagePermissions[pageId] === true : pagePermissions[pageId] === true || (!navItems?.find?.((item) => item.id === pageId)?.admin && !navItems?.find?.((item) => item.id === pageId)?.adminOnly && pagePermissions[pageId] !== false));
   const normalizeName = (value) =>
     String(value || '')
@@ -5254,19 +5233,7 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                {rfidDemoLoading&&<div className="ls-muted" style={{fontSize:12}}>Chargement / synchronisation avec Supabase…</div>}{rfidDemoMessage&&<div className="ls-panel" style={{padding:12,borderLeft:'4px solid var(--ls-accent,#607A9B)'}}>{rfidDemoMessage}</div>}{rfidCustomerTrackingLink&&<div className="ls-panel" style={{padding:16,display:'flex',gap:18,alignItems:'center',flexWrap:'wrap'}}>
-                  <div id="rfid-customer-qr" style={{width:196,height:196,padding:8,background:'#fff',border:'1px solid var(--ls-border)',borderRadius:10,display:'grid',placeItems:'center'}} aria-label="QR Code de suivi client"></div>
-                  <div style={{flex:'1 1 230px',minWidth:0}}>
-                    <strong>QR Code de suivi client</strong>
-                    <p className="ls-muted" style={{fontSize:12,lineHeight:1.6}}>اطبع هذا الرمز وأرفقه بوصل الزبون. الرابط يسمح له بمشاهدة حالة الطلبية فقط.</p>
-                    <input readOnly value={rfidCustomerTrackingLink} style={{...styles.field,width:'100%',fontSize:11,marginBottom:8}} onFocus={event=>event.target.select()}/>
-                    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-                      <button type="button" style={styles.secondary} onClick={()=>navigator.clipboard?.writeText(rfidCustomerTrackingLink).then(()=>setRfidDemoMessage('تم نسخ رابط تتبع الزبون.'))}>نسخ الرابط</button>
-                      <button type="button" style={styles.secondary} onClick={()=>window.print()}>طباعة QR</button>
-                      <a href={rfidCustomerTrackingLink} target="_blank" rel="noreferrer" style={{fontSize:12,alignSelf:'center'}}>فتح رابط التتبع ↗</a>
-                    </div>
-                  </div>
-                </div>}
+                {rfidDemoLoading&&<div className="ls-muted" style={{fontSize:12}}>Chargement / synchronisation avec Supabase…</div>}{rfidDemoMessage&&<div className="ls-panel" style={{padding:12,borderLeft:'4px solid var(--ls-accent,#607A9B)'}}>{rfidDemoMessage}</div>}
                 <div className="ls-panel" style={{padding:16}}>
                   <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}><h3 style={{margin:0}}>Commandes et suivi des Tags</h3><button type="button" style={styles.secondary} onClick={loadRfidDatabase} disabled={rfidDemoLoading}>Actualiser les données</button></div>
                   {!rfidDemoOrders.length?<p className="ls-muted">لا توجد طلبيات محفوظة حالياً. أنشئ أول طلبية من المرحلة الأولى.</p>:rfidDemoOrders.map(order=><div key={order.id} style={{border:'1px solid var(--ls-border)',borderRadius:11,padding:12,marginTop:11}}>
