@@ -738,6 +738,8 @@ export default function App() {
   const [rfidDemoBatch, setRfidDemoBatch] = useState([]);
   const [rfidDemoMessage, setRfidDemoMessage] = useState('');
   const [rfidDemoLoading, setRfidDemoLoading] = useState(false);
+  const [rfidNfcScanning, setRfidNfcScanning] = useState(false);
+  const rfidNfcAbortRef = useRef(null);
   const [rfidDemoHistory, setRfidDemoHistory] = useState([]);
 
 
@@ -3863,8 +3865,8 @@ export default function App() {
     });
     setRfidDemoOrders(mapped);setRfidDemoHistory(history);setRfidDemoLoading(false);
   }
-  const addRfidUid = (target='stage') => {
-    const uid=String(rfidDemoUid||'').trim().toUpperCase().replace(/\\s+/g,'');
+  const addRfidUid = (target='stage', rawUid=rfidDemoUid) => {
+    const uid=String(rawUid||'').trim().toUpperCase().replace(/\\s+/g,'');
     if(!uid){setRfidDemoMessage('أدخل UID الخاص بالـ Tag أولاً.');return;}
     if(target==='draft'){
       if(rfidDemoDraftTags.includes(uid)||rfidAllTags.some(tag=>tag.uid===uid&&tag.status!==4)){setRfidDemoMessage('هذا UID مرتبط حالياً بطلبية أو مضاف مسبقاً.');return;}
@@ -3876,6 +3878,31 @@ export default function App() {
     if(rfidDemoBatch.includes(uid)){setRfidDemoMessage('هذا Tag موجود بالفعل في قائمة العملية الحالية.');return;}
     setRfidDemoBatch(old=>[...old,uid]);setRfidDemoUid('');setRfidDemoMessage('تمت إضافة Tag إلى قائمة التأكيد.');
   };
+  const scanRfidNfc = async (target='stage') => {
+    if (typeof window === 'undefined' || !('NDEFReader' in window)) { setRfidDemoMessage('هذا المتصفح لا يدعم Web NFC. جرّب Chrome على Android مع تفعيل NFC.'); return; }
+    if (!window.isSecureContext) { setRfidDemoMessage('قراءة NFC تتطلب اتصالاً آمناً HTTPS.'); return; }
+    if (rfidNfcScanning) return;
+    const controller = new AbortController(); rfidNfcAbortRef.current = controller;
+    setRfidNfcScanning(true); setRfidDemoMessage('قرّب بطاقة NFC من ظهر الهاتف…');
+    try {
+      const reader = new window.NDEFReader();
+      reader.onreading = (event) => {
+        const rawSerial = String(event.serialNumber || '').trim();
+        const uid = rawSerial.toUpperCase().replace(/[^A-F0-9]/g, '');
+        controller.abort(); rfidNfcAbortRef.current = null; setRfidNfcScanning(false);
+        if (!uid) { setRfidDemoMessage('تم اكتشاف البطاقة، لكن Chrome لم يُرجع UID. قد تكون البطاقة غير متوافقة مع Web NFC أو لا تكشف المعرّف.'); return; }
+        if (uid.length < 4 || uid.length > 32) { setRfidDemoMessage('تمت قراءة معرّف، لكن صيغته غير مدعومة حالياً: ' + rawSerial); return; }
+        setRfidDemoUid(uid); addRfidUid(target, uid);
+      };
+      reader.onreadingerror = () => setRfidDemoMessage('تم اكتشاف البطاقة لكن تعذرت قراءة سجل NDEF. هذا لا يؤكد إمكانية قراءة UID عبر المتصفح.');
+      await reader.scan({signal:controller.signal}); setRfidDemoMessage('قارئ NFC جاهز. قرّب البطاقة من الهاتف.');
+    } catch (error) {
+      rfidNfcAbortRef.current = null; setRfidNfcScanning(false);
+      const reason = error?.name === 'NotAllowedError' ? 'لم يتم منح إذن NFC للصفحة.' : error?.name === 'NotSupportedError' ? 'الهاتف أو البطاقة لا يدعمان طريقة القراءة المطلوبة.' : error?.name === 'AbortError' ? 'تم إيقاف قراءة NFC.' : (error?.message || 'تعذر تشغيل قارئ NFC.');
+      setRfidDemoMessage(reason);
+    }
+  };
+  const stopRfidNfcScan = () => { if (rfidNfcAbortRef.current) rfidNfcAbortRef.current.abort(); rfidNfcAbortRef.current = null; setRfidNfcScanning(false); };
   const saveRfidDemoOrder = async () => {
     if(!rfidDemoDraft.client.trim()||!rfidDemoDraft.phone.trim()||!rfidDemoDraft.rug.trim()){setRfidDemoMessage('أكمل اسم العميل ورقم الهاتف ومعلومات الزربية.');return;}
     if(!rfidDemoDraftTags.length){setRfidDemoMessage('أضف Tag واحداً على الأقل إلى الطلبية.');return;}
@@ -5172,6 +5199,7 @@ export default function App() {
                       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
                         <input style={{...styles.field,flex:'1 1 220px'}} value={rfidDemoUid} onChange={e=>setRfidDemoUid(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addRfidUid('draft')} placeholder="UID du Tag (ex. A43B91C2)"/>
                         <button type="button" style={styles.secondary} onClick={()=>addRfidUid('draft')}>＋ Ajouter le Tag</button>
+                        <button type="button" style={styles.button} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('draft')} disabled={rfidNfcScanning}>{rfidNfcScanning?'Arrêter le scan':'⌁ Scanner NFC'}</button>
                       </div>
                       <div style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:10}}>
                         {rfidDemoDraftTags.map(uid=><span key={uid} style={{padding:'7px 10px',borderRadius:8,border:'1px solid var(--ls-border)',fontFamily:'monospace',fontSize:12}}>{uid}<button type="button" onClick={()=>setRfidDemoDraftTags(old=>old.filter(x=>x!==uid))} style={{marginLeft:8,border:0,background:'transparent',color:'#b45309'}}>×</button></span>)}
@@ -5190,6 +5218,7 @@ export default function App() {
                     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
                       <input style={{...styles.field,flex:'1 1 220px'}} value={rfidDemoUid} onChange={e=>setRfidDemoUid(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addRfidUid('stage')} placeholder="UID du Tag à scanner"/>
                       <button type="button" style={styles.button} onClick={()=>addRfidUid('stage')}>＋ Ajouter au lot</button>
+                      <button type="button" style={styles.secondary} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('stage')} disabled={rfidNfcScanning}>{rfidNfcScanning?'Arrêter le scan':'⌁ Scanner NFC'}</button>
                     </div>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:16,flexWrap:'wrap'}}><strong>Lot en attente de confirmation</strong><span style={{fontSize:13,fontWeight:700,color:'var(--ls-accent,#607A9B)'}}>{rfidDemoBatch.length} Tag(s)</span></div>
                     <div style={{overflowX:'auto',marginTop:9}}>
