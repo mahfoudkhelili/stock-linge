@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102d50">
+  <meta name="description" content="Suivez facilement l'avancement de votre commande Africha Shop.">
+  <title>Suivi Mon Tapis | Africha Shop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Africha Shop - accueil">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>AFRICHA <b>SHOP</b></strong><small>LE CONFORT, NOTRE PASSION</small></span>
+      </a>
+      <span class="secure-label"><i></i> ESPACE CLIENT</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="eyebrow-line"></span> BIENVENUE CHEZ AFRICHA SHOP</span>
+          <h1>Votre tapis,<br><em>en route vers vous.</em></h1>
+          <p class="intro">Suivez simplement l'avancement de votre commande, à chaque étape.</p>
+          <div class="trust-line"><span class="check">✓</span> Un suivi simple, rapide et accessible à tout moment.</div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-glow"></div>
+          <div class="rug rug-back"></div>
+          <div class="rug rug-front"><div class="rug-border"><div class="rug-pattern"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span></div></div></div>
+          <div class="art-caption"><span class="caption-dot"></span> AFRICHA SHOP <small>QUALITÉ & SAVOIR-FAIRE</small></div>
+        </div>
+      </section>
+
+      <section class="tracking-card" aria-labelledby="tracking-title">
+        <div class="card-heading">
+          <div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v6h-2zM14 18h2v2h-2z"/></svg></div>
+          <div><span class="section-kicker">SUIVI DE COMMANDE</span><h2 id="tracking-title">Comment souhaitez-vous suivre votre tapis ?</h2></div>
+        </div>
+
+        <div class="method-grid">
+          <article class="method-card qr-method">
+            <div class="method-top"><span class="method-number">01</span><span class="method-tag">RECOMMANDÉ</span></div>
+            <div class="method-icon qr-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 5h14v14H5zM9 9v6h6V9zM29 5h14v14H29zM33 9v6h6V9zM5 29h14v14H5zM9 33v6h6v-6zM25 5h2v5h-2zM23 14h5v2h-5zM25 22h5v5h-5zM33 24h4v4h-4zM40 23h3v8h-3zM23 32h4v4h-4zM29 34h5v2h-5zM36 35h2v8h-2zM41 38h2v5h-2zM25 40h7v3h-7z"/></svg></div>
+            <h3>Scanner mon QR Code</h3>
+            <p>Scannez le QR code reçu lors de la création de votre commande.</p>
+            <button class="primary-button" id="open-scanner" type="button">Ouvrir le scanner <span>↗</span></button>
+          </article>
+
+          <article class="method-card phone-method">
+            <div class="method-top"><span class="method-number">02</span><span class="method-tag subtle-tag">SANS QR CODE</span></div>
+            <div class="method-icon phone-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="4" width="22" height="40" rx="4"/><path d="M20 9h8M22 38h4"/></svg></div>
+            <h3>Avec mon téléphone</h3>
+            <p>Vous avez perdu votre QR code ? Retrouvez votre commande avec votre numéro.</p>
+            <form id="phone-form" novalidate>
+              <label class="sr-only" for="phone-number">Numéro de téléphone</label>
+              <div class="phone-input-wrap"><span class="phone-prefix">+213</span><input id="phone-number" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="5 XX XX XX XX" maxlength="18"></div>
+              <button class="secondary-button" type="submit">Rechercher ma commande <span>→</span></button>
+            </form>
+          </article>
+        </div>
+        <div class="privacy-note"><span class="lock-icon">▣</span><span>Vos informations sont utilisées uniquement pour retrouver votre suivi de commande.</span></div>
+      </section>
+
+      <section class="help-strip">
+        <div class="help-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.1 1.1-1.9 1.4-1.9 3M12 17.5v.1"/></svg></div>
+        <div><strong>Besoin d'aide ?</strong><p>Notre équipe Africha Shop reste à votre écoute.</p></div>
+        <a class="help-link" href="mailto:contact@africhashop.com" aria-label="Contacter Africha Shop par e-mail">Nous contacter <span>↗</span></a>
+      </section>
+    </main>
+
+    <footer><span>© <span id="year"></span> AFRICHA SHOP</span><span>Votre confiance, notre priorité.</span></footer>
+  </div>
+
+  <div class="scanner-overlay" id="scanner-overlay" aria-hidden="true">
+    <div class="scanner-dialog" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+      <button class="close-button" id="close-scanner" type="button" aria-label="Fermer">×</button>
+      <div class="scanner-heading-icon">▦</div>
+      <span class="section-kicker">SUIVI PAR QR CODE</span>
+      <h2 id="scanner-title">Scannez votre QR Code</h2>
+      <p class="scanner-help">Autorisez l'accès à votre caméra et placez le QR code dans le cadre.</p>
+      <div class="camera-frame">
+        <video id="camera-video" playsinline muted></video>
+        <div class="camera-placeholder" id="camera-placeholder"><span class="camera-symbol">▣</span><span>La caméra apparaîtra ici</span></div>
+        <div class="scan-corners"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <p class="scanner-status" id="scanner-status" role="status">Prêt à scanner</p>
+      <button class="primary-button full-button" id="start-camera" type="button">Activer la caméra</button>
+      <label class="upload-qr" for="qr-file">Ou choisir une image QR depuis mon téléphone</label>
+      <input id="qr-file" type="file" accept="image/*" hidden>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
