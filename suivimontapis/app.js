@@ -8,6 +8,10 @@ let scanActive = false;
 let detector = null;
 let toastTimer = null;
 
+const SUPABASE_URL = "https://qmflsdfkhlsmaezheoth.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_MQmq55r7-aGJC4HjLMZ5gQ_CPaodWBq";
+const TRACKING_ENDPOINT = SUPABASE_URL + "/functions/v1/customer-track";
+
 document.getElementById("year").textContent = new Date().getFullYear();
 
 function notify(message) {
@@ -15,6 +19,57 @@ function notify(message) {
   toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 3600);
+}
+
+async function trackingRequest(payload) {
+  const response = await fetch(TRACKING_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "apikey": SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify(payload),
+    cache: "no-store"
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || "Service momentanément indisponible.");
+  return data.orders || [];
+}
+
+function renderTrackingResults(orders, title = "Résultat de votre recherche") {
+  const container = document.getElementById("tracking-results");
+  if (!container) return;
+  container.replaceChildren();
+  container.hidden = false;
+  const heading = document.createElement("div");
+  heading.className = "results-heading";
+  heading.textContent = title;
+  container.appendChild(heading);
+  if (!orders.length) {
+    const empty = document.createElement("p");
+    empty.className = "results-empty";
+    empty.textContent = "Aucune commande trouvée pour ces informations.";
+    container.appendChild(empty);
+    return;
+  }
+  orders.forEach(order => {
+    const card = document.createElement("article");
+    card.className = "result-order";
+    const code = document.createElement("strong");
+    code.className = "result-code";
+    code.textContent = "Commande " + (order.order_code || "");
+    const status = document.createElement("span");
+    status.className = "result-status status-" + String(order.status_code || 1);
+    status.textContent = order.status || "En cours";
+    card.append(code, status);
+    if (order.updated_at) {
+      const updated = document.createElement("small");
+      updated.className = "result-updated";
+      const date = new Date(order.updated_at);
+      if (!Number.isNaN(date.getTime())) {
+        updated.textContent = "Dernière mise à jour : " + date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+        card.appendChild(updated);
+      }
+    }
+    container.appendChild(card);
+  });
 }
 
 function stopCamera() {
@@ -121,23 +176,67 @@ document.getElementById("qr-file").addEventListener("change", async event => {
   event.target.value = "";
 });
 
-document.getElementById("phone-form").addEventListener("submit", event => {
+document.getElementById("phone-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const phone = document.getElementById("phone-number").value.trim();
+  const input = document.getElementById("phone-number");
+  const phone = input.value.trim();
   if (phone.replace(/\D/g, "").length < 9) {
     notify("Veuillez saisir un numéro de téléphone valide.");
     return;
   }
-  notify("La recherche par téléphone sera activée lors du raccordement à la base de suivi.");
+  const button = event.currentTarget.querySelector("button[type='submit']");
+  button.disabled = true;
+  button.textContent = "Recherche en cours…";
+  try {
+    const orders = await trackingRequest({ phone: "+213" + phone });
+    renderTrackingResults(orders, "Vos commandes");
+  } catch (error) {
+    notify(error.message || "Recherche impossible pour le moment.");
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Rechercher ma commande <span>→</span>';
+  }
 });
+
 
 const routeMatch = window.location.pathname.match(/^\/t\/([^/]+)/);
 if (routeMatch) {
-  document.querySelector("main").innerHTML = `
-    <section class="tracking-card route-placeholder">
-      <div class="card-heading"><div class="heading-icon">⌕</div><div><span class="section-kicker">SUIVI DE COMMANDE</span><h2>Votre suivi Africha Shop</h2></div></div>
-      <p>Votre lien de suivi a bien été ouvert. Les informations de votre commande apparaîtront ici dès que le service de suivi sera connecté.</p>
-      <a class="secondary-button route-home" href="/">Retour à l'accueil</a>
-    </section>`;
+  const token = decodeURIComponent(routeMatch[1]);
+  const main = document.querySelector("main");
+  main.replaceChildren();
+  const section = document.createElement("section");
+  section.className = "tracking-card route-placeholder";
+  const heading = document.createElement("div");
+  heading.className = "card-heading";
+  const icon = document.createElement("div");
+  icon.className = "heading-icon";
+  icon.textContent = "⌕";
+  const titleWrap = document.createElement("div");
+  const kicker = document.createElement("span");
+  kicker.className = "section-kicker";
+  kicker.textContent = "SUIVI DE COMMANDE";
+  const title = document.createElement("h2");
+  title.textContent = "Votre suivi Africha Shop";
+  titleWrap.append(kicker, title);
+  heading.append(icon, titleWrap);
+  const loading = document.createElement("p");
+  loading.className = "results-empty";
+  loading.textContent = "Chargement de votre suivi…";
+  const results = document.createElement("div");
+  results.id = "tracking-results";
+  results.className = "tracking-results";
+  const home = document.createElement("a");
+  home.className = "secondary-button route-home";
+  home.href = "/";
+  home.textContent = "Retour à l'accueil";
+  section.append(heading, loading, results, home);
+  main.appendChild(section);
   stopCamera();
+  trackingRequest({ token }).then(orders => {
+    loading.remove();
+    renderTrackingResults(orders, "État de votre commande");
+  }).catch(error => {
+    loading.textContent = error.message || "Lien de suivi invalide ou expiré.";
+    results.remove();
+  });
 }
