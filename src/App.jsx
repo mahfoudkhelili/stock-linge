@@ -3863,7 +3863,6 @@ export default function App() {
     });
     setRfidDemoOrders(mapped);setRfidDemoHistory(history);setRfidDemoLoading(false);
   }
-  useEffect(()=>{if(activePage==='rfid-couloir'&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
   const addRfidUid = (target='stage') => {
     const uid=String(rfidDemoUid||'').trim().toUpperCase().replace(/\\s+/g,'');
     if(!uid){setRfidDemoMessage('أدخل UID الخاص بالـ Tag أولاً.');return;}
@@ -3966,6 +3965,7 @@ export default function App() {
   ];
 
   const isAdmin = user?.profile?.role === 'admin';
+  useEffect(()=>{if(activePage==='rfid-couloir'&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
   const canViewPage = (pageId) => pageId === 'tapis' ? isAdmin : isAdmin || (['sales', 'labels', 'barcode'].includes(pageId) ? pagePermissions[pageId] === true : pagePermissions[pageId] === true || (!navItems?.find?.((item) => item.id === pageId)?.admin && !navItems?.find?.((item) => item.id === pageId)?.adminOnly && pagePermissions[pageId] !== false));
   const normalizeName = (value) =>
     String(value || '')
