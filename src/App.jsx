@@ -742,6 +742,7 @@ export default function App() {
   const rfidNfcAbortRef = useRef(null);
   const [rfidDemoHistory, setRfidDemoHistory] = useState([]);
   const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
+  const [rfidCustomerTrackingOrderId, setRfidCustomerTrackingOrderId] = useState('');
 
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -3912,15 +3913,33 @@ export default function App() {
     const {data,error}=await supabase.rpc('rfid_create_order',{p_client_name:rfidDemoDraft.client.trim(),p_phone:rfidDemoDraft.phone.trim(),p_rug_description:rfidDemoDraft.rug.trim(),p_notes:rfidDemoDraft.notes.trim(),p_tag_uids:rfidDemoDraftTags});
     if(error){setRfidDemoMessage('لم يتم حفظ الطلبية: '+error.message);setRfidDemoLoading(false);return;}
     setRfidDemoDraft({client:'',phone:'',rug:'',notes:''});setRfidDemoDraftTags([]);
+    setRfidCustomerTrackingOrderId(data?.order_id||'');
     const {data: trackingToken,error: trackingError}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:data?.order_id});
     await loadRfidDatabase();
     if(trackingError||!trackingToken){
-      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+'، لكن تعذر إنشاء رابط التتبع: '+(trackingError?.message||'خطأ غير معروف'));
+      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+'، لكن تعذر إنشاء QR. اضغط على «Enregistrer et sauvegarder code QR» لإعادة المحاولة: '+(trackingError?.message||'خطأ غير معروف'));
     } else {
       setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);
-      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+' وإنشاء رابط وQR خاص بها.');
+      setRfidDemoMessage('تم حفظ الطلبية '+(data?.order_code||'')+' وإنشاء رابط وQR خاص بها. يمكنك الآن حفظ صورة QR.');
     }
     setRfidDemoLoading(false);
+  };
+  const retryCreateRfidCustomerQr = async () => {
+    if(!rfidCustomerTrackingOrderId)return;
+    setRfidDemoLoading(true);
+    const {data: trackingToken,error}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:rfidCustomerTrackingOrderId});
+    if(error||!trackingToken){setRfidDemoMessage('تعذر إنشاء QR: '+(error?.message||'لم يرجع الخادم رمز التتبع.'));}
+    else {setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);setRfidDemoMessage('تم إنشاء QR بنجاح. اضغط على «Sauvegarder le code QR» لحفظ الصورة.');}
+    setRfidDemoLoading(false);
+  };
+  const downloadRfidCustomerQr = () => {
+    const target=document.getElementById('rfid-customer-qr');
+    const canvas=target?.querySelector('canvas');
+    const img=target?.querySelector('img');
+    const dataUrl=canvas?.toDataURL('image/png')||img?.src;
+    if(!dataUrl){setRfidDemoMessage('رمز QR لم يجهز بعد. انتظر لحظة ثم أعد المحاولة.');return;}
+    const link=document.createElement('a');link.href=dataUrl;link.download='QR-Suivi-Mon-Tapis.png';document.body.appendChild(link);link.click();link.remove();
+    setRfidDemoMessage('تم تجهيز صورة QR للحفظ على هاتفك.');
   };
   const confirmRfidDemoBatch = async () => {
     if(!rfidDemoBatch.length){setRfidDemoMessage('امسح Tag واحداً على الأقل قبل التأكيد.');return;}
@@ -5254,7 +5273,7 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                {rfidDemoLoading&&<div className="ls-muted" style={{fontSize:12}}>Chargement / synchronisation avec Supabase…</div>}{rfidDemoMessage&&<div className="ls-panel" style={{padding:12,borderLeft:'4px solid var(--ls-accent,#607A9B)'}}>{rfidDemoMessage}</div>}{rfidCustomerTrackingLink&&<div className="ls-panel" style={{padding:16,display:'flex',gap:18,alignItems:'center',flexWrap:'wrap'}}>
+                {rfidDemoLoading&&<div className="ls-muted" style={{fontSize:12}}>Chargement / synchronisation avec Supabase…</div>}{rfidDemoMessage&&<div className="ls-panel" style={{padding:12,borderLeft:'4px solid var(--ls-accent,#607A9B)'}}>{rfidDemoMessage}</div>}{rfidCustomerTrackingOrderId&&!rfidCustomerTrackingLink&&<button type="button" style={styles.button} onClick={retryCreateRfidCustomerQr} disabled={rfidDemoLoading}>{rfidDemoLoading?'Création…':'Enregistrer et sauvegarder code QR'}</button>}{rfidCustomerTrackingLink&&<div className="ls-panel" style={{padding:16,display:'flex',gap:18,alignItems:'center',flexWrap:'wrap'}}>
                   <div id="rfid-customer-qr" style={{width:196,height:196,padding:8,background:'#fff',border:'1px solid var(--ls-border)',borderRadius:10,display:'grid',placeItems:'center'}} aria-label="QR Code de suivi client"></div>
                   <div style={{flex:'1 1 230px',minWidth:0}}>
                     <strong>QR Code de suivi client</strong>
@@ -5263,6 +5282,7 @@ export default function App() {
                     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
                       <button type="button" style={styles.secondary} onClick={()=>navigator.clipboard?.writeText(rfidCustomerTrackingLink).then(()=>setRfidDemoMessage('تم نسخ رابط تتبع الزبون.'))}>نسخ الرابط</button>
                       <button type="button" style={styles.secondary} onClick={()=>window.print()}>طباعة QR</button>
+                      <button type="button" style={styles.button} onClick={downloadRfidCustomerQr}>Sauvegarder le code QR</button>
                       <a href={rfidCustomerTrackingLink} target="_blank" rel="noreferrer" style={{fontSize:12,alignSelf:'center'}}>فتح رابط التتبع ↗</a>
                     </div>
                   </div>
