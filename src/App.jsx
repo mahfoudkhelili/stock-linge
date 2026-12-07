@@ -3914,7 +3914,9 @@ export default function App() {
         controller.abort(); rfidNfcAbortRef.current = null; setRfidNfcScanning(false);
         if (!uid) { setRfidDemoMessage('تم اكتشاف البطاقة، لكن Chrome لم يُرجع UID. قد تكون البطاقة غير متوافقة مع Web NFC أو لا تكشف المعرّف.'); return; }
         if (uid.length < 4 || uid.length > 32) { setRfidDemoMessage('تمت قراءة معرّف، لكن صيغته غير مدعومة حالياً: ' + rawSerial); return; }
-        setRfidDemoUid(uid); addRfidUid(target, uid);
+        setRfidDemoUid(uid);
+        if(target==='registry'){setRfidDemoMessage('تمت قراءة UID. اختر رقم Tag ثم اضغط Enregistrer le lien.');return;}
+        addRfidUid(target, uid);
       };
       reader.onreadingerror = () => setRfidDemoMessage('تم اكتشاف البطاقة لكن تعذرت قراءة سجل NDEF. هذا لا يؤكد إمكانية قراءة UID عبر المتصفح.');
       await reader.scan({signal:controller.signal}); setRfidDemoMessage('قارئ NFC جاهز. قرّب البطاقة من الهاتف.');
@@ -5339,6 +5341,7 @@ export default function App() {
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:9}}>
                     <select style={styles.field} value={rfidDraftTagNumber} onChange={e=>setRfidDraftTagNumber(e.target.value)}><option value="">Choisir le N° Tag</option>{Array.from({length:100},(_,i)=>i+1).map(n=><option key={n} value={n}>Tag {n}</option>)}</select>
                     <input style={styles.field} value={rfidDemoUid} onChange={e=>setRfidDemoUid(e.target.value)} placeholder="UID à associer"/>
+                    <button type="button" style={styles.secondary} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('registry')} disabled={rfidNfcScanning}>{rfidNfcScanning?'Arrêter le scan':'⌁ Scanner NFC'}</button>
                     <button type="button" style={styles.button} disabled={rfidDemoLoading||!rfidDraftTagNumber||!rfidDemoUid.trim()} onClick={async()=>{setRfidDemoLoading(true);const {error}=await supabase.rpc('rfid_set_tag_registry',{p_tag_number:Number(rfidDraftTagNumber),p_uid:rfidDemoUid.trim()});if(error)setRfidDemoMessage('تعذر ربط Tag: '+error.message);else{setRfidDemoMessage('تم ربط Tag '+rfidDraftTagNumber+' بنجاح.');setRfidDemoUid('');setRfidDraftTagNumber('');await loadRfidDatabase();}setRfidDemoLoading(false);}}>Enregistrer le lien</button>
                   </div>
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:7,marginTop:12}}>
