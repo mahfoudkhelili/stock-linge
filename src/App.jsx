@@ -741,6 +741,8 @@ export default function App() {
   const [rfidNfcScanning, setRfidNfcScanning] = useState(false);
   const rfidNfcAbortRef = useRef(null);
   const [rfidDemoHistory, setRfidDemoHistory] = useState([]);
+  const [rfidStatsOpen, setRfidStatsOpen] = useState(false);
+  const [rfidStatsDetail, setRfidStatsDetail] = useState('');
   const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
   const [rfidCustomerTrackingOrderId, setRfidCustomerTrackingOrderId] = useState('');
 
@@ -3843,7 +3845,14 @@ export default function App() {
 
 
   const rfidStageNames = ['Création de la commande','Envoyé à l’atelier','Retour au magasin','Libération du tag'];
-  const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, orderId:order.dbId, client:order.client, rug:order.rug})));
+  const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, orderId:order.dbId, orderCode:order.id, client:order.client, phone:order.phone, rug:order.rug, orderCreatedAt:order.createdAt})));
+  const rfidStatsDefinitions = [
+    {id:'orders',label:'Commandes',value:rfidDemoOrders.length,icon:'▤'},
+    {id:'tags',label:'Tags enregistrés',value:rfidAllTags.length,icon:'◉'},
+    {id:'atelier',label:'À l’atelier',value:rfidAllTags.filter(tag=>tag.status===2).length,icon:'⇧'},
+    {id:'store',label:'Prêts au magasin',value:rfidAllTags.filter(tag=>tag.status===3).length,icon:'✓'},
+    {id:'released',label:'Tags libérés',value:rfidAllTags.filter(tag=>tag.status===4).length,icon:'↻'}
+  ];
   async function loadRfidDatabase() {
     setRfidDemoLoading(true);
     const [ordersResult,tagsResult,historyResult] = await Promise.all([
@@ -5201,22 +5210,29 @@ export default function App() {
             {activePage === 'rfid-couloir' && isAdmin && (
               <section style={{display:'grid',gap:14}}>
                 <div className="ls-panel" style={{padding:16}}>
-                  <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-                    <div><h2 style={{margin:'0 0 5px'}}>Suivie Couloir Moquette</h2><div className="ls-muted">Suivi des tapis entre le magasin et l’atelier de couture</div></div>
-                    <span style={{fontSize:12,fontWeight:700,padding:'7px 10px',borderRadius:20,background:'rgba(96,122,155,.13)',color:'var(--ls-accent,#607A9B)'}}>BASE DE DONNÉES CONNECTÉE</span>
-                  </div>
-                  <div style={{marginTop:12,padding:11,borderRadius:10,background:'rgba(217,150,35,.10)',border:'1px solid rgba(217,150,35,.28)',fontSize:13}}>
-                    الطلبيات وحركات Tags تُحفظ الآن في Supabase. في هذه النسخة أدخل UID يدوياً لمحاكاة قراءة NFC؛ الربط مع قارئ الهاتف الفعلي يأتي في خطوة مستقلة.
-                  </div>
+                  <h2 style={{margin:0}}>Suivie Couloir Moquette</h2>
                 </div>
-                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
-                  {[
-                    ['Commandes',rfidDemoOrders.length,'▤'],
-                    ['Tags enregistrés',rfidAllTags.length,'◉'],
-                    ['À l’atelier',rfidAllTags.filter(t=>t.status===2).length,'⇧'],
-                    ['Prêts au magasin',rfidAllTags.filter(t=>t.status===3).length,'✓'],
-                    ['Tags libérés',rfidAllTags.filter(t=>t.status===4).length,'↻']
-                  ].map(([label,value,icon])=><div key={label} className="ls-panel" style={{padding:14}}><div className="ls-muted" style={{fontSize:12}}>{label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{icon}</span></div></div>)}
+                <div className="ls-panel" style={{padding:14}}>
+                  <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
+                    <strong>Statestiques</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
+                  </button>
+                  {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
+                    {rfidStatsDefinitions.map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
+                      <div className="ls-muted" style={{fontSize:12}}>{item.label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{item.value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{item.icon}</span></div>
+                    </button>)}
+                  </div>}
+                  {rfidStatsOpen && rfidStatsDetail && (()=>{
+                    const selected=rfidStatsDefinitions.find(item=>item.id===rfidStatsDetail);
+                    const ordersView=rfidStatsDetail==='orders';
+                    const tags=rfidStatsDetail==='tags'?rfidAllTags:rfidAllTags.filter(tag=>rfidStatsDetail==='atelier'?tag.status===2:rfidStatsDetail==='store'?tag.status===3:tag.status===4);
+                    return <div style={{marginTop:12}}>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{selected?.value||0} résultat(s)</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>Retour aux statistiques</button></div>
+                      <div style={{overflowX:'auto'}}><table className="ls-table"><thead>{ordersView?<tr>{['Commande','Client','Téléphone','Moquette','Tags','Dernière activité'].map(label=><th key={label} style={styles.th}>{label}</th>)}</tr>:<tr>{['UID du Tag','Commande','Client','Téléphone','Moquette','État actuel','Historique des mouvements','Dernière mise à jour'].map(label=><th key={label} style={styles.th}>{label}</th>)}</tr>}</thead><tbody>
+                        {ordersView?rfidDemoOrders.map(order=>{const latest=order.tags.flatMap(tag=>tag.history||[]).sort((a,b)=>new Date(b.at)-new Date(a.at))[0];return <tr key={order.dbId}><td style={styles.td}>{order.id}</td><td style={styles.td}>{order.client||'—'}</td><td style={styles.td}>{order.phone||'—'}</td><td style={styles.td}>{order.rug||'—'}</td><td style={styles.td}>{order.tags.length}</td><td style={styles.td}>{latest?new Date(latest.at).toLocaleString('fr-FR'):'—'}</td></tr>;}) : tags.map(tag=>{const history=(tag.history||[]).slice().sort((a,b)=>new Date(a.at)-new Date(b.at));const latest=history[history.length-1];return <tr key={tag.uid}><td style={{...styles.td,fontFamily:'monospace'}}>{tag.uid}</td><td style={styles.td}>{tag.orderCode||'—'}</td><td style={styles.td}>{tag.client||'—'}</td><td style={styles.td}>{tag.phone||'—'}</td><td style={styles.td}>{tag.rug||'—'}</td><td style={styles.td}>{['','Créé','À l’atelier','Prêt au magasin','Libéré'][tag.status]||'—'}</td><td style={{...styles.td,minWidth:220}}>{history.length?history.map(event=>`${rfidStageNames[event.stage-1]||'Étape '+event.stage} · ${new Date(event.at).toLocaleString('fr-FR')}`).join(' → '):'—'}</td><td style={styles.td}>{latest?new Date(latest.at).toLocaleString('fr-FR'):'—'}</td></tr>;})}
+                        {((ordersView&&!rfidDemoOrders.length)||(!ordersView&&!tags.length))&&<tr><td style={styles.td} colSpan={ordersView?6:8}><span className="ls-muted">لا توجد بيانات في هذه الفئة حالياً.</span></td></tr>}
+                      </tbody></table></div>
+                    </div>;
+                  })()}
                 </div>
                 <div className="ls-panel" style={{padding:14}}>
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:8}}>
