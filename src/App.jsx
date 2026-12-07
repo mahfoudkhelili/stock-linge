@@ -5299,6 +5299,13 @@ export default function App() {
                       <button type="button" style={styles.button} onClick={()=>addRfidUid('stage')}>＋ Ajouter au lot</button>
                       <button type="button" style={styles.secondary} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('stage')} disabled={rfidNfcScanning}>{rfidNfcScanning?'Arrêter le scan':'⌁ Scanner NFC'}</button>
                     </div>
+                    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:9}}>
+                      <select style={{...styles.field,flex:'1 1 240px'}} value={rfidStageChoice} onChange={e=>setRfidStageChoice(e.target.value)}>
+                        <option value="">Ou choisir un Tag de la liste</option>
+                        {rfidAllTags.filter(tag=>tag.status===rfidDemoStage-1).map(tag=><option key={tag.uid} value={tag.uid}>N° {tag.tagNumber??'—'} · {tag.model||'Sans modèle'} · {tag.client||''}</option>)}
+                      </select>
+                      <button type="button" style={styles.secondary} disabled={!rfidStageChoice} onClick={()=>{addRfidUid('stage',rfidStageChoice);setRfidStageChoice('');}}>Ajouter le Tag sélectionné</button>
+                    </div>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:16,flexWrap:'wrap'}}><strong>Lot en attente de confirmation</strong><span style={{fontSize:13,fontWeight:700,color:'var(--ls-accent,#607A9B)'}}>{rfidDemoBatch.length} Tag(s)</span></div>
                     <div style={{overflowX:'auto',marginTop:9}}>
                       <table className="ls-table"><thead><tr>{['N° Tag','Client','Modèle','Action'].map(x=><th key={x} style={styles.th}>{x}</th>)}</tr></thead><tbody>
