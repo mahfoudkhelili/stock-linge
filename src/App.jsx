@@ -736,6 +736,7 @@ export default function App() {
   const [rfidDemoDraftTags, setRfidDemoDraftTags] = useState([]);
   const [rfidTagRegistry, setRfidTagRegistry] = useState([]);
   const [rfidDraftTagNumber, setRfidDraftTagNumber] = useState('');
+  const [rfidRegistryTagNumber, setRfidRegistryTagNumber] = useState('');
   const [rfidDraftModel, setRfidDraftModel] = useState('');
   const [rfidStageChoice, setRfidStageChoice] = useState('');
   const [rfidDemoUid, setRfidDemoUid] = useState('');
@@ -3868,6 +3869,7 @@ export default function App() {
     const error=ordersResult.error||historyResult.error||registryResult.error;
     if(error){setRfidDemoMessage('تعذر تحميل بيانات RFID من قاعدة البيانات: '+error.message);setRfidDemoLoading(false);return;}
     setRfidTagRegistry(registryResult.data||[]);
+    setRfidRegistryTagNumber(current=>current || String((registryResult.data||[]).find(item=>!item.uid)?.tag_number || 1));
     const orders=ordersResult.data||[],history=historyResult.data||[];
     const mapped=orders.map(order=>{
       const orderEvents=history.filter(event=>event.order_id===order.id);
@@ -5337,15 +5339,38 @@ export default function App() {
                 </div>}
                 <div className="ls-panel" style={{padding:16}}>
                   <h3 style={{marginTop:0}}>Associer les Tags</h3>
-                  <p className="ls-muted" style={{fontSize:13}}>اربط كل رقم Tag ثابت (1 إلى 100) بالـ UID الخاص بالشريحة. الـ UID يبقى مخفياً في بقية الصفحة.</p>
-                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:9}}>
-                    <select style={styles.field} value={rfidDraftTagNumber} onChange={e=>setRfidDraftTagNumber(e.target.value)}><option value="">Choisir le N° Tag</option>{Array.from({length:100},(_,i)=>i+1).map(n=><option key={n} value={n}>Tag {n}</option>)}</select>
-                    <input style={styles.field} value={rfidDemoUid} onChange={e=>setRfidDemoUid(e.target.value)} placeholder="UID à associer"/>
-                    <button type="button" style={styles.secondary} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('registry')} disabled={rfidNfcScanning}>{rfidNfcScanning?'Arrêter le scan':'⌁ Scanner NFC'}</button>
-                    <button type="button" style={styles.button} disabled={rfidDemoLoading||!rfidDraftTagNumber||!rfidDemoUid.trim()} onClick={async()=>{setRfidDemoLoading(true);const {error}=await supabase.rpc('rfid_set_tag_registry',{p_tag_number:Number(rfidDraftTagNumber),p_uid:rfidDemoUid.trim()});if(error)setRfidDemoMessage('تعذر ربط Tag: '+error.message);else{setRfidDemoMessage('تم ربط Tag '+rfidDraftTagNumber+' بنجاح.');setRfidDemoUid('');setRfidDraftTagNumber('');await loadRfidDatabase();}setRfidDemoLoading(false);}}>Enregistrer le lien</button>
+                  <p className="ls-muted" style={{fontSize:13}}>1) اختر رقم Tag حرّ. 2) قرّب الشريحة للهاتف. 3) اضغط حفظ الربط. ينتقل الاختيار تلقائياً إلى الرقم الحر التالي.</p>
+                  <div style={{padding:12,border:'1px solid var(--ls-border)',borderRadius:12,marginBottom:12}}>
+                    <div style={{fontWeight:700,marginBottom:8}}>الرقم المختار: <span style={{color:'var(--ls-primary)'}}>Tag {rfidRegistryTagNumber || '—'}</span></div>
+                    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8}}>
+                      <input style={styles.field} value={rfidDemoUid} onChange={e=>setRfidDemoUid(e.target.value)} placeholder="UID lu (ou saisie manuelle)"/>
+                      <button type="button" style={styles.secondary} onClick={()=>rfidNfcScanning?stopRfidNfcScan():scanRfidNfc('registry')} disabled={rfidDemoLoading}>{rfidNfcScanning?'Arrêter le scan':'⌁ Lire la puce NFC'}</button>
+                      <button type="button" style={styles.button} disabled={rfidDemoLoading||!rfidRegistryTagNumber||!rfidDemoUid.trim()} onClick={async()=>{
+                        const selectedNumber=Number(rfidRegistryTagNumber);
+                        setRfidDemoLoading(true);
+                        const {error}=await supabase.rpc('rfid_set_tag_registry',{p_tag_number:selectedNumber,p_uid:rfidDemoUid.trim()});
+                        if(error)setRfidDemoMessage('تعذر ربط Tag: '+error.message);
+                        else{
+                          const nextFree=Array.from({length:100},(_,i)=>i+1).find(n=>n!==selectedNumber&&!rfidTagRegistry.some(item=>Number(item.tag_number)===n&&item.uid));
+                          setRfidDemoMessage('تم ربط Tag '+selectedNumber+' بنجاح. يمكنك قراءة الشريحة التالية.');
+                          setRfidDemoUid('');
+                          setRfidRegistryTagNumber(String(nextFree || selectedNumber));
+                          await loadRfidDatabase();
+                        }
+                        setRfidDemoLoading(false);
+                      }}>{rfidDemoLoading?'Enregistrement...':'Enregistrer le lien'}</button>
+                    </div>
                   </div>
-                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:7,marginTop:12}}>
-                    {Array.from({length:100},(_,i)=>i+1).map(n=>{const item=rfidTagRegistry.find(x=>Number(x.tag_number)===n);return <div key={n} style={{padding:'7px 9px',border:'1px solid var(--ls-border)',borderRadius:8,fontSize:12,display:'flex',justifyContent:'space-between',gap:6}}><strong>Tag {n}</strong><span className="ls-muted">{item?.uid?'Associé':'Libre'}</span></div>;})}
+                  <div style={{fontWeight:700,fontSize:13,marginBottom:8}}>اختر الرقم من القائمة — Associé يعني مربوط، Libre يعني متاح</div>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(88px,1fr))',gap:7}}>
+                    {Array.from({length:100},(_,i)=>i+1).map(n=>{
+                      const item=rfidTagRegistry.find(x=>Number(x.tag_number)===n);
+                      const associated=Boolean(item?.uid);
+                      const selected=Number(rfidRegistryTagNumber)===n;
+                      return <button key={n} type="button" disabled={associated||rfidDemoLoading} onClick={()=>{setRfidRegistryTagNumber(String(n));setRfidDemoUid('');setRfidDemoMessage('');}} style={{padding:'9px 6px',border:selected?'2px solid var(--ls-primary)':'1px solid var(--ls-border)',borderRadius:9,background:selected?'var(--ls-soft, rgba(59,130,246,.10))':'transparent',color:'inherit',fontSize:12,cursor:associated?'default':'pointer',opacity:associated?.72:1}}>
+                        <strong style={{display:'block'}}>Tag {n}</strong><span className="ls-muted">{associated?'Associé':'Libre'}</span>
+                      </button>;
+                    })}
                   </div>
                 </div>
               </section>
