@@ -3998,15 +3998,45 @@ export default function App() {
     setRfidDemoLoading(false);
   };
   const openRfidOrderQr = async (order) => {
-    if(!window.confirm('إعادة إنشاء QR ستُبطل الرمز القديم الذي قد يكون عند الزبون. هل تريد المتابعة؟'))return;
     setRfidCustomerTrackingOrderId(order.dbId);
     setRfidQrOrderLabel(order.id);
-    setRfidCustomerTrackingLink('');
-    setRfidDemoMessage('تنبيه: إعادة إنشاء QR تولّد رابطاً جديداً وتُبطل الرابط القديم. استعملها إذا فقدت الرمز أو لم تعد تملك نسخته.');
     setRfidDemoLoading(true);
-    const {data: trackingToken,error}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:order.dbId});
-    if(error||!trackingToken){setRfidDemoMessage('تعذر إنشاء QR: '+(error?.message||'لم يرجع الخادم رمز التتبع.'));}
-    else {setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);setRfidDemoMessage('تم إنشاء QR للطلبية '+order.id+'. الرابط السابق لم يعد صالحاً.');}
+    setRfidDemoMessage('');
+    const {data: trackingToken,error}=await supabase.rpc('rfid_get_customer_tracking_token',{p_order_id:order.dbId});
+    if(!error&&trackingToken){
+      setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);
+      setRfidDemoMessage('تم عرض نفس QR الأصلي للطلبية '+order.id+' دون تغيير الرابط.');
+      setRfidDemoLoading(false);
+      return;
+    }
+    const isLegacyToken=String(error?.message||'').includes('QR_LEGACY_NOT_RECOVERABLE');
+    if(isLegacyToken){
+      const shouldCreate=window.confirm('هذا QR قديم ولا يمكن استرجاع صورته من قاعدة البيانات، لكن الرمز القديم يبقى صالحاً. هل تريد إنشاء QR جديد؟ سيُبطل الرمز القديم عند الزبون.');
+      if(shouldCreate){
+        const {data:newToken,error:createError}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:order.dbId});
+        if(createError||!newToken) setRfidDemoMessage('تعذر إنشاء QR جديد: '+(createError?.message||'خطأ غير معروف.'));
+        else {
+          setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+newToken);
+          setRfidDemoMessage('تم إنشاء QR جديد للطلبية '+order.id+'. الرمز القديم لم يعد صالحاً.');
+        }
+      } else {
+        setRfidDemoMessage('تم إلغاء العملية. لم يتم تغيير QR القديم وما زال صالحاً عند الزبون.');
+      }
+    } else {
+      setRfidDemoMessage('تعذر استرجاع QR: '+(error?.message||'لم يرجع الخادم رمز التتبع.'));
+    }
+    setRfidDemoLoading(false);
+  };
+  const renewRfidCustomerQr = async () => {
+    if(!rfidCustomerTrackingOrderId)return;
+    if(!window.confirm('تجديد QR سيُبطل الرمز القديم الذي قد يكون عند الزبون. هل تريد إنشاء رابط جديد؟'))return;
+    setRfidDemoLoading(true);
+    const {data:trackingToken,error}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:rfidCustomerTrackingOrderId});
+    if(error||!trackingToken) setRfidDemoMessage('تعذر تجديد QR: '+(error?.message||'خطأ غير معروف.'));
+    else {
+      setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);
+      setRfidDemoMessage('تم تجديد QR. الرابط السابق لم يعد صالحاً.');
+    }
     setRfidDemoLoading(false);
   };
   const downloadRfidCustomerQr = () => {
@@ -5300,7 +5330,7 @@ export default function App() {
                 </div>}
                 {rfidCustomerTrackingLink && <div className="ls-panel" style={{padding:16,display:'flex',gap:18,alignItems:'center',flexWrap:'wrap',border:'2px solid var(--ls-accent,#607A9B)'}}>
                   <div id="rfid-customer-qr-active" style={{width:196,height:196,padding:8,background:'#fff',border:'1px solid var(--ls-border)',borderRadius:10,display:'grid',placeItems:'center'}} aria-label="QR Code de suivi client"></div>
-                  <div style={{flex:'1 1 230px',minWidth:0}}><strong>QR Code · {rfidQrOrderLabel || 'Commande'}</strong><p className="ls-muted" style={{fontSize:12}}>هذا هو QR الحالي الذي أنشأته للتو. احتفظ به أو اطبعه.</p><input readOnly value={rfidCustomerTrackingLink} style={{...styles.field,width:'100%',fontSize:11,marginBottom:8}}/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>navigator.clipboard?.writeText(rfidCustomerTrackingLink)}>نسخ الرابط</button><button type="button" style={styles.secondary} onClick={()=>window.print()}>طباعة QR</button><button type="button" style={styles.button} onClick={downloadRfidCustomerQr}>حفظ صورة QR</button><button type="button" style={styles.secondary} onClick={()=>{setRfidCustomerTrackingLink('');setRfidCustomerTrackingOrderId('');setRfidQrOrderLabel('');}}>إغلاق</button></div></div>
+                  <div style={{flex:'1 1 230px',minWidth:0}}><strong>QR Code · {rfidQrOrderLabel || 'Commande'}</strong><p className="ls-muted" style={{fontSize:12}}>هذا هو QR الحالي الذي أنشأته للتو. احتفظ به أو اطبعه.</p><input readOnly value={rfidCustomerTrackingLink} style={{...styles.field,width:'100%',fontSize:11,marginBottom:8}}/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>navigator.clipboard?.writeText(rfidCustomerTrackingLink)}>نسخ الرابط</button><button type="button" style={styles.secondary} onClick={()=>window.print()}>طباعة QR</button><button type="button" style={styles.button} onClick={downloadRfidCustomerQr}>حفظ صورة QR</button><button type="button" style={styles.secondary} onClick={renewRfidCustomerQr} disabled={rfidDemoLoading}>Renouveler QR</button><button type="button" style={styles.secondary} onClick={()=>{setRfidCustomerTrackingLink('');setRfidCustomerTrackingOrderId('');setRfidQrOrderLabel('');}}>إغلاق</button></div></div>
                 </div>}
                 <div className="ls-panel" style={{padding:14}}>
                   <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
