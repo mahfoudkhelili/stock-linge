@@ -751,6 +751,8 @@ export default function App() {
   const [rfidEditingOrder, setRfidEditingOrder] = useState(null);
   const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
   const [rfidCustomerTrackingOrderId, setRfidCustomerTrackingOrderId] = useState('');
+  const [rfidOrdersSearch, setRfidOrdersSearch] = useState('');
+  const [rfidQrOrderLabel, setRfidQrOrderLabel] = useState('');
 
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -3855,7 +3857,8 @@ export default function App() {
   const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, tagNumber:rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number||null, orderId:order.dbId, orderCode:order.id, client:order.client, phone:order.phone, phone2:order.phone2, rug:order.rug, orderCreatedAt:order.createdAt})));
   const rfidStatsDefinitions = [
     {id:'orders',label:'Commandes',value:rfidDemoOrders.length,icon:'▤'},
-    {id:'tags',label:'Tags enregistrés',value:rfidAllTags.length,icon:'◉'},
+    {id:'tags',label:'Tags liés aux commandes',value:rfidAllTags.length,icon:'◉'},
+    {id:'registry',label:'Tags enregistrés',value:rfidTagRegistry.filter(item=>item.uid).length,icon:'▣'},
     {id:'atelier',label:'À l’atelier',value:rfidAllTags.filter(tag=>tag.status===2).length,icon:'⇧'},
     {id:'store',label:'Prêts au magasin',value:rfidAllTags.filter(tag=>tag.status===3).length,icon:'✓'},
     {id:'released',label:'Tags libérés',value:rfidAllTags.filter(tag=>tag.status===4).length,icon:'↻'}
@@ -3994,8 +3997,19 @@ export default function App() {
     else {setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);setRfidDemoMessage('تم إنشاء QR بنجاح. اضغط على «Sauvegarder le code QR» لحفظ الصورة.');}
     setRfidDemoLoading(false);
   };
+  const openRfidOrderQr = async (order) => {
+    setRfidCustomerTrackingOrderId(order.dbId);
+    setRfidQrOrderLabel(order.id);
+    setRfidCustomerTrackingLink('');
+    setRfidDemoMessage('تنبيه: إعادة إنشاء QR تولّد رابطاً جديداً وتُبطل الرابط القديم. استعملها إذا فقدت الرمز أو لم تعد تملك نسخته.');
+    setRfidDemoLoading(true);
+    const {data: trackingToken,error}=await supabase.rpc('rfid_create_customer_tracking_token',{p_order_id:order.dbId});
+    if(error||!trackingToken){setRfidDemoMessage('تعذر إنشاء QR: '+(error?.message||'لم يرجع الخادم رمز التتبع.'));}
+    else {setRfidCustomerTrackingLink('https://suivimontapis.vercel.app/t/'+trackingToken);setRfidDemoMessage('تم إنشاء QR للطلبية '+order.id+'. الرابط السابق لم يعد صالحاً.');}
+    setRfidDemoLoading(false);
+  };
   const downloadRfidCustomerQr = () => {
-    const target=document.getElementById('rfid-customer-qr');
+    const target=document.getElementById('rfid-customer-qr-active') || document.getElementById('rfid-customer-qr');
     const canvas=target?.querySelector('canvas');
     const img=target?.querySelector('img');
     const dataUrl=canvas?.toDataURL('image/png')||img?.src;
@@ -4086,7 +4100,7 @@ export default function App() {
   useEffect(()=>{if(activePage==='rfid-couloir'&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
   useEffect(()=>{
     if(!rfidCustomerTrackingLink)return;
-    const target=document.getElementById('rfid-customer-qr');
+    const target=document.getElementById('rfid-customer-qr-active') || document.getElementById('rfid-customer-qr');
     if(!target)return;
     target.innerHTML='';
     if(window.QRCode){
@@ -5283,6 +5297,10 @@ export default function App() {
                     <div style={{display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap',marginTop:14}}><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>Annuler</button><button type="button" style={styles.button} onClick={saveRfidOrderEdits} disabled={rfidDemoLoading}>{rfidDemoLoading?'Enregistrement…':'Enregistrer les modifications'}</button></div>
                   </div>
                 </div>}
+                {rfidCustomerTrackingLink && <div className="ls-panel" style={{padding:16,display:'flex',gap:18,alignItems:'center',flexWrap:'wrap',border:'2px solid var(--ls-accent,#607A9B)'}}>
+                  <div id="rfid-customer-qr-active" style={{width:196,height:196,padding:8,background:'#fff',border:'1px solid var(--ls-border)',borderRadius:10,display:'grid',placeItems:'center'}} aria-label="QR Code de suivi client"></div>
+                  <div style={{flex:'1 1 230px',minWidth:0}}><strong>QR Code · {rfidQrOrderLabel || 'Commande'}</strong><p className="ls-muted" style={{fontSize:12}}>هذا هو QR الحالي الذي أنشأته للتو. احتفظ به أو اطبعه.</p><input readOnly value={rfidCustomerTrackingLink} style={{...styles.field,width:'100%',fontSize:11,marginBottom:8}}/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>navigator.clipboard?.writeText(rfidCustomerTrackingLink)}>نسخ الرابط</button><button type="button" style={styles.secondary} onClick={()=>window.print()}>طباعة QR</button><button type="button" style={styles.button} onClick={downloadRfidCustomerQr}>حفظ صورة QR</button><button type="button" style={styles.secondary} onClick={()=>{setRfidCustomerTrackingLink('');setRfidCustomerTrackingOrderId('');setRfidQrOrderLabel('');}}>إغلاق</button></div></div>
+                </div>}
                 <div className="ls-panel" style={{padding:14}}>
                   <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
                     <strong>Statestiques</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
@@ -5307,8 +5325,9 @@ export default function App() {
                         .ls-dark .rfid-stats-table td{color:#e7edf4}
                       `}</style>
                       {rfidStatsDetail==='orders' ? (
+                        <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : commande, client, téléphone, Tag, modèle…" /></div>
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:720}}><thead><tr>{['N° Commande','Client','Téléphone','Moquette / Désignation','Tags / Modèles','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {rfidDemoOrders.map(order=><tr key={order.dbId}><td><strong>{order.id}</strong></td><td>{order.client||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td><td><button type="button" style={styles.secondary} onClick={()=>openRfidOrderEditor(order)}>Modifier</button></td></tr>)}
+                          {rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);}).map(order=><tr key={order.dbId}><td><strong>{order.id}</strong></td><td>{order.client||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>openRfidOrderQr(order)}>Afficher QR</button><button type="button" style={styles.secondary} onClick={()=>openRfidOrderEditor(order)}>Modifier</button></div></td></tr>)}
                           {!rfidDemoOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مسجلة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : (
