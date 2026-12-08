@@ -5339,7 +5339,7 @@ export default function App() {
                 </div>}
                 <div className="ls-panel" style={{padding:16}}>
                   <h3 style={{marginTop:0}}>Associer les Tags</h3>
-                  <p className="ls-muted" style={{fontSize:13}}>1) اختر رقم Tag حرّ. 2) قرّب الشريحة للهاتف. 3) اضغط حفظ الربط. ينتقل الاختيار تلقائياً إلى الرقم الحر التالي.</p>
+                  <p className="ls-muted" style={{fontSize:13}}>الموقع يختار أول رقم Tag حرّ تلقائياً. قرّب الشريحة للهاتف ثم اضغط Enregistrer le lien؛ ينتقل بعدها مباشرة إلى الرقم الحر التالي.</p>
                   <div style={{padding:12,border:'1px solid var(--ls-border)',borderRadius:12,marginBottom:12}}>
                     <div style={{fontWeight:700,marginBottom:8}}>الرقم المختار: <span style={{color:'var(--ls-primary)'}}>Tag {rfidRegistryTagNumber || '—'}</span></div>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8}}>
@@ -5360,17 +5360,6 @@ export default function App() {
                         setRfidDemoLoading(false);
                       }}>{rfidDemoLoading?'Enregistrement...':'Enregistrer le lien'}</button>
                     </div>
-                  </div>
-                  <div style={{fontWeight:700,fontSize:13,marginBottom:8}}>اختر الرقم من القائمة — Associé يعني مربوط، Libre يعني متاح</div>
-                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(88px,1fr))',gap:7}}>
-                    {Array.from({length:100},(_,i)=>i+1).map(n=>{
-                      const item=rfidTagRegistry.find(x=>Number(x.tag_number)===n);
-                      const associated=Boolean(item?.uid);
-                      const selected=Number(rfidRegistryTagNumber)===n;
-                      return <button key={n} type="button" disabled={associated||rfidDemoLoading} onClick={()=>{setRfidRegistryTagNumber(String(n));setRfidDemoUid('');setRfidDemoMessage('');}} style={{padding:'9px 6px',border:selected?'2px solid var(--ls-primary)':'1px solid var(--ls-border)',borderRadius:9,background:selected?'var(--ls-soft, rgba(59,130,246,.10))':'transparent',color:'inherit',fontSize:12,cursor:associated?'default':'pointer',opacity:associated?.72:1}}>
-                        <strong style={{display:'block'}}>Tag {n}</strong><span className="ls-muted">{associated?'Associé':'Libre'}</span>
-                      </button>;
-                    })}
                   </div>
                 </div>
               </section>
