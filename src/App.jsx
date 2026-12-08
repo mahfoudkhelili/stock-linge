@@ -3973,7 +3973,7 @@ export default function App() {
       p_phone:rfidEditingOrder.phone.trim(),
       p_phone2:rfidEditingOrder.phone2.trim(),
       p_rug_description:rfidEditingOrder.rug.trim(),
-      p_notes:rfidEditingOrder.notes.trim(),
+      p_notes:String(rfidEditingOrder.notes||'').trim(),
       p_tags:rfidEditingOrder.tags.map(tag=>({uid:tag.uid,model:String(tag.model||'').trim()}))
     });
     if(error){
