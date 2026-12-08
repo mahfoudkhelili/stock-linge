@@ -3998,6 +3998,7 @@ export default function App() {
     setRfidDemoLoading(false);
   };
   const openRfidOrderQr = async (order) => {
+    if(!window.confirm('إعادة إنشاء QR ستُبطل الرمز القديم الذي قد يكون عند الزبون. هل تريد المتابعة؟'))return;
     setRfidCustomerTrackingOrderId(order.dbId);
     setRfidQrOrderLabel(order.id);
     setRfidCustomerTrackingLink('');
@@ -5315,7 +5316,7 @@ export default function App() {
                     const tags=rfidStatsDetail==='tags'||rfidStatsDetail==='orders'?rfidAllTags:rfidAllTags.filter(tag=>rfidStatsDetail==='atelier'?tag.status===2:rfidStatsDetail==='store'?tag.status===3:tag.status===4);
                     const storeView=rfidStatsDetail==='store';
                     return <div style={{marginTop:12}}>
-                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{tags.length} Tag(s)</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>Retour aux statistiques</button></div>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{rfidStatsDetail==='orders'?rfidDemoOrders.length+' commande(s)':rfidStatsDetail==='registry'?rfidTagRegistry.filter(item=>item.uid).length+' Tag(s) avec UID':tags.length+' Tag(s)'}</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>Retour aux statistiques</button></div>
                       <style>{`
                         .rfid-stats-scroll{width:100%;overflow:auto;border:1px solid var(--ls-border,#d7e0e9);border-radius:12px;background:var(--ls-card,#fff)}
                         .rfid-stats-table{width:100%;min-width:340px;border-collapse:separate;border-spacing:0;font-size:13px}
@@ -5324,7 +5325,12 @@ export default function App() {
                         .rfid-stats-table tbody tr:nth-child(even){background:rgba(96,122,155,.055)}
                         .ls-dark .rfid-stats-table td{color:#e7edf4}
                       `}</style>
-                      {rfidStatsDetail==='orders' ? (
+                      {rfidStatsDetail==='registry' ? (
+                        <div className="rfid-stats-scroll"><table className="rfid-stats-table"><thead><tr>{['N° Tag','État','Modèle','Commande','Client'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                          {rfidTagRegistry.filter(item=>item.uid).map(item=>{const linked=rfidAllTags.find(tag=>String(tag.uid).toUpperCase()===String(item.uid).toUpperCase()&&tag.status!==4);return <tr key={item.tag_number}><td><strong>Tag {item.tag_number}</strong></td><td>{linked?'مرتبط بطلبية':'حرّ / غير مرتبط'}</td><td>{linked?.model||'—'}</td><td>{linked?.orderCode||'—'}</td><td>{linked?.client||'—'}</td></tr>;})}
+                          {!rfidTagRegistry.some(item=>item.uid)&&<tr><td colSpan={5} style={{textAlign:'center',padding:24}}>لا توجد Tags مسجلة حالياً.</td></tr>}
+                        </tbody></table></div>
+                      ) : rfidStatsDetail==='orders' ? (
                         <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : commande, client, téléphone, Tag, modèle…" /></div>
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:720}}><thead><tr>{['N° Commande','Client','Téléphone','Moquette / Désignation','Tags / Modèles','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);}).map(order=><tr key={order.dbId}><td><strong>{order.id}</strong></td><td>{order.client||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>openRfidOrderQr(order)}>Afficher QR</button><button type="button" style={styles.secondary} onClick={()=>openRfidOrderEditor(order)}>Modifier</button></div></td></tr>)}
