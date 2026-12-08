@@ -5331,11 +5331,13 @@ export default function App() {
                           {!rfidTagRegistry.some(item=>item.uid)&&<tr><td colSpan={5} style={{textAlign:'center',padding:24}}>لا توجد Tags مسجلة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : rfidStatsDetail==='orders' ? (
+                        <>
                         <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : commande, client, téléphone, Tag, modèle…" /></div>
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:720}}><thead><tr>{['N° Commande','Client','Téléphone','Moquette / Désignation','Tags / Modèles','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);}).map(order=><tr key={order.dbId}><td><strong>{order.id}</strong></td><td>{order.client||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>openRfidOrderQr(order)}>Afficher QR</button><button type="button" style={styles.secondary} onClick={()=>openRfidOrderEditor(order)}>Modifier</button></div></td></tr>)}
                           {!rfidDemoOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مسجلة حالياً.</td></tr>}
                         </tbody></table></div>
+                        </>
                       ) : (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table"><thead><tr>{['N° Tag','Modèle',...(storeView?['Client','Téléphone']:[])].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {tags.map(tag=><tr key={tag.uid}><td><strong>{tag.tagNumber??'—'}</strong></td><td>{tag.model||'—'}</td>{storeView&&<><td>{tag.client||'—'}</td><td>{tag.phone||'—'}{tag.phone2?<div className="ls-muted" style={{fontSize:11}}>{tag.phone2}</div>:null}</td></>}</tr>)}
