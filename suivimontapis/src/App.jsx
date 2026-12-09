@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
-const TRACK_URL = 'https://qmflsdfkhlsmaezheoth.supabase.co/functions/v1/customer-track';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://qmflsdfkhlsmaezheoth.supabase.co';
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const TRACK_URL = SUPABASE_URL + '/functions/v1/customer-track';
 
 function formatDate(value) {
   if (!value) return '—';
@@ -82,7 +84,7 @@ export default function App() {
     try {
       const response = await fetch(TRACK_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(SUPABASE_KEY ? { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY } : {}) },
         body: JSON.stringify(payload)
       });
       const result = await response.json();
