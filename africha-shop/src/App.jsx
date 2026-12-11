@@ -48,7 +48,7 @@ function Customer({ onTrack }) {
     } catch(e) { setError(e.message || 'لم نتمكن من تسجيل الطلبية.'); }
     finally { setBusy(false); }
   }
-  if (result) return <section className="success-panel"><div className="success-icon">✓</div><h2>تم إرسال طلبك بنجاح</h2><p>احتفظ برابط التتبع التالي للعودة إلى حالة الطلبية في أي وقت.</p><div className="tracking-code">{result.order_code}</div><button className="primary" onClick={()=>onTrack(result.tracking_token)}>متابعة الطلبية</button><button className="quiet" onClick={()=>{setResult(null);setForm({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],notes:''})}}>تسجيل طلبية أخرى</button></section>;
+  if (result) { const link = window.location.origin + '/?track=' + result.tracking_token; return <section className="success-panel"><div className="success-icon">✓</div><h2>تم إرسال طلبك بنجاح</h2><p>احتفظ بهذا الرابط للعودة إلى حالة الطلبية في أي وقت.</p><div className="tracking-code">{result.order_code}</div><button className="primary" onClick={()=>onTrack(result.tracking_token)}>متابعة الطلبية</button><button className="quiet" onClick={()=>navigator.clipboard?.writeText(link)}>نسخ رابط التتبع</button><button className="quiet" onClick={()=>{setResult(null);setForm({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],notes:''})}}>تسجيل طلبية أخرى</button></section>; }
   return <form className="panel form-panel" onSubmit={submit}>
     <div className="section-heading"><div><span className="eyebrow">طلب جديد</span><h1>سجّل طلبية السجاد</h1><p>عمّر المعلومات واختَر أرقام الطاغات المتاحة.</p></div><div className="step-pill">01 / 03</div></div>
     <div className="form-grid">
@@ -79,17 +79,20 @@ function Admin() {
   useEffect(()=>{load()},[session]);
   async function login(e){e.preventDefault();setError('');const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message);else setSession(data.session)}
   async function changeStatus(id,status){const {error}=await supabase.rpc('shop_admin_set_status',{p_order_id:id,p_status:status});if(error)setError(error.message);else load()}
+  async function markDelivered(id,tag){const {error}=await supabase.rpc('shop_admin_mark_tag_delivered',{p_order_id:id,p_tag_number:tag});if(error)setError(error.message);else load()}
   if(!session)return <form className="panel login-panel" onSubmit={login}><span className="eyebrow">دخول آمن</span><h1>لوحة الإدارة</h1><p>الدخول مخصص لفريق Africha Shop.</p><label>البريد الإلكتروني<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>كلمة المرور<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="error">{error}</div>}<button className="primary wide">تسجيل الدخول</button></form>;
   const counts=stages.map(([s,t])=>({status:s,title:t,count:orders.filter(o=>o.status===s).length}));
   const filtered=tab==='all'?orders:orders.filter(o=>o.status===tab);
   return <div className="admin"><div className="admin-head"><div><span className="eyebrow">مركز التسيير</span><h1>لوحة تحكم الطلبات</h1></div><button className="quiet" onClick={()=>supabase.auth.signOut()}>خروج</button></div>
     <div className="stats">{[{label:'إجمالي الطلبيات',value:orders.length},...counts.map(x=>({label:x.title,value:x.count}))].map(x=><div className="stat" key={x.label}><small>{x.label}</small><b>{x.value}</b></div>)}</div>
     <div className="panel"><div className="tabs"><button className={tab==='all'?'active':''} onClick={()=>setTab('all')}>الكل</button>{stages.map(([s,t])=><button className={tab===s?'active':''} key={s} onClick={()=>setTab(s)}>{t}</button>)}</div>
-      <div className="orders">{filtered.map(o=><article className="order" key={o.id}><div><b>{o.description||o.order_code}</b><p>{o.client_name} · {o.phone}</p><small>{o.order_code} · {o.items_count} قطع · {fmt(o.created_at)}</small></div><select value={o.status} onChange={e=>changeStatus(o.id,e.target.value)}>{stages.map(([s,t])=><option key={s} value={s}>{t}</option>)}</select></article>)}{!filtered.length&&<p className="muted">لا توجد طلبيات في هذا القسم.</p>}</div>
+      <div className="orders">{filtered.map(o=><article className="order" key={o.id}><div><b>{o.description||o.order_code}</b><p>{o.client_name} · {o.phone}</p><small>{o.order_code} · {o.items_count} قطع · تم تسليم {o.delivered_count||0} · {fmt(o.created_at)}</small><div className="order-tags">{(o.tags||[]).map(t=><span key={t.tag_number} className={t.delivered?'tag-state delivered':'tag-state'}>طاغ #{t.tag_number} {t.delivered?'✓':<button onClick={()=>markDelivered(o.id,t.tag_number)}>تأكيد التسليم</button>}</span>)}</div></div><select value={o.status} onChange={e=>changeStatus(o.id,e.target.value)}>{stages.map(([s,t])=><option key={s} value={s}>{t}</option>)}</select></article>)}{!filtered.length&&<p className="muted">لا توجد طلبيات في هذا القسم.</p>}</div>
     </div>{error&&<div className="error">{error}</div>}</div>;
 }
 export default function App(){
  const [mode,setMode]=useState('customer'),[tracking,setTracking]=useState(null);
+ const initialToken = new URLSearchParams(window.location.search).get('track');
+ useEffect(()=>{if(initialToken){setTracking(initialToken);setMode('track')}},[]);
  const isAdmin=window.location.pathname.startsWith('/admin');
  return <div className="app-shell"><header><Brand/><nav>{!isAdmin&&<><button className={mode==='customer'?'nav-active':''} onClick={()=>{setMode('customer');setTracking(null)}}>طلب جديد</button><button className={mode==='track'?'nav-active':''} onClick={()=>{setMode('track');setTracking('')}}>تتبع طلبية</button></>}</nav></header><main>{isAdmin?<Admin/>:tracking?<Tracking token={tracking} onBack={()=>setTracking(null)}/>:mode==='track'?<TrackLookup onTrack={setTracking}/>:<Customer onTrack={setTracking}/>}</main><footer>© AFRICHA SHOP <span>نعتنيو بسجادكم</span></footer></div>;
 }
