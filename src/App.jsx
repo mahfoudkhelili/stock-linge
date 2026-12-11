@@ -731,6 +731,9 @@ export default function App() {
   const [analysisSortDirection, setAnalysisSortDirection] = useState('asc');
   const [activePage, setActivePage] = useState('dashboard');
   const [rfidDemoOrders, setRfidDemoOrders] = useState([]);
+  const [shopOrders, setShopOrders] = useState([]);
+  const [shopOrdersSearch, setShopOrdersSearch] = useState('');
+  const [shopOrdersMessage, setShopOrdersMessage] = useState('');
   const [rfidDemoStage, setRfidDemoStage] = useState(1);
   const [rfidDemoDraft, setRfidDemoDraft] = useState({client:'',phone:'',phone2:'',rug:'',notes:''});
   const [rfidDemoDraftTags, setRfidDemoDraftTags] = useState([]);
@@ -3865,11 +3868,14 @@ export default function App() {
   ];
   async function loadRfidDatabase() {
     setRfidDemoLoading(true);
-    const [ordersResult,historyResult,registryResult] = await Promise.all([
+    const [ordersResult,historyResult,registryResult,shopOrdersResult] = await Promise.all([
       supabase.from('rfid_orders').select('*').order('created_at',{ascending:false}),
       supabase.from('rfid_history').select('uid,order_id,stage,action,created_at,model').order('created_at',{ascending:true}),
-      supabase.rpc('rfid_get_tag_registry')
+      supabase.rpc('rfid_get_tag_registry'),
+      supabase.rpc('shop_admin_orders')
     ]);
+    if(shopOrdersResult.error){setShopOrdersMessage('تعذر تحميل طلبيات الموقع الجديد: '+shopOrdersResult.error.message);}
+    else {setShopOrders(shopOrdersResult.data||[]);setShopOrdersMessage('');}
     const error=ordersResult.error||historyResult.error||registryResult.error;
     if(error){setRfidDemoMessage('تعذر تحميل بيانات RFID من قاعدة البيانات: '+error.message);setRfidDemoLoading(false);return;}
     setRfidTagRegistry(registryResult.data||[]);
@@ -3889,6 +3895,21 @@ export default function App() {
     });
     setRfidDemoOrders(mapped);setRfidDemoHistory(history);setRfidDemoLoading(false);
   }
+  const updateShopOrderStatus = async (orderId, status) => {
+    setShopOrdersMessage('جارٍ تحديث حالة الطلبية…');
+    const {error}=await supabase.rpc('shop_admin_set_status',{p_order_id:orderId,p_status:status});
+    if(error){setShopOrdersMessage('تعذر تحديث الطلبية: '+error.message);return;}
+    await loadRfidDatabase();
+    setShopOrdersMessage('تم تحديث حالة الطلبية بنجاح.');
+  };
+  const markShopOrderTagDelivered = async (orderId, tagNumber) => {
+    setShopOrdersMessage('جارٍ تأكيد تسليم القطعة…');
+    const {data,error}=await supabase.rpc('shop_admin_mark_tag_delivered',{p_order_id:orderId,p_tag_number:tagNumber});
+    if(error){setShopOrdersMessage('تعذر تأكيد التسليم: '+error.message);return;}
+    if(data===false){setShopOrdersMessage('هذه القطعة مسجلة كمُسلّمة مسبقاً أو لم تعد مرتبطة بالطلبية.');return;}
+    await loadRfidDatabase();
+    setShopOrdersMessage('تم تأكيد تسليم Tag رقم '+tagNumber+'.');
+  };
   const addRfidUid = (target='stage', rawUid=rfidDemoUid) => {
     const uid=String(rawUid||'').trim().toUpperCase().replace(/\\s+/g,'');
     if(!uid){setRfidDemoMessage('أدخل UID الخاص بالـ Tag أولاً.');return;}
@@ -5309,6 +5330,69 @@ export default function App() {
               <section style={{display:'grid',gap:14}}>
                 <div className="ls-panel" style={{padding:16}}>
                   <h2 style={{margin:0}}>Suivie Couloir Moquette</h2>
+                </div>
+                <div className="ls-panel" style={{padding:16,display:'grid',gap:12}}>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+                    <div>
+                      <h3 style={{margin:0}}>طلبيات الموقع الجديد · Africha Shop</h3>
+                      <div className="ls-muted" style={{fontSize:12,marginTop:4}}>تظهر هنا الطلبات الجديدة إلى جانب نظام RFID القديم. كل طلب جديد ينتظر موافقة الإدارة قبل بدء التجهيز.</div>
+                    </div>
+                    <button type="button" style={styles.secondary} onClick={loadRfidDatabase} disabled={rfidDemoLoading}>تحديث الطلبيات</button>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8}}>
+                    {[
+                      ['الكل',shopOrders.length],
+                      ['بانتظار الموافقة',shopOrders.filter(order=>order.status==='pending').length],
+                      ['قيد التجهيز',shopOrders.filter(order=>order.status==='preparing').length],
+                      ['في الورشة',shopOrders.filter(order=>order.status==='sent').length],
+                      ['جاهزة بالمحل',shopOrders.filter(order=>order.status==='ready').length],
+                      ['تم التسليم',shopOrders.filter(order=>order.status==='delivered').length]
+                    ].map(([label,value])=><div key={label} style={{padding:10,border:'1px solid var(--ls-border)',borderRadius:9}}>
+                      <div className="ls-muted" style={{fontSize:11}}>{label}</div><strong style={{fontSize:22}}>{value}</strong>
+                    </div>)}
+                  </div>
+                  <input style={styles.field} value={shopOrdersSearch} onChange={event=>setShopOrdersSearch(event.target.value)} placeholder="بحث: رقم الطلبية، اسم الزبون، الهاتف، وصف الطلبية أو رقم Tag…" />
+                  {shopOrdersMessage&&<div className="ls-muted" style={{fontSize:12}}>{shopOrdersMessage}</div>}
+                  <div style={{display:'grid',gap:10}}>
+                    {shopOrders.filter(order=>{
+                      const q=shopOrdersSearch.trim().toLocaleLowerCase('fr');
+                      if(!q)return true;
+                      return [order.order_code,order.client_name,order.phone,order.phone2,order.description,...(order.tags||[]).map(tag=>tag.tag_number)].join(' ').toLocaleLowerCase('fr').includes(q);
+                    }).map(order=>{
+                      const statuses=[['pending','بانتظار الموافقة'],['preparing','قيد التجهيز'],['sent','تم الإرسال إلى الورشة'],['ready','الطلبية جاهزة بالمحل'],['delivered','تم تسليم الطلبية']];
+                      const pending=order.status==='pending';
+                      return <article key={order.id} style={{border:'1px solid var(--ls-border)',borderRadius:12,padding:13,display:'grid',gap:10}}>
+                        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
+                          <div style={{minWidth:0}}>
+                            <strong>{order.description||order.order_code}</strong>
+                            <div className="ls-muted" style={{fontSize:12,marginTop:3}}>{order.client_name||'—'} · {order.phone||'—'}{order.phone2?' · '+order.phone2:''}</div>
+                            <div className="ls-muted" style={{fontSize:11,marginTop:3}}>{order.order_code} · {new Date(order.created_at).toLocaleString('fr-FR')} · {(order.items_count||0)} قطعة · تم تسليم {order.delivered_count||0}/{order.items_count||0}</div>
+                          </div>
+                          <span style={{fontSize:11,fontWeight:700,padding:'6px 9px',borderRadius:20,background:pending?'#fff4df':'var(--ls-panel-bg,rgba(96,122,155,.10))',color:pending?'#94651d':'var(--ls-text)'}}>{statuses.find(item=>item[0]===order.status)?.[1]||order.status}</span>
+                        </div>
+                        <div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center'}}>
+                          <label style={{fontSize:12,fontWeight:600,flex:'1 1 190px'}}>حالة الطلبية
+                            <select style={{...styles.field,marginTop:4}} value={order.status} onChange={event=>updateShopOrderStatus(order.id,event.target.value)}>
+                              {statuses.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+                            </select>
+                          </label>
+                          {pending&&<button type="button" style={styles.button} onClick={()=>updateShopOrderStatus(order.id,'preparing')}>موافقة وبدء التجهيز</button>}
+                        </div>
+                        <div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
+                          {(order.tags||[]).map(tag=><div key={tag.tag_number} style={{display:'flex',alignItems:'center',gap:7,padding:'7px 9px',borderRadius:8,border:'1px solid var(--ls-border)',fontSize:12}}>
+                            <strong>Tag {tag.tag_number}</strong>
+                            {tag.delivered?<span style={{color:'#27814d'}}>تم التسليم ✓</span>:<button type="button" style={styles.secondary} onClick={()=>markShopOrderTagDelivered(order.id,tag.tag_number)}>تأكيد تسليم القطعة</button>}
+                          </div>)}
+                        </div>
+                        {order.notes&&<div className="ls-muted" style={{fontSize:12}}>ملاحظات: {order.notes}</div>}
+                      </article>;
+                    })}
+                    {!shopOrders.length&&<div className="ls-muted" style={{padding:12,textAlign:'center'}}>لا توجد طلبيات جديدة حالياً.</div>}
+                    {shopOrders.length>0&&!shopOrders.some(order=>{
+                      const q=shopOrdersSearch.trim().toLocaleLowerCase('fr');
+                      return !q||[order.order_code,order.client_name,order.phone,order.phone2,order.description,...(order.tags||[]).map(tag=>tag.tag_number)].join(' ').toLocaleLowerCase('fr').includes(q);
+                    })&&<div className="ls-muted" style={{padding:12,textAlign:'center'}}>لا توجد نتائج مطابقة للبحث.</div>}
+                  </div>
                 </div>
                 {rfidEditingOrder && <div role="dialog" aria-modal="true" aria-label="Modifier la commande" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.58)',display:'grid',placeItems:'center',padding:14}}>
                   <div className="ls-panel" style={{width:'min(760px,100%)',maxHeight:'90vh',overflowY:'auto',padding:18,background:'var(--ls-card,#fff)'}}>
