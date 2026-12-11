@@ -5377,30 +5377,58 @@ export default function App() {
                   })()}
                   <input style={styles.field} value={shopOrdersSearch} onChange={event=>setShopOrdersSearch(event.target.value)} placeholder="بحث: رقم الطلبية، اسم الزبون، الهاتف، وصف الطلبية أو رقم Tag…" />
                   {(()=>{
-                    const programmed=rfidTagRegistry.filter(item=>item.uid);
+                    const programmed=rfidTagRegistry.filter(item=>item.uid).sort((a,b)=>Number(a.tag_number)-Number(b.tag_number));
                     const legacyBusyNumbers=new Set(rfidAllTags.filter(tag=>tag.status!==4&&tag.tagNumber!=null).map(tag=>Number(tag.tagNumber)));
                     const shopReservedNumbers=new Set(shopTagReservations.map(item=>Number(item.tag_number)));
                     const shopLinkedTags=(shopOrders||[]).flatMap(order=>order.tags||[]);
                     const shopLinkedNumbers=new Set(shopLinkedTags.map(tag=>Number(tag.tag_number)).filter(Number.isFinite));
-                    const occupiedNumbers=new Set([...legacyBusyNumbers,...shopReservedNumbers]);
-                    const availableProgrammed=programmed.filter(item=>!occupiedNumbers.has(Number(item.tag_number))).length;
+                    const getTagState=(item)=>{
+                      const number=Number(item.tag_number);
+                      if(legacyBusyNumbers.has(number))return {key:'legacy',label:'مستعمل بالنظام القديم'};
+                      if(shopReservedNumbers.has(number))return {key:'reserved',label:'محجوز لـ Africha Shop'};
+                      if(shopLinkedNumbers.has(number))return {key:'shop',label:'مرتبط بطلبية Shop'};
+                      return {key:'available',label:'متاح للاستعمال'};
+                    };
+                    const tagRows=programmed.map(item=>({...item,state:getTagState(item)}));
+                    const availableProgrammed=tagRows.filter(item=>item.state.key==='available').length;
+                    const legacyCount=tagRows.filter(item=>item.state.key==='legacy').length;
+                    const reservedCount=tagRows.filter(item=>item.state.key==='reserved').length;
+                    const shopLinkedCount=tagRows.filter(item=>item.state.key==='shop').length;
+                    const usedCount=programmed.length-availableProgrammed;
+                    const usageRate=programmed.length?Math.round(usedCount/programmed.length*100):0;
                     const nfcCards=[
-                      ['إجمالي الأرقام المسجلة',rfidTagRegistry.length],
-                      ['Tags مبرمجة NFC',programmed.length],
-                      ['غير مبرمجة بعد',Math.max(0,rfidTagRegistry.length-programmed.length)],
+                      ['الطاغات المبرمجة حالياً',programmed.length],
                       ['متاحة للاستعمال',availableProgrammed],
-                      ['مرتبطة بالنظام القديم',legacyBusyNumbers.size],
-                      ['محجوزة لـ Africha Shop',shopReservedNumbers.size],
-                      ['مرتبطة بطلبيات Shop',shopLinkedNumbers.size]
+                      ['مستعملة بالنظام القديم',legacyCount],
+                      ['محجوزة لـ Africha Shop',reservedCount],
+                      ['مرتبطة بطلبية Shop',shopLinkedCount],
+                      ['نسبة الاستخدام',usageRate+'%']
                     ];
                     return <section className="ls-panel" style={{padding:13,display:'grid',gap:10}}>
-                      <div><h4 style={{margin:0}}>إحصائيات Tags NFC</h4><div className="ls-muted" style={{fontSize:11,marginTop:3}}>الأرقام محسوبة من سجل الطاغات والحجوزات والطلبيات، دون عرض UID.</div></div>
+                      <div><h4 style={{margin:0}}>إحصائيات Tags NFC</h4><div className="ls-muted" style={{fontSize:11,marginTop:3}}>نعرض الطاغات المبرمجة فقط حالياً ({programmed.length}). أي Tag جديد تسجّل UID تاعه يبان هنا تلقائياً. لا يتم عرض UID.</div></div>
                       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
                         {nfcCards.map(([label,value])=><div key={label} style={{border:'1px solid var(--ls-border)',borderRadius:10,padding:11,minWidth:0}}>
                           <strong style={{fontSize:25,lineHeight:1.2,fontVariantNumeric:'tabular-nums'}}>{value}</strong>
                           <div className="ls-muted" style={{fontSize:11,marginTop:4,lineHeight:1.35}}>{label}</div>
                         </div>)}
                       </div>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                        <strong style={{fontSize:13}}>قائمة الطاغات المبرمجة</strong>
+                        <span className="ls-muted" style={{fontSize:11}}>{usedCount} مستعمل · {availableProgrammed} متاح</span>
+                      </div>
+                      <div style={{overflowX:'auto'}}>
+                        <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:270}}>
+                          <thead><tr style={{textAlign:'right',borderBottom:'1px solid var(--ls-border)'}}>
+                            <th style={{padding:'9px 7px'}}>رقم Tag</th>
+                            <th style={{padding:'9px 7px'}}>الحالة</th>
+                          </tr></thead>
+                          <tbody>{tagRows.map(item=><tr key={item.tag_number} style={{borderBottom:'1px solid var(--ls-border)'}}>
+                            <td style={{padding:'9px 7px',fontWeight:700}}>Tag {item.tag_number}</td>
+                            <td style={{padding:'9px 7px'}}>{item.state.label}</td>
+                          </tr>)}</tbody>
+                        </table>
+                      </div>
+                      {!programmed.length&&<div className="ls-muted" style={{fontSize:12,textAlign:'center',padding:10}}>مازال ما تسجل حتى Tag NFC.</div>}
                     </section>;
                   })()}
 
