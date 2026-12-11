@@ -733,6 +733,7 @@ export default function App() {
   const [rfidDemoOrders, setRfidDemoOrders] = useState([]);
   const [rfidAdminTab, setRfidAdminTab] = useState('legacy');
   const [shopOrders, setShopOrders] = useState([]);
+  const [shopTagReservations, setShopTagReservations] = useState([]);
   const [shopOrdersSearch, setShopOrdersSearch] = useState('');
   const [shopOrdersStatusFilter, setShopOrdersStatusFilter] = useState('all');
   const [shopOrdersMessage, setShopOrdersMessage] = useState('');
@@ -3870,14 +3871,17 @@ export default function App() {
   ];
   async function loadRfidDatabase() {
     setRfidDemoLoading(true);
-    const [ordersResult,historyResult,registryResult,shopOrdersResult] = await Promise.all([
+    const [ordersResult,historyResult,registryResult,shopOrdersResult,shopReservationsResult] = await Promise.all([
       supabase.from('rfid_orders').select('*').order('created_at',{ascending:false}),
       supabase.from('rfid_history').select('uid,order_id,stage,action,created_at,model').order('created_at',{ascending:true}),
       supabase.rpc('rfid_get_tag_registry'),
-      supabase.rpc('shop_admin_orders')
+      supabase.rpc('shop_admin_orders'),
+      supabase.from('shop_tag_reservations').select('tag_number,order_id,reserved_at')
     ]);
     if(shopOrdersResult.error){setShopOrdersMessage('تعذر تحميل طلبيات الموقع الجديد: '+shopOrdersResult.error.message);}
     else {setShopOrders(shopOrdersResult.data||[]);setShopOrdersMessage('');}
+    if(shopReservationsResult.error){setShopOrdersMessage(current=>current||('تعذر تحميل إحصائيات حجز NFC: '+shopReservationsResult.error.message));}
+    else {setShopTagReservations(shopReservationsResult.data||[]);}
     const error=ordersResult.error||historyResult.error||registryResult.error;
     if(error){setRfidDemoMessage('تعذر تحميل بيانات RFID من قاعدة البيانات: '+error.message);setRfidDemoLoading(false);return;}
     setRfidTagRegistry(registryResult.data||[]);
@@ -5354,13 +5358,52 @@ export default function App() {
                       ['ready','جاهزة بالمحل',shopOrders.filter(order=>order.status==='ready').length],
                       ['delivered','تم التسليم',shopOrders.filter(order=>order.status==='delivered').length]
                     ];
-                    return <div style={{display:'flex',gap:8,overflowX:'auto',paddingBottom:5,WebkitOverflowScrolling:'touch'}}>
-                      {statusTabs.map(([value,label,count])=><button key={value} type="button" onClick={()=>setShopOrdersStatusFilter(value)} style={{...(shopOrdersStatusFilter===value?styles.button:styles.secondary),flex:'0 0 auto',minWidth:118,display:'grid',gap:5,textAlign:'center',padding:'10px 13px'}}>
-                        <span style={{fontSize:12,whiteSpace:'nowrap'}}>{label}</span><strong style={{fontSize:21,lineHeight:1}}>{count}</strong>
-                      </button>)}
-                    </div>;
+                    const stageOrders=shopOrdersStatusFilter==='all'?shopOrders:shopOrders.filter(order=>order.status===shopOrdersStatusFilter);
+                    const stageItems=stageOrders.reduce((sum,order)=>sum+Number(order.items_count||order.tags?.length||0),0);
+                    const stageDelivered=stageOrders.reduce((sum,order)=>sum+Number(order.delivered_count||(order.tags||[]).filter(tag=>tag.delivered).length||0),0);
+                    return <>
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+                        {statusTabs.map(([value,label,count])=><button key={value} type="button" onClick={()=>setShopOrdersStatusFilter(value)} aria-pressed={shopOrdersStatusFilter===value} style={{...(shopOrdersStatusFilter===value?styles.button:styles.secondary),aspectRatio:'1 / 1',minWidth:0,width:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:10,textAlign:'center',padding:12,borderRadius:13,boxShadow:shopOrdersStatusFilter===value?'0 0 0 2px rgba(96,122,155,.18)':'none'}}>
+                          <strong style={{fontSize:30,lineHeight:1,fontVariantNumeric:'tabular-nums'}}>{count}</strong>
+                          <span style={{fontSize:13,fontWeight:700,lineHeight:1.35,whiteSpace:'normal'}}>{label}</span>
+                        </button>)}
+                      </div>
+                      <div className="ls-panel" style={{padding:12,display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>
+                        <div><div className="ls-muted" style={{fontSize:11}}>الطلبيات</div><strong style={{fontSize:20}}>{stageOrders.length}</strong></div>
+                        <div><div className="ls-muted" style={{fontSize:11}}>عدد القطع</div><strong style={{fontSize:20}}>{stageItems}</strong></div>
+                        <div><div className="ls-muted" style={{fontSize:11}}>القطع المسلّمة</div><strong style={{fontSize:20}}>{stageDelivered}</strong></div>
+                      </div>
+                    </>;
                   })()}
                   <input style={styles.field} value={shopOrdersSearch} onChange={event=>setShopOrdersSearch(event.target.value)} placeholder="بحث: رقم الطلبية، اسم الزبون، الهاتف، وصف الطلبية أو رقم Tag…" />
+                  {(()=>{
+                    const programmed=rfidTagRegistry.filter(item=>item.uid);
+                    const legacyBusyNumbers=new Set(rfidAllTags.filter(tag=>tag.status!==4&&tag.tagNumber!=null).map(tag=>Number(tag.tagNumber)));
+                    const shopReservedNumbers=new Set(shopTagReservations.map(item=>Number(item.tag_number)));
+                    const shopLinkedTags=(shopOrders||[]).flatMap(order=>order.tags||[]);
+                    const shopLinkedNumbers=new Set(shopLinkedTags.map(tag=>Number(tag.tag_number)).filter(Number.isFinite));
+                    const occupiedNumbers=new Set([...legacyBusyNumbers,...shopReservedNumbers]);
+                    const availableProgrammed=programmed.filter(item=>!occupiedNumbers.has(Number(item.tag_number))).length;
+                    const nfcCards=[
+                      ['إجمالي الأرقام المسجلة',rfidTagRegistry.length],
+                      ['Tags مبرمجة NFC',programmed.length],
+                      ['غير مبرمجة بعد',Math.max(0,rfidTagRegistry.length-programmed.length)],
+                      ['متاحة للاستعمال',availableProgrammed],
+                      ['مرتبطة بالنظام القديم',legacyBusyNumbers.size],
+                      ['محجوزة لـ Africha Shop',shopReservedNumbers.size],
+                      ['مرتبطة بطلبيات Shop',shopLinkedNumbers.size]
+                    ];
+                    return <section className="ls-panel" style={{padding:13,display:'grid',gap:10}}>
+                      <div><h4 style={{margin:0}}>إحصائيات Tags NFC</h4><div className="ls-muted" style={{fontSize:11,marginTop:3}}>الأرقام محسوبة من سجل الطاغات والحجوزات والطلبيات، دون عرض UID.</div></div>
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+                        {nfcCards.map(([label,value])=><div key={label} style={{border:'1px solid var(--ls-border)',borderRadius:10,padding:11,minWidth:0}}>
+                          <strong style={{fontSize:25,lineHeight:1.2,fontVariantNumeric:'tabular-nums'}}>{value}</strong>
+                          <div className="ls-muted" style={{fontSize:11,marginTop:4,lineHeight:1.35}}>{label}</div>
+                        </div>)}
+                      </div>
+                    </section>;
+                  })()}
+
                   {shopOrdersMessage&&<div className="ls-muted" style={{fontSize:12}}>{shopOrdersMessage}</div>}
                   <div style={{display:'grid',gap:10}}>
                     {shopOrders.filter(order=>{
