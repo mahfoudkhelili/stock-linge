@@ -731,6 +731,7 @@ export default function App() {
   const [analysisSortDirection, setAnalysisSortDirection] = useState('asc');
   const [activePage, setActivePage] = useState('dashboard');
   const [rfidDemoOrders, setRfidDemoOrders] = useState([]);
+  const [rfidAdminTab, setRfidAdminTab] = useState('legacy');
   const [shopOrders, setShopOrders] = useState([]);
   const [shopOrdersSearch, setShopOrdersSearch] = useState('');
   const [shopOrdersMessage, setShopOrdersMessage] = useState('');
@@ -5331,7 +5332,11 @@ export default function App() {
                 <div className="ls-panel" style={{padding:16}}>
                   <h2 style={{margin:0}}>Suivie Couloir Moquette</h2>
                 </div>
-                <div className="ls-panel" style={{padding:16,display:'grid',gap:12}}>
+                <div className="ls-panel" style={{padding:10,display:'flex',gap:8,flexWrap:'wrap'}}>
+                  <button type="button" onClick={()=>setRfidAdminTab('legacy')} style={{...(rfidAdminTab==='legacy'?styles.button:styles.secondary),flex:'1 1 180px'}}>نظام RFID القديم ({rfidDemoOrders.length})</button>
+                  <button type="button" onClick={()=>setRfidAdminTab('shop')} style={{...(rfidAdminTab==='shop'?styles.button:styles.secondary),flex:'1 1 180px'}}>طلبيات Africha Shop ({shopOrders.length})</button>
+                </div>
+                {rfidAdminTab==='shop' && <div className="ls-panel" style={{padding:16,display:'grid',gap:12}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
                     <div>
                       <h3 style={{margin:0}}>طلبيات الموقع الجديد · Africha Shop</h3>
@@ -5393,7 +5398,8 @@ export default function App() {
                       return !q||[order.order_code,order.client_name,order.phone,order.phone2,order.description,...(order.tags||[]).map(tag=>tag.tag_number)].join(' ').toLocaleLowerCase('fr').includes(q);
                     })&&<div className="ls-muted" style={{padding:12,textAlign:'center'}}>لا توجد نتائج مطابقة للبحث.</div>}
                   </div>
-                </div>
+                </div>}
+                {rfidAdminTab==='legacy' && <div style={{display:'grid',gap:14}}>
                 {rfidEditingOrder && <div role="dialog" aria-modal="true" aria-label="Modifier la commande" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.58)',display:'grid',placeItems:'center',padding:14}}>
                   <div className="ls-panel" style={{width:'min(760px,100%)',maxHeight:'90vh',overflowY:'auto',padding:18,background:'var(--ls-card,#fff)'}}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:14}}><div><h3 style={{margin:0}}>Modifier la commande</h3><div className="ls-muted" style={{fontSize:12}}>{rfidEditingOrder.id} · تعديل المعلومات فقط</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>إغلاق</button></div>
@@ -5566,6 +5572,7 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+                </div>}
               </section>
             )}
 
