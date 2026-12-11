@@ -5339,7 +5339,7 @@ export default function App() {
                 </div>
                 <div className="ls-panel" style={{padding:10,display:'flex',gap:8,flexWrap:'wrap'}}>
                   <button type="button" onClick={()=>setRfidAdminTab('legacy')} style={{...(rfidAdminTab==='legacy'?styles.button:styles.secondary),flex:'1 1 180px'}}>نظام RFID القديم ({rfidDemoOrders.length})</button>
-                  <button type="button" onClick={()=>setRfidAdminTab('shop')} style={{...(rfidAdminTab==='shop'?styles.button:styles.secondary),flex:'1 1 180px'}}>طلبيات Africha Shop ({shopOrders.length})</button>
+                  <button type="button" onClick={()=>setRfidAdminTab('shop')} style={{...(rfidAdminTab==='shop'?styles.button:styles.secondary),flex:'1 1 180px'}}>Statestiques & طلبيات Africha Shop ({shopOrders.length})</button>
                 </div>
                 {rfidAdminTab==='shop' && <div className="ls-panel" style={{padding:16,display:'grid',gap:12}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
@@ -5501,7 +5501,7 @@ export default function App() {
                 </div>}
                 <div className="ls-panel" style={{padding:14}}>
                   <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
-                    <strong>Statestiques</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
+                    <strong>Statestiques RFID ancien</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
                   </button>
                   {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
                     {rfidStatsDefinitions.map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
