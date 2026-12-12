@@ -5344,11 +5344,7 @@ export default function App() {
                   <button type="button" onClick={()=>setRfidAdminTab('shop')} style={{...(rfidAdminTab==='shop'?styles.button:styles.secondary),flex:'1 1 180px'}}>Statestiques & طلبيات Africha Shop ({shopOrders.length})</button>
                 </div>
                 {rfidAdminTab==='shop' && <div className="ls-panel" style={{padding:16,display:'grid',gap:12}}>
-                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-                    <div>
-                      <h3 style={{margin:0}}>طلبيات الموقع الجديد · Africha Shop</h3>
-                      <div className="ls-muted" style={{fontSize:12,marginTop:4}}>تظهر هنا الطلبات الجديدة إلى جانب نظام RFID القديم. كل طلب جديد ينتظر موافقة الإدارة قبل بدء التجهيز.</div>
-                    </div>
+                  <div style={{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:10,flexWrap:'wrap'}}>
                     <button type="button" style={styles.secondary} onClick={loadRfidDatabase} disabled={rfidDemoLoading}>تحديث الطلبيات</button>
                   </div>
                   {(()=>{
