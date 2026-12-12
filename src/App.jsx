@@ -5339,10 +5339,7 @@ export default function App() {
                 <div className="ls-panel" style={{padding:16}}>
                   <h2 style={{margin:0}}>Suivie Couloir Moquette</h2>
                 </div>
-                <div className="ls-panel" style={{padding:10,display:'flex',gap:8,flexWrap:'wrap'}}>
-                  <button type="button" onClick={()=>setRfidAdminTab('legacy')} style={{...(rfidAdminTab==='legacy'?styles.button:styles.secondary),flex:'1 1 180px'}}>نظام RFID القديم ({rfidDemoOrders.length})</button>
-                </div>
-                {rfidAdminTab==='legacy' && <div style={{display:'grid',gap:14}}>
+                <div style={{display:'grid',gap:14}}>
                 {rfidEditingOrder && <div role="dialog" aria-modal="true" aria-label="Modifier la commande" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.58)',display:'grid',placeItems:'center',padding:14}}>
                   <div className="ls-panel" style={{width:'min(760px,100%)',maxHeight:'90vh',overflowY:'auto',padding:18,background:'var(--ls-card,#fff)'}}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:14}}><div><h3 style={{margin:0}}>Modifier la commande</h3><div className="ls-muted" style={{fontSize:12}}>{rfidEditingOrder.id} · تعديل المعلومات فقط</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>إغلاق</button></div>
@@ -5367,7 +5364,7 @@ export default function App() {
                 </div>}
                 <div className="ls-panel" style={{padding:14}}>
                   <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
-                    <strong>Statestiques RFID ancien</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
+                    <strong>États de commandes</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
                   </button>
                   {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
                     {rfidStatsDefinitions.map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
@@ -5522,7 +5519,6 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                </div>}
               </section>
             )}
 
