@@ -758,6 +758,7 @@ export default function App() {
   const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
   const [rfidCustomerTrackingOrderId, setRfidCustomerTrackingOrderId] = useState('');
   const [rfidOrdersSearch, setRfidOrdersSearch] = useState('');
+  const [rfidSelectedOrderId, setRfidSelectedOrderId] = useState('');
   const [rfidQrOrderLabel, setRfidQrOrderLabel] = useState('');
 
 
@@ -5399,11 +5400,35 @@ export default function App() {
                         </tbody></table></div>
                       ) : rfidStatsDetail==='orders' ? (
                         <>
-                        <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : commande, client, téléphone, Tag, modèle…" /></div>
-                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:720}}><thead><tr>{['N° Commande','Client','Téléphone','Moquette / Désignation','Tags / Modèles','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);}).map(order=><tr key={order.dbId}><td><strong>{order.id}</strong></td><td>{order.client||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={styles.secondary} onClick={()=>openRfidOrderQr(order)}>Afficher QR</button><button type="button" style={styles.secondary} onClick={()=>openRfidOrderEditor(order)}>Modifier</button></div></td></tr>)}
-                          {!rfidDemoOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مسجلة حالياً.</td></tr>}
-                        </tbody></table></div>
+                        {(()=>{
+                          const visibleOrders=rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);});
+                          const selectedOrder=rfidDemoOrders.find(order=>String(order.dbId)===String(rfidSelectedOrderId));
+                          return selectedOrder ? (
+                            <div className="ls-panel" style={{padding:14,marginBottom:10}}>
+                              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:12}}>
+                                <strong>{selectedOrder.id}</strong>
+                                <button type="button" style={styles.secondary} onClick={()=>setRfidSelectedOrderId('')}>Retour à la liste</button>
+                              </div>
+                              <div className="rfid-stats-scroll"><table className="rfid-stats-table"><tbody>
+                                <tr><th>Client</th><td>{selectedOrder.client||'—'}</td></tr>
+                                <tr><th>Moquette / Désignation</th><td>{selectedOrder.rug||'—'}</td></tr>
+                                <tr><th>Tags / Modèles</th><td>{selectedOrder.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td></tr>
+                              </tbody></table></div>
+                              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+                                <button type="button" style={styles.button} onClick={()=>openRfidOrderEditor(selectedOrder)}>Modifier</button>
+                                <button type="button" style={styles.secondary} onClick={()=>openRfidOrderQr(selectedOrder)}>Lien de suivi de la commande</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : client, désignation, Tag, modèle…" /></div>
+                              <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:500}}><thead><tr>{['Client','Moquette / Désignation','Tags / Modèles'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                                {visibleOrders.map(order=><tr key={order.dbId} onClick={()=>setRfidSelectedOrderId(String(order.dbId))} style={{cursor:'pointer'}} title="Ouvrir les détails de la commande"><td><strong>{order.client||'—'}</strong></td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}</div>)}</td></tr>)}
+                                {!visibleOrders.length&&<tr><td colSpan={3} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مطابقة للبحث.</td></tr>}
+                              </tbody></table></div>
+                            </>
+                          );
+                        })()}
                         </>
                       ) : (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table"><thead><tr>{['N° Tag','Modèle',...(storeView?['Client','Téléphone']:[])].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
