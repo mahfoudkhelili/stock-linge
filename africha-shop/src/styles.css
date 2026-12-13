@@ -3,3 +3,10 @@
 .order-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.tag-state{font-size:10px;padding:5px 8px;border-radius:7px;background:#f2f5f7;color:#647789}.tag-state.delivered{background:#e8f4ec;color:#287047}.tag-state button{border:0;background:transparent;color:#24597b;text-decoration:underline;font-size:10px;padding:0 3px}
 
 .lookup-divider{text-align:center;color:#a2adb7;font-size:11px;margin:18px 0;position:relative}.lookup-results{margin-top:20px;border-top:1px solid #edf0f3;padding-top:16px}.lookup-order{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf0f3}.lookup-order small{display:block;color:#8292a0;font-size:11px;margin-top:4px}.lookup-order .primary{padding:8px 14px;font-size:12px}
+
+
+.tag-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px}
+.tag-detail{display:grid;gap:7px;padding:12px;border:1px solid var(--line,#dbe3ed);border-radius:12px;background:var(--surface,#fff)}
+.tag-detail b{font-size:13px;color:var(--text,#243247)}
+.tag-detail input{width:100%;min-width:0;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line,#dbe3ed);border-radius:9px;background:#fff;color:#172033;font:inherit}
+.tag-detail small{font-size:11px;color:var(--muted,#718096)}
