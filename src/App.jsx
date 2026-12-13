@@ -5618,7 +5618,9 @@ export default function App() {
                     </div>;
                   })()}
                 </div>}
-              )}
+                </div>
+              </section>
+            )}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
