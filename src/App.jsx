@@ -4105,6 +4105,7 @@ export default function App() {
       icon: '▥',
       admin: true,
     },
+    { id: 'gestion-tags', label: 'Gestion de tags', icon: '◉', adminOnly: true },
     {
       id: 'products',
       label: language === 'ar' ? 'جميع المنتجات' : 'Tous les produits',
@@ -5335,10 +5336,10 @@ export default function App() {
 
 
 
-            {activePage === 'rfid-couloir' && isAdmin && (
+            {(activePage === 'rfid-couloir' || activePage === 'gestion-tags') && isAdmin && (
               <section style={{display:'grid',gap:14}}>
                 <div className="ls-panel" style={{padding:16}}>
-                  <h2 style={{margin:0}}>Suivie Couloir Moquette</h2>
+                  <h2 style={{margin:0}}>{activePage === 'gestion-tags' ? 'Gestion de tags' : 'Suivie Couloir Moquette'}</h2>
                 </div>
                 <div style={{display:'grid',gap:14}}>
                 {rfidEditingOrder && <div role="dialog" aria-modal="true" aria-label="Modifier la commande" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.58)',display:'grid',placeItems:'center',padding:14}}>
@@ -5368,7 +5369,7 @@ export default function App() {
                     <strong>États de commandes</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
                   </button>
                   {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
-                    {rfidStatsDefinitions.map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
+                    {rfidStatsDefinitions.filter(item=>activePage === 'gestion-tags' ? ['tags','registry','released'].includes(item.id) : !['tags','registry','released'].includes(item.id)).map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
                       <div className="ls-muted" style={{fontSize:12}}>{item.label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{item.value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{item.icon}</span></div>
                     </button>)}
                   </div>}
@@ -5439,6 +5440,7 @@ export default function App() {
                     </div>;
                   })()}
                 </div>
+                {activePage === 'rfid-couloir' && <>
                 <div className="ls-panel" style={{padding:14}}>
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:8}}>
                     {rfidStageNames.map((name,index)=><button key={name} type="button" onClick={()=>{setRfidDemoStage(index+1);setRfidDemoBatch([]);setRfidDemoMessage('');}} style={{...((rfidDemoStage===index+1)?styles.button:styles.secondary),textAlign:'left',minHeight:64,display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:20,fontWeight:800}}>{index+1}</span><span style={{fontSize:12,lineHeight:1.35}}>{name}</span></button>)}
@@ -5543,7 +5545,7 @@ export default function App() {
                       }}>{rfidDemoLoading?'Enregistrement...':'Enregistrer le lien'}</button>
                     </div>
                   </div>
-                </div>
+                </>}
                 </div>
               </section>
             )}
