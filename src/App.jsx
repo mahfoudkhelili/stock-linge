@@ -737,6 +737,7 @@ export default function App() {
   const [shopOrdersSearch, setShopOrdersSearch] = useState('');
   const [shopOrdersStatusFilter, setShopOrdersStatusFilter] = useState('all');
   const [shopOrdersMessage, setShopOrdersMessage] = useState('');
+  const [shopOrderEditing, setShopOrderEditing] = useState(null);
   const [rfidTagManagementSearch, setRfidTagManagementSearch] = useState('');
   const [rfidTagManagementFilter, setRfidTagManagementFilter] = useState('all');
   const [rfidShowTagUid, setRfidShowTagUid] = useState(false);
@@ -3880,7 +3881,7 @@ export default function App() {
     {id:'store',label:'Prêts au magasin',value:rfidAllTags.filter(tag=>tag.status===3).length,icon:'✓'},
     {id:'released',label:'Tags libérés',value:rfidAllTags.filter(tag=>tag.status===4).length,icon:'↻'},
     {id:'shop_pending',label:'En attente de confirmation',value:shopOrders.filter(order=>order.status==='pending').length,icon:'⌛'},
-    {id:'shop_preparing',label:'En préparation',value:shopOrders.filter(order=>order.status==='preparing').length,icon:'⚙'}
+    {id:'shop_preparing',label:'Commandes',value:shopOrders.filter(order=>order.status==='preparing').length,icon:'⚙'}
   ];
   async function loadRfidDatabase() {
     setRfidDemoLoading(true);
@@ -3933,6 +3934,66 @@ export default function App() {
     }
     await loadRfidDatabase();
     setRfidDemoMessage(disabled?'تم تعطيل Tag '+tag.tag_number+' بنجاح.':'تمت إعادة تفعيل Tag '+tag.tag_number+' وأصبح Disponible.');
+    setRfidDemoLoading(false);
+  };
+  const openShopOrderEditor = (order) => {
+    setShopOrderEditing({
+      ...order,
+      client_name: order.client_name || '',
+      phone: order.phone || '',
+      phone2: order.phone2 || '',
+      description: order.description || '',
+      notes: order.notes || '',
+      tags: (order.tags || []).map(tag => ({tag_number:Number(tag.tag_number),model:tag.model || ''}))
+    });
+    setShopOrdersMessage('');
+  };
+  const saveShopOrderEdits = async () => {
+    if (!shopOrderEditing) return;
+    if (!String(shopOrderEditing.client_name || '').trim()) {
+      setShopOrdersMessage('اسم الزبون مطلوب.');
+      return;
+    }
+    setRfidDemoLoading(true);
+    setShopOrdersMessage('جارٍ حفظ تعديلات الطلبية…');
+    const {error} = await supabase.rpc('shop_admin_update_order', {
+      p_order_id: shopOrderEditing.id,
+      p_client_name: shopOrderEditing.client_name.trim(),
+      p_phone: shopOrderEditing.phone.trim(),
+      p_phone2: shopOrderEditing.phone2.trim(),
+      p_description: shopOrderEditing.description.trim(),
+      p_notes: shopOrderEditing.notes.trim(),
+      p_tag_models: shopOrderEditing.tags.map(tag => ({tag_number:tag.tag_number,model:String(tag.model || '').trim()}))
+    });
+    if (error) {
+      setShopOrdersMessage('تعذر تعديل الطلبية: ' + error.message);
+      setRfidDemoLoading(false);
+      return;
+    }
+    setShopOrderEditing(null);
+    await loadRfidDatabase();
+    setShopOrdersMessage('تم حفظ تعديلات الطلبية بنجاح.');
+    setRfidDemoLoading(false);
+  };
+  const acceptShopOrder = async () => {
+    if (!shopOrderEditing) return;
+    if (!window.confirm('تأكيد قبول الطلبية ونقلها إلى مرحلة Commandes؟')) return;
+    setRfidDemoLoading(true);
+    setShopOrdersMessage('جارٍ قبول الطلبية…');
+    const {error} = await supabase.rpc('shop_admin_set_status', {
+      p_order_id: shopOrderEditing.id,
+      p_status: 'preparing'
+    });
+    if (error) {
+      setShopOrdersMessage('تعذر قبول الطلبية: ' + error.message);
+      setRfidDemoLoading(false);
+      return;
+    }
+    const acceptedCode = shopOrderEditing.order_code || '';
+    setShopOrderEditing(null);
+    await loadRfidDatabase();
+    setRfidOrderStatsDetail('shop_preparing');
+    setShopOrdersMessage('تم قبول الطلبية ' + acceptedCode + ' ونقلها إلى Commandes. لم يتم إرسالها إلى الورشة.');
     setRfidDemoLoading(false);
   };
   const updateShopOrderStatus = async (orderId, status) => {
@@ -5400,9 +5461,9 @@ export default function App() {
                         .ls-dark .rfid-stats-table td{color:#e7edf4}
                       `}</style>
                       {shopStatus ? (
-                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:650}}><thead><tr>{['Commande','Client','Téléphone','Désignation','Nombre de Tags','Date'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td></tr>)}
-                          {!shopStageOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
+                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:650}}><thead><tr>{['Commande','Client','Téléphone','Désignation','Nombre de Tags','Date','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                          {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td><td><button type="button" style={styles.secondary} onClick={()=>openShopOrderEditor(order)}>Modifier la commande</button></td></tr>)}
+                          {!shopStageOrders.length&&<tr><td colSpan={7} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : ['registry','total_tags','available_tags','tags','disabled_tags','reserved_tags'].includes(rfidOrderStatsDetail) ? (
                         <div style={{display:'grid',gap:10}}>
@@ -5481,6 +5542,35 @@ export default function App() {
                   })()}
                 </div>}
 
+                {activePage === 'rfid-couloir' && shopOrderEditing && <div role="dialog" aria-modal="true" aria-label="Modifier la commande client" style={{position:'fixed',inset:0,zIndex:10001,background:'rgba(0,0,0,.62)',display:'grid',placeItems:'center',padding:14}}>
+                  <div className="ls-panel" style={{width:'min(760px,100%)',maxHeight:'92vh',overflowY:'auto',padding:18,background:'var(--ls-card,#fff)'}}>
+                    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:14}}>
+                      <div><h3 style={{margin:0}}>Modifier la commande</h3><div className="ls-muted" style={{fontSize:12}}>{shopOrderEditing.order_code} · معلومات أرسلها الزبون</div></div>
+                      <button type="button" style={styles.secondary} onClick={()=>setShopOrderEditing(null)}>إغلاق</button>
+                    </div>
+                    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Nom du client<input style={styles.field} value={shopOrderEditing.client_name} onChange={e=>setShopOrderEditing(v=>({...v,client_name:e.target.value}))}/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 1 (facultatif)<input style={styles.field} inputMode="tel" value={shopOrderEditing.phone} onChange={e=>setShopOrderEditing(v=>({...v,phone:e.target.value}))}/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 2 (facultatif)<input style={styles.field} inputMode="tel" value={shopOrderEditing.phone2} onChange={e=>setShopOrderEditing(v=>({...v,phone2:e.target.value}))}/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600,gridColumn:'1/-1'}}>Désignation de la commande<input style={styles.field} value={shopOrderEditing.description} onChange={e=>setShopOrderEditing(v=>({...v,description:e.target.value}))}/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600,gridColumn:'1/-1'}}>Notes<textarea style={{...styles.field,minHeight:75}} value={shopOrderEditing.notes} onChange={e=>setShopOrderEditing(v=>({...v,notes:e.target.value}))}/></label>
+                    </div>
+                    <div style={{marginTop:16,fontWeight:700}}>Tags et détails de chaque pièce</div>
+                    <div style={{display:'grid',gap:8,marginTop:8}}>
+                      {shopOrderEditing.tags.map(tag=><div key={tag.tag_number} style={{display:'grid',gridTemplateColumns:'auto minmax(120px,1fr)',alignItems:'center',gap:10,padding:9,border:'1px solid var(--ls-border)',borderRadius:10}}><strong>Tag {tag.tag_number}</strong><input style={styles.field} value={tag.model} placeholder="Détails / modèle de la pièce" onChange={e=>setShopOrderEditing(v=>({...v,tags:v.tags.map(x=>x.tag_number===tag.tag_number?{...x,model:e.target.value}:x)}))}/></div>)}
+                      {!shopOrderEditing.tags.length&&<div className="ls-muted">لا توجد Tags مرتبطة بهذه الطلبية.</div>}
+                    </div>
+                    <p className="ls-muted" style={{fontSize:12,lineHeight:1.5}}>يمكنك تعديل معلومات الزبون ووصف كل قطعة. أرقام Tags والحجوزات لا تتغير.</p>
+                    <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginTop:16}}>
+                      <button type="button" style={styles.secondary} onClick={()=>setShopOrderEditing(null)}>Fermer</button>
+                      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                        <button type="button" style={styles.secondary} onClick={saveShopOrderEdits} disabled={rfidDemoLoading}>{rfidDemoLoading?'Enregistrement…':'Enregistrer les modifications'}</button>
+                        {shopOrderEditing.status==='pending'&&<button type="button" style={styles.button} onClick={async()=>{await saveShopOrderEdits();}} disabled={rfidDemoLoading}>Enregistrer</button>}
+                        {shopOrderEditing.status==='pending'&&<button type="button" style={styles.button} onClick={acceptShopOrder} disabled={rfidDemoLoading}>Accepter la commande → Commandes</button>}
+                      </div>
+                    </div>
+                  </div>
+                </div>}
                 {activePage === 'rfid-couloir' && rfidEditingOrder && <div role="dialog" aria-modal="true" aria-label="Modifier la commande" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.58)',display:'grid',placeItems:'center',padding:14}}>
                   <div className="ls-panel" style={{width:'min(760px,100%)',maxHeight:'90vh',overflowY:'auto',padding:18,background:'var(--ls-card,#fff)'}}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:14}}><div><h3 style={{margin:0}}>Modifier la commande</h3><div className="ls-muted" style={{fontSize:12}}>{rfidEditingOrder.id} · تعديل المعلومات فقط</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>إغلاق</button></div>
