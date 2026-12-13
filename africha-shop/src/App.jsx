@@ -17,7 +17,7 @@ function Brand() {
   return <div className="brand"><div className="brand-mark">A</div><div><b>AFRICHA SHOP</b><small>خدمة طلب ومتابعة السجاد</small></div></div>;
 }
 function Customer({ onTrack }) {
-  const [form, setForm] = useState({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],notes:''});
+  const [form, setForm] = useState({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],tagModels:{},notes:''});
   const [tags,setTags] = useState([]);
   const [busy,setBusy] = useState(false);
   const [result,setResult] = useState(null);
@@ -32,8 +32,9 @@ function Customer({ onTrack }) {
   const available = useMemo(() => tags.map(x => Number(x.tag_number)),[tags]);
   const set = (k,v) => setForm(p => ({...p,[k]:v}));
   const count = Math.max(1,Math.min(20,Number(form.count)||1));
-  const chooseCount = (v) => setForm(p => ({...p,count:Number(v),tagNumbers:p.tagNumbers.slice(0,Number(v))}));
-  const toggleTag = (n) => setForm(p => ({...p,tagNumbers:p.tagNumbers.includes(n)?p.tagNumbers.filter(x=>x!==n):p.tagNumbers.length<count?p.tagNumbers.concat(n):p.tagNumbers}));
+  const chooseCount = (v) => setForm(p => { const tagNumbers=p.tagNumbers.slice(0,Number(v)); const keep=new Set(tagNumbers.map(String)); return {...p,count:Number(v),tagNumbers,tagModels:Object.fromEntries(Object.entries(p.tagModels||{}).filter(([key])=>keep.has(key)))}; });
+  const toggleTag = (n) => setForm(p => { const exists=p.tagNumbers.includes(n); if(exists)return {...p,tagNumbers:p.tagNumbers.filter(x=>x!==n)}; if(p.tagNumbers.length>=count)return p; return {...p,tagNumbers:p.tagNumbers.concat(n)}; });
+  const setTagModel = (n,value) => setForm(p=>({...p,tagModels:{...(p.tagModels||{}),[n]:value}}));
   async function submit(e) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
@@ -41,14 +42,15 @@ function Customer({ onTrack }) {
       if (form.tagNumbers.length !== count) throw new Error('اختَر رقم طاغ لكل قطعة.');
       const {data,error} = await supabase.rpc('shop_create_order', {
         p_client_name:form.name.trim(), p_phone:form.phone.trim() || '', p_phone2:form.phone2.trim() || null,
-        p_description:form.description.trim(), p_notes:form.notes.trim() || null, p_tag_numbers:form.tagNumbers
+        p_description:form.description.trim(), p_notes:form.notes.trim() || null, p_tag_numbers:form.tagNumbers,
+        p_tag_details:form.tagNumbers.map(tag_number=>({tag_number,model:String(form.tagModels?.[tag_number]||'').trim()}))
       });
       if (error) throw error;
       setResult(data);
     } catch(e) { setError(e.message || 'لم نتمكن من تسجيل الطلبية.'); }
     finally { setBusy(false); }
   }
-  if (result) { const link = window.location.origin + '/?track=' + result.tracking_token; return <section className="success-panel"><div className="success-icon">✓</div><h2>تم إرسال طلبك بنجاح</h2><p>احتفظ بهذا الرابط للعودة إلى حالة الطلبية في أي وقت.</p><div className="tracking-code">{result.order_code}</div><button className="primary" onClick={()=>onTrack(result.tracking_token)}>متابعة الطلبية</button><button className="quiet" onClick={()=>navigator.clipboard?.writeText(link)}>نسخ رابط التتبع</button><button className="quiet" onClick={()=>{setResult(null);setForm({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],notes:''})}}>تسجيل طلبية أخرى</button></section>; }
+  if (result) { const link = window.location.origin + '/?track=' + result.tracking_token; return <section className="success-panel"><div className="success-icon">✓</div><h2>تم إرسال طلبك بنجاح</h2><p>احتفظ بهذا الرابط للعودة إلى حالة الطلبية في أي وقت.</p><div className="tracking-code">{result.order_code}</div><button className="primary" onClick={()=>onTrack(result.tracking_token)}>متابعة الطلبية</button><button className="quiet" onClick={()=>navigator.clipboard?.writeText(link)}>نسخ رابط التتبع</button><button className="quiet" onClick={()=>{setResult(null);setForm({name:'',phone:'',phone2:'',description:'',count:1,tagNumbers:[],tagModels:{},notes:''})}}>تسجيل طلبية أخرى</button></section>; }
   return <form className="panel form-panel" onSubmit={submit}>
     <div className="section-heading"><div><span className="eyebrow">طلب جديد</span><h1>سجّل طلبية السجاد</h1><p>عمّر المعلومات واختَر أرقام الطاغات المتاحة.</p></div><div className="step-pill">01 / 03</div></div>
     <div className="form-grid">
@@ -61,6 +63,7 @@ function Customer({ onTrack }) {
     </div>
     <div className="tag-section"><div className="tag-title"><div><b>اختيار الطاغات</b><p>اختَر {count} أرقام — كل رقم يخص قطعة واحدة.</p></div><span>{form.tagNumbers.length} / {count}</span></div>
       <div className="tag-grid">{available.length ? available.map(n=><button type="button" key={n} onClick={()=>toggleTag(n)} className={form.tagNumbers.includes(n)?'tag selected':'tag'}>#{n}{form.tagNumbers.includes(n)&&<i>✓</i>}</button>) : <div className="empty-tags">{supabase?'لا توجد طاغات متاحة حالياً.':'بانتظار ربط قاعدة البيانات لعرض الطاغات المتاحة.'}</div>}</div>
+      {form.tagNumbers.length>0&&<div className="tag-details">{form.tagNumbers.map(n=><label className="tag-detail" key={n}><b>تفاصيل القطعة — Tag #{n}</b><input value={form.tagModels?.[n]||''} onChange={e=>setTagModel(n,e.target.value)} placeholder="مثال: Nomade 1.5 أو 2.5 × 4"/><small>اختياري — اكتب موديل أو قياسات هذه القطعة</small></label>)}</div>}
     </div>
     {error&&<div className="error">{error}</div>}
     <button className="primary wide" disabled={busy}>{busy?'جارٍ تسجيل الطلبية...':'تأكيد وإرسال الطلبية'}</button>
