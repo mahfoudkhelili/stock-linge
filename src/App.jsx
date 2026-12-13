@@ -5404,7 +5404,7 @@ export default function App() {
                       {shopStatus ? (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:650}}><thead><tr>{['Commande','Client','Téléphone','Désignation','Nombre de Tags','Date',...(shopStatus==='pending'?['Action']:[])].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td>{shopStatus==='pending'&&<td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" style={styles.button} onClick={()=>updateShopOrderStatus(order.id,'preparing')}>Accepter</button><button type="button" style={styles.secondary} onClick={()=>updateShopOrderStatus(order.id,'rejected')}>Refuser</button></div></td>}</tr>)}
-                          {!shopStageOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
+                          {!shopStageOrders.length&&<tr><td colSpan={shopStatus==='pending'?7:6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : ['registry','total_tags','available_tags','tags','disabled_tags','reserved_tags'].includes(rfidOrderStatsDetail) ? (
                         <div style={{display:'grid',gap:10}}>
