@@ -3995,11 +3995,11 @@ export default function App() {
   };
   const stopRfidNfcScan = () => { if (rfidNfcAbortRef.current) rfidNfcAbortRef.current.abort(); rfidNfcAbortRef.current = null; setRfidNfcScanning(false); };
   const saveRfidDemoOrder = async () => {
-    if(!rfidDemoDraft.client.trim()||!rfidDemoDraft.phone.trim()||!rfidDemoDraft.rug.trim()){setRfidDemoMessage('أكمل اسم العميل ورقم الهاتف ومعلومات الزربية.');return;}
+    if(!rfidDemoDraft.client.trim()||!rfidDemoDraft.rug.trim()){setRfidDemoMessage('أكمل اسم العميل ومعلومات الزربية.');return;}
     if(!rfidDemoDraftTags.length){setRfidDemoMessage('أضف Tag واحداً على الأقل إلى الطلبية.');return;}
     setRfidDemoLoading(true);
     setRfidCustomerTrackingLink('');
-    const {data,error}=await supabase.rpc('rfid_create_order_v2',{p_client_name:rfidDemoDraft.client.trim(),p_phone:rfidDemoDraft.phone.trim(),p_phone2:rfidDemoDraft.phone2.trim(),p_rug_description:rfidDemoDraft.rug.trim(),p_notes:rfidDemoDraft.notes.trim(),p_tags:rfidDemoDraftTags});
+    const {data,error}=await supabase.rpc('rfid_create_order_v2',{p_client_name:rfidDemoDraft.client.trim(),p_phone:rfidDemoDraft.phone.trim() || '',p_phone2:rfidDemoDraft.phone2.trim(),p_rug_description:rfidDemoDraft.rug.trim(),p_notes:rfidDemoDraft.notes.trim(),p_tags:rfidDemoDraftTags});
     if(error){setRfidDemoMessage('لم يتم حفظ الطلبية: '+error.message);setRfidDemoLoading(false);return;}
     setRfidDemoDraft({client:'',phone:'',phone2:'',rug:'',notes:''});setRfidDemoDraftTags([]);
     setRfidCustomerTrackingOrderId(data?.order_id||'');
@@ -4022,8 +4022,8 @@ export default function App() {
   };
   const saveRfidOrderEdits = async () => {
     if(!rfidEditingOrder)return;
-    if(!rfidEditingOrder.client.trim()||!rfidEditingOrder.phone.trim()||!rfidEditingOrder.rug.trim()){
-      setRfidDemoMessage('أكمل اسم العميل ورقم الهاتف ومعلومات الزربية.');
+    if(!rfidEditingOrder.client.trim()||!rfidEditingOrder.rug.trim()){
+      setRfidDemoMessage('أكمل اسم العميل ومعلومات الزربية.');
       return;
     }
     if(!rfidEditingOrder.tags.length||rfidEditingOrder.tags.some(tag=>!String(tag.model||'').trim())){
@@ -4034,7 +4034,7 @@ export default function App() {
     const {error}=await supabase.rpc('rfid_update_order_v1',{
       p_order_id:rfidEditingOrder.dbId,
       p_client_name:rfidEditingOrder.client.trim(),
-      p_phone:rfidEditingOrder.phone.trim(),
+      p_phone:rfidEditingOrder.phone.trim() || '',
       p_phone2:rfidEditingOrder.phone2.trim(),
       p_rug_description:rfidEditingOrder.rug.trim(),
       p_notes:String(rfidEditingOrder.notes||'').trim(),
@@ -5486,7 +5486,7 @@ export default function App() {
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:14}}><div><h3 style={{margin:0}}>Modifier la commande</h3><div className="ls-muted" style={{fontSize:12}}>{rfidEditingOrder.id} · تعديل المعلومات فقط</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>إغلاق</button></div>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Nom du client<input style={styles.field} value={rfidEditingOrder.client} onChange={e=>setRfidEditingOrder(v=>({...v,client:e.target.value}))}/></label>
-                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 1<input style={styles.field} inputMode="tel" value={rfidEditingOrder.phone} onChange={e=>setRfidEditingOrder(v=>({...v,phone:e.target.value}))}/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 1 (facultatif)<input style={styles.field} inputMode="tel" value={rfidEditingOrder.phone} onChange={e=>setRfidEditingOrder(v=>({...v,phone:e.target.value}))}/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 2<input style={styles.field} inputMode="tel" value={rfidEditingOrder.phone2} onChange={e=>setRfidEditingOrder(v=>({...v,phone2:e.target.value}))}/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Désignation de la moquette<input style={styles.field} value={rfidEditingOrder.rug} onChange={e=>setRfidEditingOrder(v=>({...v,rug:e.target.value}))}/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600,gridColumn:'1/-1'}}>Notes<input style={styles.field} value={rfidEditingOrder.notes} onChange={e=>setRfidEditingOrder(v=>({...v,notes:e.target.value}))}/></label>
@@ -5515,7 +5515,7 @@ export default function App() {
                     <p className="ls-muted" style={{fontSize:13}}>أدخل معلومات الزبون والزربية، ثم اربط Tag واحداً أو عدة Tags بنفس الطلبية.</p>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Nom du client<input style={styles.field} value={rfidDemoDraft.client} onChange={e=>setRfidDemoDraft(v=>({...v,client:e.target.value}))} placeholder="Nom et prénom"/></label>
-                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 1<input style={styles.field} value={rfidDemoDraft.phone} onChange={e=>setRfidDemoDraft(v=>({...v,phone:e.target.value}))} placeholder="05 XX XX XX XX" inputMode="tel"/></label>
+                      <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 1 (facultatif)<input style={styles.field} value={rfidDemoDraft.phone} onChange={e=>setRfidDemoDraft(v=>({...v,phone:e.target.value}))} placeholder="05 XX XX XX XX" inputMode="tel"/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Téléphone 2 (facultatif)<input style={styles.field} value={rfidDemoDraft.phone2} onChange={e=>setRfidDemoDraft(v=>({...v,phone2:e.target.value}))} placeholder="05 XX XX XX XX" inputMode="tel"/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Désignation de la moquette<input style={styles.field} value={rfidDemoDraft.rug} onChange={e=>setRfidDemoDraft(v=>({...v,rug:e.target.value}))} placeholder="Ex. Moquette salon 200×300"/></label>
                       <label style={{display:'grid',gap:5,fontSize:13,fontWeight:600}}>Notes (facultatif)<input style={styles.field} value={rfidDemoDraft.notes} onChange={e=>setRfidDemoDraft(v=>({...v,notes:e.target.value}))} placeholder="Informations supplémentaires"/></label>
