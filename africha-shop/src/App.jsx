@@ -96,8 +96,7 @@ export default function App(){
  const [mode,setMode]=useState('customer'),[tracking,setTracking]=useState(null);
  const initialToken = new URLSearchParams(window.location.search).get('track');
  useEffect(()=>{if(initialToken){setTracking(initialToken);setMode('track')}},[]);
- const isAdmin=window.location.pathname.startsWith('/admin');
- return <div className="app-shell"><header><Brand/><nav>{!isAdmin&&<><button className={mode==='customer'?'nav-active':''} onClick={()=>{setMode('customer');setTracking(null)}}>طلب جديد</button><button className={mode==='track'?'nav-active':''} onClick={()=>{setMode('track');setTracking('')}}>تتبع طلبية</button></>}</nav></header><main>{isAdmin?<Admin/>:tracking?<Tracking token={tracking} onBack={()=>setTracking(null)}/>:mode==='track'?<TrackLookup onTrack={setTracking}/>:<Customer onTrack={setTracking}/>}</main><footer>© AFRICHA SHOP <span>نعتنيو بسجادكم</span></footer></div>;
+ return <div className="app-shell"><header><Brand/><nav><button className={mode==='customer'?'nav-active':''} onClick={()=>{setMode('customer');setTracking(null)}}>طلب جديد</button><button className={mode==='track'?'nav-active':''} onClick={()=>{setMode('track');setTracking('')}}>تتبع طلبية</button></nav></header><main>{tracking?<Tracking token={tracking} onBack={()=>setTracking(null)}/>:mode==='track'?<TrackLookup onTrack={setTracking}/>:<Customer onTrack={setTracking}/>}</main><footer>© AFRICHA SHOP <span>نعتنيو بسجادكم</span></footer></div>;
 }
 function TrackLookup({onTrack}){
  const [phone,setPhone]=useState(''),[token,setToken]=useState(''),[orders,setOrders]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
