@@ -756,6 +756,7 @@ export default function App() {
   const rfidNfcAbortRef = useRef(null);
   const [rfidDemoHistory, setRfidDemoHistory] = useState([]);
   const [rfidStatsOpen, setRfidStatsOpen] = useState(false);
+  const [rfidTagStatsOpen, setRfidTagStatsOpen] = useState(false);
   const [rfidStatsDetail, setRfidStatsDetail] = useState('');
   const [rfidEditingOrder, setRfidEditingOrder] = useState(null);
   const [rfidCustomerTrackingLink, setRfidCustomerTrackingLink] = useState('');
@@ -5501,21 +5502,33 @@ export default function App() {
                 </div> : null}
                 <div className="ls-panel" style={{padding:14}}>
                   <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidStatsOpen(value=>!value);setRfidStatsDetail('');}}>
-                    <strong>'Gestion des commandes et des Tags'</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
+                    <strong>Gestionnaire de commandes</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
                   </button>
                   {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
-                    {rfidStatsDefinitions.map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>{setRfidStatsDetail(item.id);setRfidTagManagementFilter(item.id==='available_tags'?'Disponible':item.id==='tags'?'Lié':item.id==='disabled_tags'?'Désactivé':item.id==='reserved_tags'?'Réservé':'all');setRfidTagManagementSearch('');}} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
+                    {rfidStatsDefinitions.filter(item=>['orders','atelier','store','released','shop_pending','shop_preparing'].includes(item.id)).map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>{setRfidStatsDetail(item.id);setRfidTagManagementFilter('all');setRfidTagManagementSearch('');}} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
                       <div className="ls-muted" style={{fontSize:12}}>{item.label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{item.value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{item.icon}</span></div>
                     </button>)}
                   </div>}
-                  {rfidStatsOpen && rfidStatsDetail && (()=>{
+                </div>
+                <div className="ls-panel" style={{padding:14}}>
+                  <button type="button" style={{...styles.secondary,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}} onClick={()=>{setRfidTagStatsOpen(value=>!value);setRfidStatsDetail('');}}>
+                    <strong>Gestionnaire de tags</strong><span aria-hidden="true">{rfidTagStatsOpen?'−':'＋'}</span>
+                  </button>
+                  {rfidTagStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
+                    {rfidStatsDefinitions.filter(item=>['total_tags','available_tags','tags','disabled_tags','reserved_tags','registry'].includes(item.id)).map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>{setRfidStatsDetail(item.id);setRfidTagManagementFilter(item.id==='available_tags'?'Disponible':item.id==='tags'?'Lié':item.id==='disabled_tags'?'Désactivé':item.id==='reserved_tags'?'Réservé':'all');setRfidTagManagementSearch('');}} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
+                      <div className="ls-muted" style={{fontSize:12}}>{item.label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{item.value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{item.icon}</span></div>
+                    </button>)}
+                  </div>}
+                </div>
+                {detail && <div className="ls-panel" style={{padding:14}}>
+                  {rfidStatsDetail && (()=>{
                     const selected=rfidStatsDefinitions.find(item=>item.id===rfidStatsDetail);
                     const shopStatus=rfidStatsDetail==='shop_pending'?'pending':rfidStatsDetail==='shop_preparing'?'preparing':null;
                     const shopStageOrders=shopStatus?shopOrders.filter(order=>order.status===shopStatus):[];
                     const tags=rfidStatsDetail==='tags'||rfidStatsDetail==='orders'?rfidAllTags:rfidStatsDetail==='shop_pending'||rfidStatsDetail==='shop_preparing'?[]:rfidAllTags.filter(tag=>rfidStatsDetail==='atelier'?tag.status===2:rfidStatsDetail==='store'?tag.status===3:tag.status===4);
                     const storeView=rfidStatsDetail==='store';
                     return <div style={{marginTop:12}}>
-                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{rfidStatsDetail==='orders'?rfidDemoOrders.length+' commande(s)':rfidStatsDetail==='total_tags'?rfidTagRegistry.length+' Tag(s)':rfidStatsDetail==='available_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Disponible').length+' Tag(s)':rfidStatsDetail==='tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Lié').length+' Tag(s)':rfidStatsDetail==='disabled_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Désactivé').length+' Tag(s)':rfidStatsDetail==='reserved_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Réservé').length+' Tag(s)':rfidStatsDetail==='registry'?rfidTagRegistry.filter(item=>item.uid).length+' Tag(s) avec UID':shopStatus?shopStageOrders.length+' commande(s)':tags.length+' Tag(s)'}</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>'Retour aux statistiques'</button></div>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{rfidStatsDetail==='orders'?rfidDemoOrders.length+' commande(s)':rfidStatsDetail==='total_tags'?rfidTagRegistry.length+' Tag(s)':rfidStatsDetail==='available_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Disponible').length+' Tag(s)':rfidStatsDetail==='tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Lié').length+' Tag(s)':rfidStatsDetail==='disabled_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Désactivé').length+' Tag(s)':rfidStatsDetail==='reserved_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Réservé').length+' Tag(s)':rfidStatsDetail==='registry'?rfidTagRegistry.filter(item=>item.uid).length+' Tag(s) avec UID':shopStatus?shopStageOrders.length+' commande(s)':tags.length+' Tag(s)'}</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>'Retour aux gestionnaires'</button></div>
                       <style>{`
                         .rfid-stats-scroll{width:100%;overflow:auto;border:1px solid var(--ls-border,#d7e0e9);border-radius:12px;background:var(--ls-card,#fff)}
                         .rfid-stats-table{width:100%;min-width:340px;border-collapse:separate;border-spacing:0;font-size:13px}
@@ -5603,19 +5616,9 @@ export default function App() {
                               </tbody></table></div>
                             </>
                           );
-                        })()}
-                        </>
-                      ) : (
-                        <div className="rfid-stats-scroll"><table className="rfid-stats-table"><thead><tr>{['N° Tag','Modèle',...(storeView?['Client','Téléphone']:[])].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {tags.map(tag=><tr key={tag.uid}><td><strong>{tag.tagNumber??'—'}</strong></td><td>{tag.model||'—'}</td>{storeView&&<><td>{tag.client||'—'}</td><td>{tag.phone||'—'}{tag.phone2?<div className="ls-muted" style={{fontSize:11}}>{tag.phone2}</div>:null}</td></>}</tr>)}
-                          {!tags.length&&<tr><td colSpan={storeView?4:2} style={{textAlign:'center',padding:24}}>لا توجد بيانات في هذه الفئة حالياً.</td></tr>}
-                        </tbody></table></div>
-                      )}
-                    </div>;
-                  })()}
-                </div>
-                </div>
-              </section>
+                        })()
+                </div>}
+
             )}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
