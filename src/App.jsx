@@ -741,6 +741,9 @@ export default function App() {
   const [rfidDemoDraft, setRfidDemoDraft] = useState({client:'',phone:'',phone2:'',rug:'',notes:''});
   const [rfidDemoDraftTags, setRfidDemoDraftTags] = useState([]);
   const [rfidTagRegistry, setRfidTagRegistry] = useState([]);
+  const [rfidTagManagementSearch, setRfidTagManagementSearch] = useState('');
+  const [rfidTagManagementFilter, setRfidTagManagementFilter] = useState('all');
+  const [rfidShowTagUid, setRfidShowTagUid] = useState(false);
   const [rfidDraftTagNumber, setRfidDraftTagNumber] = useState('');
   const [rfidRegistryTagNumber, setRfidRegistryTagNumber] = useState('');
   const [rfidDraftModel, setRfidDraftModel] = useState('');
@@ -3864,8 +3867,11 @@ export default function App() {
   const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, tagNumber:rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number||null, orderId:order.dbId, orderCode:order.id, client:order.client, phone:order.phone, phone2:order.phone2, rug:order.rug, orderCreatedAt:order.createdAt})));
   const rfidStatsDefinitions = [
     {id:'orders',label:'Commandes',value:rfidDemoOrders.length,icon:'▤'},
-    {id:'tags',label:'Tags liés aux commandes',value:rfidAllTags.length,icon:'◉'},
-    {id:'registry',label:'Tags enregistrés',value:rfidTagRegistry.filter(item=>item.uid).length,icon:'▣'},
+    {id:'total_tags',label:'Total des tags',value:rfidTagRegistry.length,icon:'▣'},
+    {id:'available_tags',label:'Disponibles',value:rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Disponible').length,icon:'✓'},
+    {id:'tags',label:'Liés actuellement',value:rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Lié').length,icon:'◉'},
+    {id:'disabled_tags',label:'Désactivés',value:rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Désactivé').length,icon:'⊘'},
+    {id:'registry',label:'Tags enregistrés',value:rfidTagRegistry.filter(item=>item.uid).length,icon:'▤'},
     {id:'atelier',label:'À l’atelier',value:rfidAllTags.filter(tag=>tag.status===2).length,icon:'⇧'},
     {id:'store',label:'Prêts au magasin',value:rfidAllTags.filter(tag=>tag.status===3).length,icon:'✓'},
     {id:'released',label:'Tags libérés',value:rfidAllTags.filter(tag=>tag.status===4).length,icon:'↻'},
@@ -3877,7 +3883,7 @@ export default function App() {
     const [ordersResult,historyResult,registryResult,shopOrdersResult,shopReservationsResult] = await Promise.all([
       supabase.from('rfid_orders').select('*').order('created_at',{ascending:false}),
       supabase.from('rfid_history').select('uid,order_id,stage,action,created_at,model').order('created_at',{ascending:true}),
-      supabase.rpc('rfid_get_tag_registry'),
+      supabase.rpc('rfid_get_tag_management'),
       supabase.rpc('shop_admin_orders'),
       supabase.from('shop_tag_reservations').select('tag_number,order_id,reserved_at')
     ]);
@@ -3904,6 +3910,27 @@ export default function App() {
     });
     setRfidDemoOrders(mapped);setRfidDemoHistory(history);setRfidDemoLoading(false);
   }
+  const updateRfidTagAvailability = async (tag, disabled) => {
+    if(!tag?.tag_number)return;
+    let reason=null;
+    if(disabled){
+      reason=window.prompt('سبب تعطيل Tag '+tag.tag_number+' (ضائع، تالف...)');
+      if(reason===null)return;
+      reason=reason.trim();
+      if(!reason){setRfidDemoMessage('أدخل سبب التعطيل قبل المتابعة.');return;}
+      if(!window.confirm('تأكيد تعطيل Tag '+tag.tag_number+'؟ لن يكون متاحاً لأي طلبية جديدة.'))return;
+    } else if(!window.confirm('إعادة تفعيل Tag '+tag.tag_number+' وإرجاعه إلى Disponible؟')) return;
+    setRfidDemoLoading(true);
+    const {error}=await supabase.rpc('rfid_set_tag_availability',{p_tag_number:tag.tag_number,p_disabled:disabled,p_reason:reason});
+    if(error){
+      setRfidDemoMessage('تعذر تحديث حالة Tag '+tag.tag_number+': '+error.message);
+      setRfidDemoLoading(false);
+      return;
+    }
+    await loadRfidDatabase();
+    setRfidDemoMessage(disabled?'تم تعطيل Tag '+tag.tag_number+' بنجاح.':'تمت إعادة تفعيل Tag '+tag.tag_number+' وأصبح Disponible.');
+    setRfidDemoLoading(false);
+  };
   const updateShopOrderStatus = async (orderId, status) => {
     setShopOrdersMessage('جارٍ تحديث حالة الطلبية…');
     const {error}=await supabase.rpc('shop_admin_set_status',{p_order_id:orderId,p_status:status});
@@ -3925,6 +3952,7 @@ export default function App() {
     if(!/^[A-F0-9]{4,32}$/.test(uid)){setRfidDemoMessage('صيغة UID غير صحيحة.');return;}
     const registry=rfidRegistryByUid.get(uid);
     if(!registry){setRfidDemoMessage('هذا UID غير مربوط برقم Tag. اذهب إلى قسم Associer les Tags أسفل الصفحة واربطه أولاً.');return;}
+    if(registry.disabled_at){setRfidDemoMessage('هذا Tag معطل ولا يمكن استعماله في طلبية جديدة.');return;}
     if(target==='draft'){
       if(rfidDemoDraftTags.some(item=>item.uid===uid)||rfidDemoDraftTags.some(item=>Number(item.tag_number)===Number(registry.tag_number))||rfidAllTags.some(tag=>tag.uid===uid&&tag.status!==4)){setRfidDemoMessage('هذا Tag مرتبط حالياً بطلبية أو مضاف مسبقاً.');return;}
       if(!rfidDraftModel.trim()){setRfidDemoMessage('أدخل المودال الخاص بهذا Tag قبل إضافته.');return;}
@@ -5369,7 +5397,7 @@ export default function App() {
                     <strong>{activePage === 'gestion-tags' ? 'Gestion de tags' : 'États de commandes'}</strong><span aria-hidden="true">{rfidStatsOpen?'−':'＋'}</span>
                   </button>
                   {rfidStatsOpen && !rfidStatsDetail && <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginTop:12}}>
-                    {rfidStatsDefinitions.filter(item=>activePage === 'gestion-tags' ? ['tags','registry','released'].includes(item.id) : !['tags','registry','released'].includes(item.id)).map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>setRfidStatsDetail(item.id)} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
+                    {rfidStatsDefinitions.filter(item=>activePage === 'gestion-tags' ? ['total_tags','available_tags','tags','disabled_tags','registry','released'].includes(item.id) : !['total_tags','available_tags','disabled_tags','tags','registry','released'].includes(item.id)).map(item=><button key={item.id} type="button" className="ls-panel" onClick={()=>{setRfidStatsDetail(item.id);setRfidTagManagementFilter(item.id==='available_tags'?'Disponible':item.id==='tags'?'Lié':item.id==='disabled_tags'?'Désactivé':'all');setRfidTagManagementSearch('');}} style={{padding:14,textAlign:'left',cursor:'pointer',color:'inherit',border:'1px solid var(--ls-border)',background:'var(--ls-panel-bg,transparent)'}}>
                       <div className="ls-muted" style={{fontSize:12}}>{item.label}</div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:5}}><strong style={{fontSize:27}}>{item.value}</strong><span style={{fontSize:22,color:'var(--ls-accent,#607A9B)'}}>{item.icon}</span></div>
                     </button>)}
                   </div>}
@@ -5394,11 +5422,49 @@ export default function App() {
                           {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td></tr>)}
                           {!shopStageOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
                         </tbody></table></div>
-                      ) : rfidStatsDetail==='registry' ? (
-                        <div className="rfid-stats-scroll"><table className="rfid-stats-table"><thead><tr>{['N° Tag','État','Modèle','Commande','Client'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {rfidTagRegistry.filter(item=>item.uid).map(item=>{const linked=rfidAllTags.find(tag=>String(tag.uid).toUpperCase()===String(item.uid).toUpperCase()&&tag.status!==4);return <tr key={item.tag_number}><td><strong>Tag {item.tag_number}</strong></td><td>{linked?'مرتبط بطلبية':'حرّ / غير مرتبط'}</td><td>{linked?.model||'—'}</td><td>{linked?.orderCode||'—'}</td><td>{linked?.client||'—'}</td></tr>;})}
-                          {!rfidTagRegistry.some(item=>item.uid)&&<tr><td colSpan={5} style={{textAlign:'center',padding:24}}>لا توجد Tags مسجلة حالياً.</td></tr>}
-                        </tbody></table></div>
+                      ) : ['registry','total_tags','available_tags','tags','disabled_tags'].includes(rfidStatsDetail) ? (
+                        <div style={{display:'grid',gap:10}}>
+                          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+                            <input value={rfidTagManagementSearch} onChange={e=>setRfidTagManagementSearch(e.target.value)} placeholder="بحث برقم Tag أو UID..." style={{...styles.field,flex:'1 1 210px',minWidth:0}}/>
+                            <select value={rfidTagManagementFilter} onChange={e=>setRfidTagManagementFilter(e.target.value)} style={{...styles.field,flex:'0 1 190px'}}>
+                              <option value="all">Toutes les états</option>
+                              <option value="Disponible">Disponible</option>
+                              <option value="Lié">Lié</option>
+                              <option value="Désactivé">Désactivé</option>
+                              <option value="Non enregistré">Non enregistré</option>
+                            </select>
+                            <button type="button" style={styles.secondary} onClick={()=>setRfidShowTagUid(value=>!value)}>{rfidShowTagUid?'Masquer UID':'Afficher UID'}</button>
+                          </div>
+                          <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:rfidShowTagUid?760:650}}><thead><tr>{['N° Tag',...(rfidShowTagUid?['UID']:[]),'État','Motif','Modèle','Commande','Client','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                            {rfidTagRegistry.filter(item=>{
+                              const status=!item.uid?'Non enregistré':item.current_status||'Disponible';
+                              const q=rfidTagManagementSearch.trim().toLowerCase();
+                              const matchesSearch=!q||String(item.tag_number).includes(q)||String(item.uid||'').toLowerCase().includes(q)||String(item.disabled_reason||'').toLowerCase().includes(q);
+                              const matchesFilter=rfidTagManagementFilter==='all'||status===rfidTagManagementFilter;
+                              const matchesCard=rfidStatsDetail==='available_tags'?status==='Disponible':rfidStatsDetail==='tags'?status==='Lié':rfidStatsDetail==='disabled_tags'?status==='Désactivé':true;
+                              return matchesSearch&&matchesFilter&&matchesCard;
+                            }).map(item=>{
+                              const linked=item.uid?rfidAllTags.find(tag=>String(tag.uid).toUpperCase()===String(item.uid).toUpperCase()&&tag.status!==4):null;
+                              const status=!item.uid?'Non enregistré':item.current_status||'Disponible';
+                              return <tr key={item.tag_number}>
+                                <td><strong>Tag {item.tag_number}</strong></td>
+                                {rfidShowTagUid&&<td style={{fontFamily:'monospace',fontSize:11}}>{item.uid||'—'}</td>}
+                                <td><span style={{fontWeight:700,color:status==='Disponible'?'#16834a':status==='Désactivé'?'#b42318':status==='Lié'?'#2563a6':'var(--ls-muted)'}}>{status}</span></td>
+                                <td>{item.disabled_reason||'—'}</td>
+                                <td>{linked?.model||'—'}</td>
+                                <td>{linked?.orderCode||'—'}</td>
+                                <td>{linked?.client||'—'}</td>
+                                <td>{status==='Disponible'?<button type="button" style={styles.secondary} disabled={rfidDemoLoading} onClick={()=>updateRfidTagAvailability(item,true)}>Désactiver</button>:status==='Désactivé'?<button type="button" style={styles.button} disabled={rfidDemoLoading} onClick={()=>updateRfidTagAvailability(item,false)}>Réactiver</button>:status==='Lié'?<span className="ls-muted">En cours</span>:<span className="ls-muted">—</span>}</td>
+                              </tr>;
+                            })}
+                            {!rfidTagRegistry.some(item=>{
+                              const status=!item.uid?'Non enregistré':item.current_status||'Disponible';
+                              const q=rfidTagManagementSearch.trim().toLowerCase();
+                              return (!q||String(item.tag_number).includes(q)||String(item.uid||'').toLowerCase().includes(q)||String(item.disabled_reason||'').toLowerCase().includes(q))&&(rfidTagManagementFilter==='all'||status===rfidTagManagementFilter)&&(rfidStatsDetail==='available_tags'?status==='Disponible':rfidStatsDetail==='tags'?status==='Lié':rfidStatsDetail==='disabled_tags'?status==='Désactivé':true);
+                            })&&<tr><td colSpan={rfidShowTagUid?8:7} style={{textAlign:'center',padding:24}}>لا توجد Tags مطابقة.</td></tr>}
+                          </tbody></table></div>
+                          <div className="ls-muted" style={{fontSize:12}}>UID مخفي افتراضياً. تعطيل Tag مرتبط بطلبية أو محجوز لطلبية Africha Shop غير مسموح.</div>
+                        </div>
                       ) : rfidStatsDetail==='orders' ? (
                         <>
                         {(()=>{
