@@ -5440,7 +5440,7 @@ export default function App() {
                     </div>;
                   })()}
                 </div>
-                {activePage === 'rfid-couloir' && (<div>
+                {activePage === 'rfid-couloir' ? <div>
                 <div className="ls-panel" style={{padding:14}}>
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:8}}>
                     {rfidStageNames.map((name,index)=><button key={name} type="button" onClick={()=>{setRfidDemoStage(index+1);setRfidDemoBatch([]);setRfidDemoMessage('');}} style={{...((rfidDemoStage===index+1)?styles.button:styles.secondary),textAlign:'left',minHeight:64,display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:20,fontWeight:800}}>{index+1}</span><span style={{fontSize:12,lineHeight:1.35}}>{name}</span></button>)}
@@ -5545,7 +5545,7 @@ export default function App() {
                       }}>{rfidDemoLoading?'Enregistrement...':'Enregistrer le lien'}</button>
                     </div>
                   </div>
-                </div>)}
+                </div> : null}
                 </div>
               </section>
             )}
