@@ -40,7 +40,7 @@ function Customer({ onTrack }) {
       if (!supabase) throw new Error('الموقع لم يتم ربطه بقاعدة البيانات بعد.');
       if (form.tagNumbers.length !== count) throw new Error('اختَر رقم طاغ لكل قطعة.');
       const {data,error} = await supabase.rpc('shop_create_order', {
-        p_client_name:form.name.trim(), p_phone:form.phone.trim(), p_phone2:form.phone2.trim() || null,
+        p_client_name:form.name.trim(), p_phone:form.phone.trim() || '', p_phone2:form.phone2.trim() || null,
         p_description:form.description.trim(), p_notes:form.notes.trim() || null, p_tag_numbers:form.tagNumbers
       });
       if (error) throw error;
@@ -53,7 +53,7 @@ function Customer({ onTrack }) {
     <div className="section-heading"><div><span className="eyebrow">طلب جديد</span><h1>سجّل طلبية السجاد</h1><p>عمّر المعلومات واختَر أرقام الطاغات المتاحة.</p></div><div className="step-pill">01 / 03</div></div>
     <div className="form-grid">
       <label>اسم ولقب الزبون<input required value={form.name} onChange={e=>set('name',e.target.value)} placeholder="الاسم الكامل"/></label>
-      <label>رقم الهاتف<input required inputMode="tel" value={form.phone} onChange={e=>set('phone',e.target.value)} placeholder="05xxxxxxxx"/></label>
+      <label>رقم الهاتف <small>اختياري</small><input inputMode="tel" value={form.phone} onChange={e=>set('phone',e.target.value)} placeholder="05xxxxxxxx"/></label>
       <label>رقم هاتف إضافي <small>اختياري</small><input inputMode="tel" value={form.phone2} onChange={e=>set('phone2',e.target.value)} placeholder="رقم آخر للتواصل"/></label>
       <label>وصف الطلبية<input required value={form.description} onChange={e=>set('description',e.target.value)} placeholder="مثال: 3 زرابي"/></label>
       <label>عدد قطع السجاد<select value={form.count} onChange={e=>chooseCount(e.target.value)}>{Array.from({length:20},(_,i)=><option key={i+1} value={i+1}>{i+1} {i===0?'قطعة':'قطع'}</option>)}</select></label>
