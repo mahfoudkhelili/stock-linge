@@ -5545,8 +5545,8 @@ export default function App() {
                       }}>{rfidDemoLoading?'Enregistrement...':'Enregistrer le lien'}</button>
                     </div>
                   </div>
-                </div> : null}
                 </div>
+                </div> : null}
               </section>
             )}
 
