@@ -5614,10 +5614,11 @@ export default function App() {
                               </tbody></table></div>
                             </>
                           );
-                        })()
+                        })() : null}
+                    </div>;
+                  })()}
                 </div>}
-
-            )}
+              )}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
