@@ -5586,8 +5586,7 @@ export default function App() {
                           </tbody></table></div>
                           <div className="ls-muted" style={{fontSize:12}}>UID مخفي افتراضياً. تعطيل Tag مرتبط بطلبية أو محجوز لطلبية Africha Shop غير مسموح.</div>
                         </div>
-                      ) : rfidStatsDetail==='orders' ? (
-                        {(()=>{
+                      ) : rfidStatsDetail==='orders' ? (()=>{
                           const visibleOrders=rfidDemoOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);});
                           const selectedOrder=rfidDemoOrders.find(order=>String(order.dbId)===String(rfidSelectedOrderId));
                           return selectedOrder ? (
@@ -5615,7 +5614,7 @@ export default function App() {
                               </tbody></table></div>
                             </>
                           );
-                        })()}
+                        })()
                 </div>}
 
             )}
