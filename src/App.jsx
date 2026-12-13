@@ -3977,16 +3977,31 @@ export default function App() {
   };
   const acceptShopOrder = async () => {
     if (!shopOrderEditing) return;
-    if (!window.confirm('تأكيد قبول الطلبية ونقلها إلى مرحلة Commandes؟')) return;
+    if (!window.confirm('حفظ التعديلات الحالية وقبول الطلبية ونقلها إلى مرحلة Commandes؟')) return;
     setRfidDemoLoading(true);
-    setShopOrdersMessage('جارٍ قبول الطلبية…');
-    const {error} = await supabase.rpc('shop_admin_set_status', {
+    setShopOrdersMessage('جارٍ حفظ المعلومات وقبول الطلبية…');
+    const {error: editError} = await supabase.rpc('shop_admin_update_order', {
+      p_order_id: shopOrderEditing.id,
+      p_client_name: shopOrderEditing.client_name.trim(),
+      p_phone: shopOrderEditing.phone.trim(),
+      p_phone2: shopOrderEditing.phone2.trim(),
+      p_description: shopOrderEditing.description.trim(),
+      p_notes: shopOrderEditing.notes.trim(),
+      p_tag_models: shopOrderEditing.tags.map(tag => ({tag_number:tag.tag_number,model:String(tag.model || '').trim()}))
+    });
+    if (editError) {
+      setShopOrdersMessage('تعذر حفظ تعديلات الطلبية: ' + editError.message);
+      setRfidDemoLoading(false);
+      return;
+    }
+    const {error: statusError} = await supabase.rpc('shop_admin_set_status', {
       p_order_id: shopOrderEditing.id,
       p_status: 'preparing'
     });
-    if (error) {
-      setShopOrdersMessage('تعذر قبول الطلبية: ' + error.message);
+    if (statusError) {
+      setShopOrdersMessage('تم حفظ التعديلات لكن تعذر قبول الطلبية: ' + statusError.message);
       setRfidDemoLoading(false);
+      await loadRfidDatabase();
       return;
     }
     const acceptedCode = shopOrderEditing.order_code || '';
@@ -5565,7 +5580,6 @@ export default function App() {
                       <button type="button" style={styles.secondary} onClick={()=>setShopOrderEditing(null)}>Fermer</button>
                       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
                         <button type="button" style={styles.secondary} onClick={saveShopOrderEdits} disabled={rfidDemoLoading}>{rfidDemoLoading?'Enregistrement…':'Enregistrer les modifications'}</button>
-                        {shopOrderEditing.status==='pending'&&<button type="button" style={styles.button} onClick={async()=>{await saveShopOrderEdits();}} disabled={rfidDemoLoading}>Enregistrer</button>}
                         {shopOrderEditing.status==='pending'&&<button type="button" style={styles.button} onClick={acceptShopOrder} disabled={rfidDemoLoading}>Accepter la commande → Commandes</button>}
                       </div>
                     </div>
