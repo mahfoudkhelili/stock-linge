@@ -4187,7 +4187,7 @@ export default function App() {
   ];
 
   const isAdmin = user?.profile?.role === 'admin';
-  useEffect(()=>{if(activePage==='rfid-couloir'&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
+  useEffect(()=>{if((activePage==='rfid-couloir'||activePage==='gestion-tags')&&isAdmin)loadRfidDatabase();},[activePage,isAdmin]);
   useEffect(()=>{
     if(!rfidCustomerTrackingLink)return;
     const target=document.getElementById('rfid-customer-qr-active') || document.getElementById('rfid-customer-qr');
@@ -5408,7 +5408,7 @@ export default function App() {
                     const tags=rfidStatsDetail==='tags'||rfidStatsDetail==='orders'?rfidAllTags:rfidStatsDetail==='shop_pending'||rfidStatsDetail==='shop_preparing'?[]:rfidAllTags.filter(tag=>rfidStatsDetail==='atelier'?tag.status===2:rfidStatsDetail==='store'?tag.status===3:tag.status===4);
                     const storeView=rfidStatsDetail==='store';
                     return <div style={{marginTop:12}}>
-                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{rfidStatsDetail==='orders'?rfidDemoOrders.length+' commande(s)':rfidStatsDetail==='registry'?rfidTagRegistry.filter(item=>item.uid).length+' Tag(s) avec UID':shopStatus?shopStageOrders.length+' commande(s)':tags.length+' Tag(s)'}</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>{activePage === 'gestion-tags' ? 'Retour aux Tags' : 'Retour aux statistiques'}</button></div>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:10}}><div><strong>{selected?.label}</strong><div className="ls-muted" style={{fontSize:12}}>{rfidStatsDetail==='orders'?rfidDemoOrders.length+' commande(s)':rfidStatsDetail==='total_tags'?rfidTagRegistry.length+' Tag(s)':rfidStatsDetail==='available_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Disponible').length+' Tag(s)':rfidStatsDetail==='tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Lié').length+' Tag(s)':rfidStatsDetail==='disabled_tags'?rfidTagRegistry.filter(item=>item.uid&&item.current_status==='Désactivé').length+' Tag(s)':rfidStatsDetail==='registry'?rfidTagRegistry.filter(item=>item.uid).length+' Tag(s) avec UID':shopStatus?shopStageOrders.length+' commande(s)':tags.length+' Tag(s)'}</div></div><button type="button" style={styles.secondary} onClick={()=>setRfidStatsDetail('')}>{activePage === 'gestion-tags' ? 'Retour aux Tags' : 'Retour aux statistiques'}</button></div>
                       <style>{`
                         .rfid-stats-scroll{width:100%;overflow:auto;border:1px solid var(--ls-border,#d7e0e9);border-radius:12px;background:var(--ls-card,#fff)}
                         .rfid-stats-table{width:100%;min-width:340px;border-collapse:separate;border-spacing:0;font-size:13px}
