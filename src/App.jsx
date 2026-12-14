@@ -3867,7 +3867,7 @@ export default function App() {
   const rfidStageNames = ['Création de la commande','Envoyé à l’atelier','Retour au magasin','Libération du tag'];
   const rfidRegistryByUid = new Map(rfidTagRegistry.filter(item=>item.uid).map(item=>[String(item.uid).toUpperCase(),item]));
   const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, tagNumber:rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number||null, orderId:order.dbId, orderCode:order.id, client:order.client, phone:order.phone, phone2:order.phone2, rug:order.rug, orderCreatedAt:order.createdAt})));
-  const rfidTagReuseLabel=(tag,order)=>{const currentUse=rfidAllTags.find(item=>String(item.uid).toUpperCase()===String(tag.uid).toUpperCase()&&item.orderId!==order.dbId&&item.status!==4);return currentUse?' — réutilisé dans '+currentUse.orderCode:'';};
+  const rfidTagReuseLabel=(tag,order)=>{const currentUse=rfidAllTags.find(item=>String(item.uid||'').trim().toUpperCase()===String(tag.uid||'').trim().toUpperCase()&&item.orderId!==order.dbId&&item.status!==4);return currentUse?' · مستعمل حالياً في '+(currentUse.client||'طلبية أخرى')+' — '+(currentUse.rug||currentUse.orderCode):'';};
   const rfidStatsDefinitions = [
     {id:'orders',label:'Commandes',value:rfidDemoOrders.length,icon:'▤'},
     {id:'total_tags',label:'Total des tags',value:rfidTagRegistry.length,icon:'▣'},
@@ -5642,7 +5642,7 @@ export default function App() {
                       `}</style>
                       {shopStatus ? (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:650}}><thead><tr>{['Commande','Client','Téléphone','Désignation','Nombre de Tags','Date'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td></tr>)}
+                          {shopStageOrders.map(order=><tr key={shopStatus==='pending'?order.id:order.dbId}><td><strong>{shopStatus==='pending'?(order.order_code||'—'):(order.id||'—')}</strong></td><td>{shopStatus==='pending'?(order.client_name||'—'):(order.client||'—')}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{shopStatus==='pending'?(order.description||'—'):(order.rug||'—')}</td><td>{shopStatus==='pending'?Number(order.items_count||order.tags?.length||0):order.tags.filter(tag=>tag.status===1).length}</td><td>{(shopStatus==='pending'?order.created_at:order.createdAt)?new Date(shopStatus==='pending'?order.created_at:order.createdAt).toLocaleString('fr-FR'):'—'}</td></tr>)}
                           {!shopStageOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : ['registry','total_tags','available_tags','tags','disabled_tags','reserved_tags'].includes(rfidTagStatsDetail) ? (
