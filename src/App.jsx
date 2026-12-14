@@ -5452,6 +5452,11 @@ export default function App() {
                           </tbody></table></div>
                           <div className="ls-muted" style={{fontSize:12}}>UID مخفي افتراضياً. تعطيل Tag مرتبط بطلبية أو محجوز لطلبية Africha Shop غير مسموح.</div>
                         </div>
+                      ) : ['atelier','store'].includes(rfidOrderStatsDetail) ? (
+                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:620}}><thead><tr>{['N° Tag','Modèle','Commande','Client','Moquette / Désignation'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                          {tags.map(tag=><tr key={tag.uid+'-'+tag.orderId}><td><strong>Tag {tag.tagNumber||'—'}</strong></td><td>{tag.model||'—'}</td><td>{tag.orderCode||'—'}</td><td>{tag.client||'—'}</td><td>{tag.rug||'—'}</td></tr>)}
+                          {!tags.length&&<tr><td colSpan={5} style={{textAlign:'center',padding:24}}>لا توجد Tags في هذه المرحلة حالياً.</td></tr>}
+                        </tbody></table></div>
                       ) : ['orders','released'].includes(rfidOrderStatsDetail) ? (()=>{
                           const baseOrders=rfidOrderStatsDetail==='released'?completedRfidOrders:rfidDemoOrders;
                           const visibleOrders=baseOrders.filter(order=>{const q=rfidOrdersSearch.trim().toLocaleLowerCase('fr');if(!q)return true;const hay=[order.id,order.client,order.phone,order.phone2,order.rug,...order.tags.flatMap(tag=>[tag.model,rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number])].join(' ').toLocaleLowerCase('fr');return hay.includes(q);});
