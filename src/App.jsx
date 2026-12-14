@@ -3867,7 +3867,7 @@ export default function App() {
   const rfidStageNames = ['Création de la commande','Envoyé à l’atelier','Retour au magasin','Libération du tag'];
   const rfidRegistryByUid = new Map(rfidTagRegistry.filter(item=>item.uid).map(item=>[String(item.uid).toUpperCase(),item]));
   const rfidAllTags = rfidDemoOrders.flatMap(order => order.tags.map(tag => ({...tag, tagNumber:rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number||null, orderId:order.dbId, orderCode:order.id, client:order.client, phone:order.phone, phone2:order.phone2, rug:order.rug, orderCreatedAt:order.createdAt})));
-  const rfidTagReuseLabel=(tag,order)=>{const currentUse=rfidAllTags.find(item=>String(item.uid).toUpperCase()===String(tag.uid).toUpperCase()&&item.orderId!==order.dbId&&item.status!==4);return currentUse?' — réutilisé dans '+currentUse.orderCode:'';};
+  const rfidTagReuseLabel=(tag,order)=>{const currentUse=rfidAllTags.find(item=>String(item.uid||'').trim().toUpperCase()===String(tag.uid||'').trim().toUpperCase()&&item.orderId!==order.dbId&&item.status!==4);return currentUse?' · مستعمل حالياً في '+(currentUse.client||'طلبية أخرى')+' — '+(currentUse.rug||currentUse.orderCode):'';};
   const rfidStatsDefinitions = [
     {id:'orders',label:'Commandes',value:rfidDemoOrders.length,icon:'▤'},
     {id:'total_tags',label:'Total des tags',value:rfidTagRegistry.length,icon:'▣'},
@@ -5463,7 +5463,7 @@ export default function App() {
                               <div className="rfid-stats-scroll"><table className="rfid-stats-table"><tbody>
                                 <tr><th>Client</th><td>{selectedOrder.client||'—'}</td></tr>
                                 <tr><th>Moquette / Désignation</th><td>{selectedOrder.rug||'—'}</td></tr>
-                                <tr><th>Tags / Modèles</th><td>{selectedOrder.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,selectedOrder):''}</div>)</td></tr>
+                                <tr><th>Tags / Modèles</th><td>{selectedOrder.tags.map(tag=><div key={tag.uid}>Tag {(rfidRegistryByUid.get(String(tag.uid).toUpperCase()) ? rfidRegistryByUid.get(String(tag.uid).toUpperCase()).tag_number : '—')} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,selectedOrder):''}</div>)}</td></tr>
                               </tbody></table></div>
                               <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
                                 <button type="button" style={styles.button} onClick={()=>openRfidOrderEditor(selectedOrder)}>Modifier</button>
@@ -5474,7 +5474,7 @@ export default function App() {
                             <>
                               <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : client, désignation, Tag, modèle…" /></div>
                               <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:500}}><thead><tr>{['Client','Moquette / Désignation','Tags / Modèles'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                                {visibleOrders.map(order=><tr key={order.dbId} onClick={()=>setRfidSelectedOrderId(String(order.dbId))} style={{cursor:'pointer'}} title="Ouvrir les détails de la commande"><td><strong>{order.client||'—'}</strong></td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,order):''}</div>)</td></tr>)}
+                                {visibleOrders.map(order=><tr key={order.dbId} onClick={()=>setRfidSelectedOrderId(String(order.dbId))} style={{cursor:'pointer'}} title="Ouvrir les détails de la commande"><td><strong>{order.client||'—'}</strong></td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {(rfidRegistryByUid.get(String(tag.uid).toUpperCase()) ? rfidRegistryByUid.get(String(tag.uid).toUpperCase()).tag_number : '—')} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,order):''}</div>)}</td></tr>)}
                                 {!visibleOrders.length&&<tr><td colSpan={3} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مطابقة للبحث.</td></tr>}
                               </tbody></table></div>
                             </>
@@ -5496,7 +5496,7 @@ export default function App() {
                     </div>
                     <div style={{marginTop:16,fontWeight:700}}>Tags et modèles</div>
                     <div style={{display:'grid',gap:8,marginTop:8}}>
-                      {rfidEditingOrder.tags.map(tag=><div key={tag.uid} style={{display:'grid',gridTemplateColumns:'auto minmax(120px,1fr)',alignItems:'center',gap:10,padding:9,border:'1px solid var(--ls-border)',borderRadius:10}}><strong>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'}</strong><input style={styles.field} value={tag.model} placeholder="Modèle" onChange={e=>setRfidEditingOrder(v=>({...v,tags:v.tags.map(x=>x.uid===tag.uid?{...x,model:e.target.value}:x)}))}/></div>)}
+                      {rfidEditingOrder.tags.map(tag=><div key={tag.uid} style={{display:'grid',gridTemplateColumns:'auto minmax(120px,1fr)',alignItems:'center',gap:10,padding:9,border:'1px solid var(--ls-border)',borderRadius:10}}><strong>Tag {(rfidRegistryByUid.get(String(tag.uid).toUpperCase()) ? rfidRegistryByUid.get(String(tag.uid).toUpperCase()).tag_number : '—')}</strong><input style={styles.field} value={tag.model} placeholder="Modèle" onChange={e=>setRfidEditingOrder(v=>({...v,tags:v.tags.map(x=>x.uid===tag.uid?{...x,model:e.target.value}:x)}))}/></div>)}
                     </div>
                     <p className="ls-muted" style={{fontSize:12,lineHeight:1.5}}>رقم الطلبية، أرقام Tags، وUIDs ومراحل التتبع لا تتغير. لا يمكن إضافة أو حذف Tag من هذه النافذة.</p>
                     <div style={{display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap',marginTop:14}}><button type="button" style={styles.secondary} onClick={()=>setRfidEditingOrder(null)}>Annuler</button><button type="button" style={styles.button} onClick={saveRfidOrderEdits} disabled={rfidDemoLoading}>{rfidDemoLoading?'Enregistrement…':'Enregistrer les modifications'}</button></div>
@@ -5642,7 +5642,7 @@ export default function App() {
                       `}</style>
                       {shopStatus ? (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:650}}><thead><tr>{['Commande','Client','Téléphone','Désignation','Nombre de Tags','Date'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                          {shopStageOrders.map(order=><tr key={order.id}><td><strong>{order.order_code||'—'}</strong></td><td>{order.client_name||'—'}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{order.description||'—'}</td><td>{Number(order.items_count||order.tags?.length||0)}</td><td>{order.created_at?new Date(order.created_at).toLocaleString('fr-FR'):'—'}</td></tr>)}
+                          {shopStageOrders.map(order=><tr key={shopStatus==='pending'?order.id:order.dbId}><td><strong>{shopStatus==='pending'?(order.order_code||'—'):(order.id||'—')}</strong></td><td>{shopStatus==='pending'?(order.client_name||'—'):(order.client||'—')}</td><td>{order.phone||'—'}{order.phone2?<div className="ls-muted" style={{fontSize:11}}>{order.phone2}</div>:null}</td><td>{shopStatus==='pending'?(order.description||'—'):(order.rug||'—')}</td><td>{shopStatus==='pending'?Number(order.items_count||order.tags?.length||0):order.tags.filter(tag=>tag.status===1).length}</td><td>{(shopStatus==='pending'?order.created_at:order.createdAt)?new Date(shopStatus==='pending'?order.created_at:order.createdAt).toLocaleString('fr-FR'):'—'}</td></tr>)}
                           {!shopStageOrders.length&&<tr><td colSpan={6} style={{textAlign:'center',padding:24}}>لا توجد طلبيات في هذه الحالة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : ['registry','total_tags','available_tags','tags','disabled_tags','reserved_tags'].includes(rfidTagStatsDetail) ? (
@@ -5701,7 +5701,7 @@ export default function App() {
                               <div className="rfid-stats-scroll"><table className="rfid-stats-table"><tbody>
                                 <tr><th>Client</th><td>{selectedOrder.client||'—'}</td></tr>
                                 <tr><th>Moquette / Désignation</th><td>{selectedOrder.rug||'—'}</td></tr>
-                                <tr><th>Tags / Modèles</th><td>{selectedOrder.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,selectedOrder):''}</div>)</td></tr>
+                                <tr><th>Tags / Modèles</th><td>{selectedOrder.tags.map(tag=><div key={tag.uid}>Tag {(rfidRegistryByUid.get(String(tag.uid).toUpperCase()) ? rfidRegistryByUid.get(String(tag.uid).toUpperCase()).tag_number : '—')} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,selectedOrder):''}</div>)}</td></tr>
                               </tbody></table></div>
                               <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
                                 <button type="button" style={styles.button} onClick={()=>openRfidOrderEditor(selectedOrder)}>Modifier</button>
@@ -5712,7 +5712,7 @@ export default function App() {
                             <>
                               <div style={{marginBottom:10}}><input style={{...styles.field,width:'100%'}} value={rfidOrdersSearch} onChange={e=>setRfidOrdersSearch(e.target.value)} placeholder="Rechercher : client, désignation, Tag, modèle…" /></div>
                               <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:500}}><thead><tr>{['Client','Moquette / Désignation','Tags / Modèles'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
-                                {visibleOrders.map(order=><tr key={order.dbId} onClick={()=>setRfidSelectedOrderId(String(order.dbId))} style={{cursor:'pointer'}} title="Ouvrir les détails de la commande"><td><strong>{order.client||'—'}</strong></td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {rfidRegistryByUid.get(String(tag.uid).toUpperCase())?.tag_number??'—'} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,order):''}</div>)</td></tr>)}
+                                {visibleOrders.map(order=><tr key={order.dbId} onClick={()=>setRfidSelectedOrderId(String(order.dbId))} style={{cursor:'pointer'}} title="Ouvrir les détails de la commande"><td><strong>{order.client||'—'}</strong></td><td>{order.rug||'—'}</td><td>{order.tags.map(tag=><div key={tag.uid}>Tag {(rfidRegistryByUid.get(String(tag.uid).toUpperCase()) ? rfidRegistryByUid.get(String(tag.uid).toUpperCase()).tag_number : '—')} · {tag.model||'—'}{tag.status===4?' · Libéré'+rfidTagReuseLabel(tag,order):''}</div>)}</td></tr>)}
                                 {!visibleOrders.length&&<tr><td colSpan={3} style={{textAlign:'center',padding:24}}>لا توجد طلبيات مطابقة للبحث.</td></tr>}
                               </tbody></table></div>
                             </>
