@@ -4046,7 +4046,7 @@ export default function App() {
       setRfidDemoMessage(isShopOrder?'اسم الزبون مطلوب.':'أكمل اسم العميل ورقم الهاتف ومعلومات الزربية.');
       return;
     }
-    if(!rfidEditingOrder.tags.length||rfidEditingOrder.tags.some(tag=>!String(tag.model||'').trim())){
+    if(!rfidEditingOrder.tags.length||(!isShopOrder&&rfidEditingOrder.tags.some(tag=>!String(tag.model||'').trim()))){
       setRfidDemoMessage('أدخل المودال لكل Tag.');
       return;
     }
@@ -5481,7 +5481,7 @@ export default function App() {
                       ) : ['atelier','store'].includes(rfidOrderStatsDetail) ? (
                         <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:900}}><thead><tr>{['N° Tag','Modèle','Commande','Client','Téléphone','Moquette / Désignation','Contact'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {tags.map(tag=>{
-                            const rawPhone=String(tag.phone||'').trim();
+                            const rawPhone=String(tag.phone||tag.phone2||'').trim();
                             const digits=rawPhone.replace(/[^0-9]/g,'').replace(/^00/,'');
                             const waNumber=digits.startsWith('0')?'213'+digits.slice(1):digits;
                             const truecallerNumber=rawPhone.replace(/[^0-9+]/g,'');
