@@ -5484,7 +5484,8 @@ export default function App() {
                             const rawPhone=String(tag.phone||tag.phone2||'').trim();
                             const digits=rawPhone.replace(/[^0-9]/g,'').replace(/^00/,'');
                             const waNumber=digits.startsWith('0')?'213'+digits.slice(1):digits;
-                            const truecallerNumber=rawPhone.replace(/[^0-9+]/g,'');
+                            const phoneDigits=rawPhone.replace(/[^0-9]/g,'').replace(/^00/,'');
+                            const truecallerNumber=rawPhone.trim().startsWith('+')?'+'+phoneDigits:phoneDigits.startsWith('0')?'+213'+phoneDigits.slice(1):phoneDigits.startsWith('213')?'+'+phoneDigits:phoneDigits;
                             const truecallerUrl='intent://home/detailview?tel='+encodeURIComponent(truecallerNumber)+'#Intent;scheme=truecaller;package=com.truecaller;S.browser_fallback_url='+encodeURIComponent('https://www.truecaller.com')+';end';
                             return <tr key={tag.uid+'-'+tag.orderId}><td><strong>Tag {tag.tagNumber||'—'}</strong></td><td>{tag.model||'—'}</td><td>{tag.orderCode||'—'}</td><td>{tag.client||'—'}</td><td>{tag.phone||'—'}{tag.phone2?<div className="ls-muted" style={{fontSize:11}}>2: {tag.phone2}</div>:null}</td><td>{tag.rug||'—'}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{rawPhone&&<><a href={truecallerUrl} style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>Truecaller</a>{waNumber&&<a href={'https://wa.me/'+waNumber} target="_blank" rel="noopener noreferrer" style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>WhatsApp</a>}</>}</div></td></tr>;
                           })}
