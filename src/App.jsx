@@ -3455,33 +3455,81 @@ export default function App() {
       if (kind === 'invoice') {
         const width = Number(printSettings.invoice_width_cm) * 10;
         const height = Number(printSettings.invoice_height_cm) * 10;
-        doc = new jsPDF({ orientation: width > height ? 'landscape' : 'portrait', unit: 'mm', format: [width, height] });
-        const margin = Math.max(3, Math.min(8, width * 0.05));
-        let y = margin + 3;
-        const lineHeight = Math.max(4, Math.min(7, height / 18));
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.max(8, Math.min(15, width / 8)));
-        doc.text('BON DE VENTE', margin, y); y += lineHeight * 1.2;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(Math.max(6, Math.min(10, width / 12)));
-        doc.text('Date : ' + new Date().toLocaleDateString('fr-FR'), margin, y); y += lineHeight;
-        doc.text('Client : ' + salesCustomer.trim().slice(0, 90), margin, y); y += lineHeight * 1.3;
-        doc.setFont('helvetica', 'bold');
-        doc.text('Produit', margin, y); doc.text('Qté', width * 0.59, y); doc.text('PU', width * 0.70, y); doc.text('Total', width - margin, y, { align: 'right' }); y += lineHeight;
-        doc.line(margin, y - lineHeight * 0.55, width - margin, y - lineHeight * 0.55);
-        doc.setFont('helvetica', 'normal');
-        for (const line of salesLines) {
-          if (y > height - margin - lineHeight * 2) {
-            doc.addPage([width, height], width > height ? 'landscape' : 'portrait');
-            y = margin + lineHeight;
+        const orientation = width > height ? 'landscape' : 'portrait';
+        doc = new jsPDF({ orientation, unit: 'mm', format: [width, height] });
+        const margin = Math.max(6, Math.min(10, width * 0.045));
+        const usable = width - margin * 2;
+        const colWidths = [usable * 0.09, usable * 0.55, usable * 0.17, usable * 0.19];
+        const colX = [margin, margin + colWidths[0], margin + colWidths[0] + colWidths[1], margin + colWidths[0] + colWidths[1] + colWidths[2]];
+        const fontSize = Math.max(8, Math.min(11, width * 0.047));
+        const lineHeight = fontSize * 0.48;
+        const headerHeight = Math.max(9, Math.min(12, width * 0.052));
+        const money = value => {
+          const n = Number(value || 0);
+          return (Number.isFinite(n) ? n : 0).toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ' ');
+        };
+        const drawHeader = (y) => {
+          const labels = ['Qté', 'Désignation', 'PU', 'Montant'];
+          doc.setFont('times', 'bold');
+          doc.setFontSize(fontSize);
+          doc.setDrawColor(35, 35, 35);
+          doc.setTextColor(25, 25, 25);
+          doc.setLineWidth(0.35);
+          for (let i = 0; i < labels.length; i++) {
+            doc.roundedRect(colX[i] + 0.3, y, colWidths[i] - 0.6, headerHeight, 2.2, 2.2, 'S');
+            doc.text(labels[i], colX[i] + colWidths[i] / 2, y + headerHeight * 0.66, { align: 'center' });
           }
-          const name = doc.splitTextToSize(String(line.name || ''), width * 0.40)[0] || '';
-          doc.text(name, margin, y);
-          doc.text(String(line.quantity), width * 0.59, y);
-          doc.text(Number(line.wholesale_price || 0).toFixed(2), width * 0.70, y);
-          doc.text((Number(line.quantity) * Number(line.wholesale_price || 0)).toFixed(2), width - margin, y, { align: 'right' });
-          y += lineHeight;
+        };
+        let y = margin + 2;
+        doc.setFont('times', 'normal');
+        doc.setFontSize(Math.max(7, fontSize - 1));
+        doc.text('Date : ' + new Date().toLocaleDateString('fr-FR'), margin, y);
+        y += lineHeight * 1.35;
+        doc.text('Client : ' + salesCustomer.trim().slice(0, 90), margin, y);
+        y += lineHeight * 1.8;
+        drawHeader(y);
+        y += headerHeight + lineHeight * 0.75;
+        doc.setFont('times', 'normal');
+        doc.setFontSize(fontSize);
+        doc.setTextColor(25, 25, 25);
+        const bottomReserve = margin + lineHeight * 3.5;
+        for (const line of salesLines) {
+          const designation = String(line.name || '');
+          const designationLines = doc.splitTextToSize(designation, colWidths[1] - 3);
+          const rowHeight = Math.max(lineHeight * 1.45, designationLines.length * lineHeight + lineHeight * 0.35);
+          if (y + rowHeight > height - bottomReserve) {
+            doc.addPage([width, height], orientation);
+            y = margin + 2;
+            doc.setFont('times', 'normal');
+            doc.setFontSize(Math.max(7, fontSize - 1));
+            doc.text('Client : ' + salesCustomer.trim().slice(0, 90), margin, y);
+            y += lineHeight * 1.8;
+            drawHeader(y);
+            y += headerHeight + lineHeight * 0.75;
+            doc.setFont('times', 'normal');
+            doc.setFontSize(fontSize);
+          }
+          const textY = y + Math.max(fontSize * 0.35, (rowHeight - designationLines.length * lineHeight) / 2 + fontSize * 0.32);
+          const numericY = y + rowHeight / 2 + fontSize * 0.32;
+          doc.text(String(line.quantity), colX[0] + colWidths[0] - 1.5, numericY, { align: 'right' });
+          doc.text(designationLines, colX[1] + 1.5, textY, { lineHeightFactor: 1.05 });
+          doc.text(money(line.wholesale_price), colX[2] + colWidths[2] - 1.5, numericY, { align: 'right' });
+          doc.text(money(Number(line.quantity) * Number(line.wholesale_price || 0)), colX[3] + colWidths[3] - 1.5, numericY, { align: 'right' });
+          y += rowHeight + lineHeight * 0.18;
         }
-        y += lineHeight * 0.4; doc.line(margin, y - lineHeight * 0.55, width - margin, y - lineHeight * 0.55);
-        doc.setFont('helvetica', 'bold'); doc.text('TOTAL : ' + salesTotal.toFixed(2) + ' DA', width - margin, Math.min(height - margin, y + lineHeight), { align: 'right' });
+        y += lineHeight * 1.2;
+        if (y + lineHeight * 2 > height - margin) {
+          doc.addPage([width, height], orientation);
+          y = margin + lineHeight * 2;
+        }
+        doc.setLineWidth(0.45);
+        doc.line(margin, y, width - margin, y);
+        y += lineHeight * 1.7;
+        doc.setFont('times', 'bold');
+        doc.setFontSize(fontSize + 1);
+        doc.text('TOTAL', colX[2] + 1, y);
+        doc.text(money(salesTotal), width - margin, y, { align: 'right' });
+
       } else {
         const width = Number(printSettings.label_width_cm) * 10;
         const height = Number(printSettings.label_height_cm) * 10;
