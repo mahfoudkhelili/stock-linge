@@ -5527,7 +5527,7 @@ export default function App() {
                           <div className="ls-muted" style={{fontSize:12}}>UID مخفي افتراضياً. تعطيل Tag مرتبط بطلبية أو محجوز لطلبية Africha Shop غير مسموح.</div>
                         </div>
                       ) : ['atelier','store'].includes(rfidOrderStatsDetail) ? (
-                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:900}}><thead><tr>{['N° Tag','Modèle','Commande','Client','Téléphone','Moquette / Désignation','Contact'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+                        <div className="rfid-stats-scroll"><table className="rfid-stats-table" style={{minWidth:900}}><thead><tr>{['N° Tag','Modèle','Commande','Client','Téléphone','Moquette / Désignation','Contact','Action'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
                           {tags.map(tag=>{
                             const rawPhone=String(tag.phone||tag.phone2||'').trim();
                             const digits=rawPhone.replace(/[^0-9]/g,'').replace(/^00/,'');
@@ -5535,9 +5535,9 @@ export default function App() {
                             const phoneDigits=rawPhone.replace(/[^0-9]/g,'').replace(/^00/,'');
                             const truecallerNumber=rawPhone.trim().startsWith('+')?'+'+phoneDigits:phoneDigits.startsWith('0')?'+213'+phoneDigits.slice(1):phoneDigits.startsWith('213')?'+'+phoneDigits:phoneDigits;
                             const truecallerUrl='intent://'+encodeURIComponent(truecallerNumber)+'#Intent;scheme=tel;package=com.truecaller;action=android.intent.action.DIAL;end';
-                            return <tr key={tag.uid+'-'+tag.orderId}><td><strong>Tag {tag.tagNumber||'—'}</strong></td><td>{tag.model||'—'}</td><td>{tag.orderCode||'—'}</td><td>{tag.client||'—'}</td><td>{tag.phone||'—'}{tag.phone2?<div className="ls-muted" style={{fontSize:11}}>2: {tag.phone2}</div>:null}</td><td>{tag.rug||'—'}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{rawPhone&&<><a href={truecallerUrl} style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>Truecaller</a>{waNumber&&<a href={'https://wa.me/'+waNumber} target="_blank" rel="noopener noreferrer" style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>WhatsApp</a>}</>}</div></td></tr>;
+                            return <tr key={tag.uid+'-'+tag.orderId}><td><strong>Tag {tag.tagNumber||'—'}</strong></td><td>{tag.model||'—'}</td><td>{tag.orderCode||'—'}</td><td>{tag.client||'—'}</td><td>{tag.phone||'—'}{tag.phone2?<div className="ls-muted" style={{fontSize:11}}>2: {tag.phone2}</div>:null}</td><td>{tag.rug||'—'}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{rawPhone&&<><a href={truecallerUrl} style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>Truecaller</a>{waNumber&&<a href={'https://wa.me/'+waNumber} target="_blank" rel="noopener noreferrer" style={{...styles.secondary,textDecoration:'none',display:'inline-flex',alignItems:'center'}}>WhatsApp</a>}</>}</div></td><td><button type="button" style={styles.secondary} onClick={()=>{const order=rfidDemoOrders.find(item=>String(item.dbId)===String(tag.orderId));if(order)openRfidOrderEditor(order);else setRfidDemoMessage('تعذر العثور على الطلبية المرتبطة بهذا Tag.');}}>Modifier la commande</button></td></tr>;
                           })}
-                          {!tags.length&&<tr><td colSpan={7} style={{textAlign:'center',padding:24}}>لا توجد Tags في هذه المرحلة حالياً.</td></tr>}
+                          {!tags.length&&<tr><td colSpan={8} style={{textAlign:'center',padding:24}}>لا توجد Tags في هذه المرحلة حالياً.</td></tr>}
                         </tbody></table></div>
                       ) : ['orders','released'].includes(rfidOrderStatsDetail) ? (()=>{
                           const baseOrders=rfidOrderStatsDetail==='released'?completedRfidOrders:rfidDemoOrders;
