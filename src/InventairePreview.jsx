@@ -95,7 +95,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
     product => productKey === product.catalog_source + ':' + product.id
   ) || null;
 
-  function addProductToList(product) {
+  function addProductToList(product, requestedQuantity) {
     const key = product.catalog_source + ':' + product.id;
     const enteredQuantity = Number(typeof requestedQuantity === 'undefined' ? (addQuantities[key] ?? '1') : requestedQuantity);
     if (!Number.isFinite(enteredQuantity) || enteredQuantity <= 0) {
@@ -526,7 +526,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
                       const key = product.catalog_source + ':' + product.id;
                       return (
                         <tr key={key}>
-                          <td style={{ ...fieldStyle, border: 0, background: 'transparent', padding: '10px 8px' }}><strong>{product.name}</strong>{product.catalog_source === 'tapis_products' ? <small style={{ display: 'block', color: '#64748b' }}>Tapis</small> : null}</td>
+                          <td><strong>{product.name}</strong>{product.catalog_source === 'tapis_products' ? <small style={{ display: 'block', color: '#64748b' }}>Tapis</small> : null}</td>
                           <td>
                             <div className="label-qty-control">
                               <input type="number" min="0.01" step="any" aria-label={'Quantité à ajouter pour ' + product.name} style={{ ...fieldStyle, width: 82 }} value={addQuantities[key] ?? '1'} onChange={event => setAddQuantities(current => ({ ...current, [key]: event.target.value }))} />
