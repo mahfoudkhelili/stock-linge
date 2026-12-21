@@ -548,13 +548,43 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
               <strong>Liste des produits à inventorier</strong>
               <span className="ls-muted" style={{ fontSize: 12 }}>{draftItems.length} produit(s)</span>
             </div>
-            {draftItems.length ? draftItems.map(item => (
-              <div key={item.key} style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', borderTop: '1px solid var(--ls-border)', paddingTop: 9 }}>
-                <strong style={{ flex: '1 1 180px', minWidth: 0 }}>{item.product.name}</strong>
-                <input aria-label={'Quantité pour ' + item.product.name} type="number" min="0.001" step="0.001" value={item.quantity} onChange={event => updateDraftQuantity(item.key, event.target.value)} style={{ ...fieldStyle, width: 110, flex: '0 0 110px' }} />
-                <button type="button" style={secondaryStyle} disabled={saving} onClick={() => removeDraftProduct(item.key)}>Supprimer</button>
+            {draftItems.length ? (
+              <div className="ls-table-wrap ls-force-table" style={{ marginTop: 4 }}>
+                <table className="ls-table sales-lines-table" style={{ width: '100%', minWidth: 430 }}>
+                  <colgroup>
+                    <col style={{ width: '62%' }} />
+                    <col style={{ width: '23%' }} />
+                    <col style={{ width: '15%' }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>Désignation</th>
+                      <th>Quantité</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {draftItems.map(item => (
+                      <tr key={item.key}>
+                        <td style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.35 }}>
+                          <strong>{item.product.name}</strong>
+                          {item.product.catalog_source === 'tapis_products' ? <small style={{ marginInlineStart: 7, color: '#64748b' }}>Tapis</small> : null}
+                        </td>
+                        <td>
+                          <div className="label-qty-control">
+                            <input aria-label={'Quantité pour ' + item.product.name} type="number" min="0.001" step="0.001" value={item.quantity} onChange={event => updateDraftQuantity(item.key, event.target.value)} style={{ ...fieldStyle, width: 82 }} />
+                            <button type="button" className="label-qty-plus" aria-label={'Augmenter la quantité pour ' + item.product.name} disabled={saving} onClick={() => updateDraftQuantity(item.key, String(Number(item.quantity || 0) + 1))}>+</button>
+                          </div>
+                        </td>
+                        <td>
+                          <button type="button" style={secondaryStyle} disabled={saving} onClick={() => removeDraftProduct(item.key)}>Retirer</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )) : <div className="ls-muted" style={{ fontSize: 13 }}>Aucun produit ajouté pour le moment.</div>}
+            ) : <div className="ls-muted" style={{ fontSize: 13 }}>Aucun produit ajouté pour le moment.</div>}
           </div>
           {method === 'method_1' ? (
             <button type="button" style={primaryStyle} disabled={saving || !draftItems.length} onClick={createMethodOneTicket}>
