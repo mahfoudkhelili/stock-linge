@@ -58,7 +58,8 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   const [method, setMethod] = useState('method_1');
   const [productSearch, setProductSearch] = useState('');
   const [productKey, setProductKey] = useState('');
-  const [quantity, setQuantity] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [draftItems, setDraftItems] = useState([]);
   const [prepareScanValue, setPrepareScanValue] = useState('');
   const [finalScanValue, setFinalScanValue] = useState('');
   const [preparedTicket, setPreparedTicket] = useState(null);
@@ -89,6 +90,35 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   const selectedProduct = warehouseProducts.find(
     product => productKey === product.catalog_source + ':' + product.id
   ) || null;
+
+  function addProductToList(product) {
+    const key = product.catalog_source + ':' + product.id;
+    const enteredQuantity = Number(quantity);
+    if (!Number.isFinite(enteredQuantity) || enteredQuantity <= 0) {
+      setMessage('Saisissez une quantité supérieure à zéro.');
+      setMessageKind('error');
+      return;
+    }
+    setDraftItems(current => {
+      const existing = current.find(item => item.key === key);
+      if (existing) return current.map(item => item.key === key ? { ...item, quantity: item.quantity + enteredQuantity } : item);
+      return [...current, { key, product, quantity: enteredQuantity }];
+    });
+    setQuantity('1');
+    setProductKey('');
+    setProductSearch('');
+    setMessage('Produit ajouté à la liste.');
+    setMessageKind('success');
+  }
+
+  function updateDraftQuantity(key, value) {
+    const next = Number(value);
+    setDraftItems(current => current.map(item => item.key === key ? { ...item, quantity: value === '' ? '' : (Number.isFinite(next) && next > 0 ? next : item.quantity) } : item));
+  }
+
+  function removeDraftProduct(key) {
+    setDraftItems(current => current.filter(item => item.key !== key));
+  }
 
   async function loadTickets() {
     if (!user?.id) return;
@@ -145,97 +175,108 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   }
 
   async function createMethodOneTicket() {
-    if (!selectedProduct) {
-      setMessage('Choisissez un produit.');
+    if (!draftItems.length) {
+      setMessage('Ajoutez au moins un produit à la liste.');
       setMessageKind('error');
       return;
     }
-    const enteredQuantity = Number(quantity);
-    if (!Number.isFinite(enteredQuantity) || enteredQuantity <= 0) {
-      setMessage('Saisissez une quantité supérieure à zéro.');
+    if (draftItems.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) {
+      setMessage('Vérifiez les quantités de tous les produits.');
       setMessageKind('error');
       return;
     }
     setSaving(true);
     try {
-      let saved = null;
-      let lastError = null;
-      for (let attempt = 0; attempt < 5 && !saved; attempt += 1) {
-        const generatedBarcode = makeInventoryBarcode();
-        const { data, error } = await supabase
-          .from('inventaire_test_tickets')
-          .insert({
-            warehouse,
-            method: 'method_1',
-            product_id: selectedProduct.id,
-            catalog_source: selectedProduct.catalog_source,
-            product_ref: selectedProduct.product_ref || '',
-            product_name: selectedProduct.name,
-            quantity: enteredQuantity,
-            generated_barcode: generatedBarcode,
-            status: 'generated',
-            created_by: user.id,
-            generated_at: new Date().toISOString(),
-          })
-          .select('*')
-          .single();
-        if (!error) saved = data;
-        else {
-          lastError = error;
-          if (error.code !== '23505') throw error;
+      for (const item of draftItems) {
+        let saved = null;
+        let lastError = null;
+        for (let attempt = 0; attempt < 5 && !saved; attempt += 1) {
+          const generatedBarcode = makeInventoryBarcode();
+          const { data, error } = await supabase
+            .from('inventaire_test_tickets')
+            .insert({
+              warehouse,
+              method: 'method_1',
+              product_id: item.product.id,
+              catalog_source: item.product.catalog_source,
+              product_ref: item.product.product_ref || '',
+              product_name: item.product.name,
+              quantity: Number(item.quantity),
+              generated_barcode: generatedBarcode,
+              status: 'generated',
+              created_by: user.id,
+              generated_at: new Date().toISOString(),
+            })
+            .select('*')
+            .single();
+          if (!error) saved = data;
+          else {
+            lastError = error;
+            if (error.code !== '23505') throw error;
+          }
         }
+        if (!saved) throw lastError || new Error('Impossible de générer un code unique.');
+        await downloadTicket(saved, saved.generated_barcode, false);
       }
-      if (!saved) throw lastError || new Error('Impossible de générer un code unique.');
-      await downloadTicket(saved, saved.generated_barcode, false);
-      setQuantity('');
-      setMessage('Ticket créé et enregistré. Le QR code est prêt à imprimer.');
+      const count = draftItems.length;
+      setDraftItems([]);
+      setQuantity('1');
+      setMessage(count + ' ticket(s) créé(s) et enregistré(s). Les QR codes sont prêts à imprimer.');
       setMessageKind('success');
       await loadTickets();
     } catch (error) {
       setMessage('Échec de création : ' + (error?.message || error));
       setMessageKind('error');
+      await loadTickets();
     } finally {
       setSaving(false);
     }
   }
 
   async function prepareMethodTwoTicket() {
-    if (!selectedProduct) {
-      setMessage('Choisissez un produit.');
+    if (!draftItems.length) {
+      setMessage('Ajoutez au moins un produit à la liste.');
       setMessageKind('error');
       return;
     }
-    const sourceBarcode = String(selectedProduct.reference_1 || '').trim();
-    if (!/^\d{1,41}$/.test(sourceBarcode)) {
-      setMessage('Ce produit ne possède pas de REFERENCE 1 numérique valide.');
+    const invalid = draftItems.find(item => !/^\\d{1,41}$/.test(String(item.product.reference_1 || '').trim()));
+    if (invalid) {
+      setMessage('Le produit « ' + invalid.product.name + ' » ne possède pas de REFERENCE 1 numérique valide.');
       setMessageKind('error');
       return;
     }
     setSaving(true);
     try {
-      const { data, error } = await supabase
-        .from('inventaire_test_tickets')
-        .insert({
-          warehouse,
-          method: 'method_2',
-          product_id: selectedProduct.id,
-          catalog_source: selectedProduct.catalog_source,
-          product_ref: selectedProduct.product_ref || '',
-          product_name: selectedProduct.name,
-          source_barcode: sourceBarcode,
-          status: 'prepared',
-          created_by: user.id,
-        })
-        .select('*')
-        .single();
-      if (error) throw error;
-      await downloadTicket(data, sourceBarcode, true);
-      setMessage('Ticket préparatoire enregistré et prêt à imprimer. Scannez-le dans l’étape suivante.');
+      for (const item of draftItems) {
+        const sourceBarcode = String(item.product.reference_1 || '').trim();
+        const { data, error } = await supabase
+          .from('inventaire_test_tickets')
+          .insert({
+            warehouse,
+            method: 'method_2',
+            product_id: item.product.id,
+            catalog_source: item.product.catalog_source,
+            product_ref: item.product.product_ref || '',
+            product_name: item.product.name,
+            source_barcode: sourceBarcode,
+            quantity: null,
+            status: 'prepared',
+            created_by: user.id,
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        await downloadTicket(data, sourceBarcode, true);
+      }
+      const count = draftItems.length;
+      setDraftItems([]);
+      setMessage(count + ' ticket(s) préparatoire(s) créé(s) et prêt(s) à imprimer.');
       setMessageKind('success');
       await loadTickets();
     } catch (error) {
       setMessage('Échec de préparation : ' + (error?.message || error));
       setMessageKind('error');
+      await loadTickets();
     } finally {
       setSaving(false);
     }
@@ -418,7 +459,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10, marginTop: 16 }}>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Entrepôt actif
-            <select value={warehouse} onChange={event => { setWarehouse(event.target.value); setProductKey(''); setProductSearch(''); }} style={fieldStyle}>
+            <select value={warehouse} onChange={event => { setWarehouse(event.target.value); setProductKey(''); setProductSearch(''); setDraftItems([]); }} style={fieldStyle}>
               {WAREHOUSES.map(name => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
@@ -456,39 +497,50 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
               Catalogue unifié du site : produits Linge et Tapis. Le choix du dépôt détermine uniquement où le ticket est enregistré.
             </div>
           </div>
-          <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
-            Rechercher un produit
-            <input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Nom, référence ou code existant…" style={fieldStyle} />
-          </label>
-          <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
-            Produit
-            <select value={productKey} onChange={event => setProductKey(event.target.value)} style={fieldStyle}>
-              <option value="">Sélectionner un produit…</option>
-              {filteredProducts.map(product => (
-                <option key={product.catalog_source + ':' + product.id} value={product.catalog_source + ':' + product.id}>
-                  {product.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selectedProduct && (
-            <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, padding: 11 }}>
-              <strong>{selectedProduct.name}</strong>
+          <div style={{ display: 'grid', gap: 8 }}>
+            <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
+              Rechercher un produit
+              <input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Nom, référence ou code existant…" style={fieldStyle} />
+            </label>
+            {productSearch.trim() && (
+              <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, overflow: 'hidden', maxHeight: 280, overflowY: 'auto' }}>
+                {filteredProducts.length ? filteredProducts.map(product => {
+                  const key = product.catalog_source + ':' + product.id;
+                  const alreadyAdded = draftItems.some(item => item.key === key);
+                  return (
+                    <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, borderBottom: '1px solid var(--ls-border)', flexWrap: 'wrap' }}>
+                      <strong style={{ flex: '1 1 180px', minWidth: 0 }}>{product.name}</strong>
+                      <input aria-label={'Quantité pour ' + product.name} type="number" min="0.001" step="0.001" value={quantity} onChange={event => setQuantity(event.target.value)} style={{ ...fieldStyle, width: 100, flex: '0 0 100px' }} />
+                      <button type="button" style={alreadyAdded ? secondaryStyle : primaryStyle} disabled={saving} onClick={() => addProductToList(product)}>
+                        {alreadyAdded ? 'Ajouter encore' : '+ Ajouter'}
+                      </button>
+                    </div>
+                  );
+                }) : <div className="ls-muted" style={{ padding: 12 }}>Aucun produit trouvé.</div>}
+              </div>
+            )}
+            {!productSearch.trim() && <div className="ls-muted" style={{ fontSize: 12 }}>Commencez à saisir pour afficher les produits correspondants.</div>}
+          </div>
+          <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, padding: 12, display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong>Liste des produits à inventorier</strong>
+              <span className="ls-muted" style={{ fontSize: 12 }}>{draftItems.length} produit(s)</span>
             </div>
-          )}
+            {draftItems.length ? draftItems.map(item => (
+              <div key={item.key} style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', borderTop: '1px solid var(--ls-border)', paddingTop: 9 }}>
+                <strong style={{ flex: '1 1 180px', minWidth: 0 }}>{item.product.name}</strong>
+                <input aria-label={'Quantité pour ' + item.product.name} type="number" min="0.001" step="0.001" value={item.quantity} onChange={event => updateDraftQuantity(item.key, event.target.value)} style={{ ...fieldStyle, width: 110, flex: '0 0 110px' }} />
+                <button type="button" style={secondaryStyle} disabled={saving} onClick={() => removeDraftProduct(item.key)}>Supprimer</button>
+              </div>
+            )) : <div className="ls-muted" style={{ fontSize: 13 }}>Aucun produit ajouté pour le moment.</div>}
+          </div>
           {method === 'method_1' ? (
-            <>
-              <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
-                Quantité
-                <input type="number" min="0.001" step="0.001" value={quantity} onChange={event => setQuantity(event.target.value)} placeholder="Saisir la quantité" style={fieldStyle} />
-              </label>
-              <button type="button" style={primaryStyle} disabled={saving || !selectedProduct || !quantity} onClick={createMethodOneTicket}>
-                {saving ? 'Enregistrement…' : 'Valider et imprimer le nouveau ticket'}
-              </button>
-            </>
+            <button type="button" style={primaryStyle} disabled={saving || !draftItems.length} onClick={createMethodOneTicket}>
+              {saving ? 'Enregistrement…' : 'Valider et imprimer les tickets'}
+            </button>
           ) : (
-            <button type="button" style={primaryStyle} disabled={saving || !selectedProduct} onClick={prepareMethodTwoTicket}>
-              {saving ? 'Préparation…' : 'Créer et imprimer le ticket avec le code actuel'}
+            <button type="button" style={primaryStyle} disabled={saving || !draftItems.length} onClick={prepareMethodTwoTicket}>
+              {saving ? 'Préparation…' : 'Créer et imprimer les tickets préparatoires'}
             </button>
           )}
           {method === 'method_2' && (
