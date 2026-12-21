@@ -68,12 +68,14 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('info');
 
+  // Use the exact unified catalogue already loaded by the main application.
+  // Warehouse selection controls where the inventory ticket is stored, not which
+  // catalogue table is visible.
   const warehouseProducts = useMemo(() => {
-    const source = warehouse === 'Tapis' ? 'tapis_products' : 'products';
     return (catalogProducts || [])
-      .filter(product => product.catalog_source === source && product.is_active !== false)
+      .filter(product => product.is_active !== false)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-  }, [catalogProducts, warehouse]);
+  }, [catalogProducts]);
 
   const filteredProducts = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase('fr');
@@ -451,7 +453,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
           <div>
             <h3 style={{ margin: '0 0 6px' }}>{method === 'method_1' ? '1. Créer un ticket avec un nouveau code' : '1. Préparer un ticket avec le code actuel'}</h3>
             <div className="ls-muted" style={{ fontSize: 13 }}>
-              {warehouse === 'Tapis' ? 'Catalogue utilisé : Tapis.' : 'Catalogue utilisé : produits Linge.'}
+              Catalogue unifié du site : produits Linge et Tapis. Le choix du dépôt détermine uniquement où le ticket est enregistré.
             </div>
           </div>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
@@ -464,7 +466,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
               <option value="">Sélectionner un produit…</option>
               {filteredProducts.map(product => (
                 <option key={product.catalog_source + ':' + product.id} value={product.catalog_source + ':' + product.id}>
-                  {product.product_ref || '—'} — {product.name}
+                  {product.catalog_source === 'tapis_products' ? 'TAPIS' : 'LINGE'} · {product.product_ref || '—'} — {product.name}
                 </option>
               ))}
             </select>
