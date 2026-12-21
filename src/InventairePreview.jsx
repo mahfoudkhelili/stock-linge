@@ -59,6 +59,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   const [productSearch, setProductSearch] = useState('');
   const [productKey, setProductKey] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [addQuantities, setAddQuantities] = useState({});
   const [draftItems, setDraftItems] = useState([]);
   const [prepareScanValue, setPrepareScanValue] = useState('');
   const [finalScanValue, setFinalScanValue] = useState('');
@@ -78,14 +79,17 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
   }, [catalogProducts]);
 
-  const filteredProducts = useMemo(() => {
-    const query = productSearch.trim().toLocaleLowerCase('fr');
-    if (!query) return warehouseProducts.slice(0, 80);
-    return warehouseProducts.filter(product =>
-      [product.name, product.product_ref, product.reference_1]
-        .some(value => String(value || '').toLocaleLowerCase('fr').includes(query))
-    ).slice(0, 80);
-  }, [warehouseProducts, productSearch]);
+  function productMatchesSearch(product, search) {
+    const tokens = String(search || '').toLocaleUpperCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
+    if (!tokens.length) return true;
+    const values = [product.name, product.product_ref, product.reference_1]
+      .join(' ').toLocaleUpperCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
+    return tokens.every(token => values.some(word => word.startsWith(token) || word.includes(token)));
+  }
+
+  const filteredProducts = useMemo(() => warehouseProducts
+    .filter(product => productMatchesSearch(product, productSearch))
+    .slice(0, 20), [warehouseProducts, productSearch]);
 
   const selectedProduct = warehouseProducts.find(
     product => productKey === product.catalog_source + ':' + product.id
@@ -93,7 +97,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
 
   function addProductToList(product) {
     const key = product.catalog_source + ':' + product.id;
-    const enteredQuantity = Number(quantity);
+    const enteredQuantity = Number(typeof requestedQuantity === 'undefined' ? (addQuantities[key] ?? '1') : requestedQuantity);
     if (!Number.isFinite(enteredQuantity) || enteredQuantity <= 0) {
       setMessage('Saisissez une quantité supérieure à zéro.');
       setMessageKind('error');
@@ -104,9 +108,9 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
       if (existing) return current.map(item => item.key === key ? { ...item, quantity: item.quantity + enteredQuantity } : item);
       return [...current, { key, product, quantity: enteredQuantity }];
     });
+    setAddQuantities(current => ({ ...current, [key]: '1' }));
     setQuantity('1');
     setProductKey('');
-    setProductSearch('');
     setMessage('Produit ajouté à la liste.');
     setMessageKind('success');
   }
@@ -459,7 +463,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10, marginTop: 16 }}>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Entrepôt actif
-            <select value={warehouse} onChange={event => { setWarehouse(event.target.value); setProductKey(''); setProductSearch(''); setDraftItems([]); }} style={fieldStyle}>
+            <select value={warehouse} onChange={event => { setWarehouse(event.target.value); setProductKey(''); setProductSearch(''); setDraftItems([]); setAddQuantities({}); }} style={fieldStyle}>
               {WAREHOUSES.map(name => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
@@ -497,29 +501,47 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
               Catalogue unifié du site : produits Linge et Tapis. Le choix du dépôt détermine uniquement où le ticket est enregistré.
             </div>
           </div>
-          <div style={{ display: 'grid', gap: 8 }}>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
-              Rechercher un produit
-              <input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Nom, référence ou code existant…" style={fieldStyle} />
-            </label>
+          <div style={{ marginTop: 14 }}>
+            <input
+              className="ls-search"
+              style={{ ...fieldStyle, marginTop: 4 }}
+              value={productSearch}
+              onChange={event => setProductSearch(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  const first = filteredProducts[0];
+                  if (first) addProductToList(first, addQuantities[first.catalog_source + ':' + first.id] ?? 1);
+                }
+              }}
+              placeholder="Rechercher par désignation ou référence… (Entrée pour ajouter le premier résultat)"
+            />
             {productSearch.trim() && (
-              <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, overflow: 'hidden', maxHeight: 280, overflowY: 'auto' }}>
-                {filteredProducts.length ? filteredProducts.map(product => {
-                  const key = product.catalog_source + ':' + product.id;
-                  const alreadyAdded = draftItems.some(item => item.key === key);
-                  return (
-                    <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, borderBottom: '1px solid var(--ls-border)', flexWrap: 'wrap' }}>
-                      <strong style={{ flex: '1 1 180px', minWidth: 0 }}>{product.name}</strong>
-                      <input aria-label={'Quantité pour ' + product.name} type="number" min="0.001" step="0.001" value={quantity} onChange={event => setQuantity(event.target.value)} style={{ ...fieldStyle, width: 100, flex: '0 0 100px' }} />
-                      <button type="button" style={alreadyAdded ? secondaryStyle : primaryStyle} disabled={saving} onClick={() => addProductToList(product)}>
-                        {alreadyAdded ? 'Ajouter encore' : '+ Ajouter'}
-                      </button>
-                    </div>
-                  );
-                }) : <div className="ls-muted" style={{ padding: 12 }}>Aucun produit trouvé.</div>}
+              <div className="ls-table-wrap ls-force-table" style={{ marginTop: 10 }}>
+                <table className="ls-table label-picker-table sales-search-table">
+                  <colgroup><col style={{ width: '58%' }} /><col style={{ width: '24%' }} /><col style={{ width: '18%' }} /></colgroup>
+                  <thead><tr><th>Désignation</th><th>Quantité</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {filteredProducts.map(product => {
+                      const key = product.catalog_source + ':' + product.id;
+                      return (
+                        <tr key={key}>
+                          <td style={{ ...fieldStyle, border: 0, background: 'transparent', padding: '10px 8px' }}><strong>{product.name}</strong>{product.catalog_source === 'tapis_products' ? <small style={{ display: 'block', color: '#64748b' }}>Tapis</small> : null}</td>
+                          <td>
+                            <div className="label-qty-control">
+                              <input type="number" min="0.01" step="any" aria-label={'Quantité à ajouter pour ' + product.name} style={{ ...fieldStyle, width: 82 }} value={addQuantities[key] ?? '1'} onChange={event => setAddQuantities(current => ({ ...current, [key]: event.target.value }))} />
+                              <button type="button" className="label-qty-plus" aria-label={'Augmenter la quantité pour ' + product.name} onClick={() => setAddQuantities(current => ({ ...current, [key]: String(Math.max(0.01, Number(current[key] ?? 1) + 1)) }))}>+</button>
+                            </div>
+                          </td>
+                          <td><button type="button" style={primaryStyle} disabled={saving} onClick={() => addProductToList(product, addQuantities[key] ?? 1)}>Ajouter</button></td>
+                        </tr>
+                      );
+                    })}
+                    {filteredProducts.length === 0 && <tr><td colSpan={3}>Aucun produit trouvé.</td></tr>}
+                  </tbody>
+                </table>
               </div>
             )}
-            {!productSearch.trim() && <div className="ls-muted" style={{ fontSize: 12 }}>Commencez à saisir pour afficher les produits correspondants.</div>}
           </div>
           <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, padding: 12, display: 'grid', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
