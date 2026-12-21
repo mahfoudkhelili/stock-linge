@@ -466,16 +466,14 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
               <option value="">Sélectionner un produit…</option>
               {filteredProducts.map(product => (
                 <option key={product.catalog_source + ':' + product.id} value={product.catalog_source + ':' + product.id}>
-                  {product.catalog_source === 'tapis_products' ? 'TAPIS' : 'LINGE'} · {product.product_ref || '—'} — {product.name}
+                  {product.name}
                 </option>
               ))}
             </select>
           </label>
           {selectedProduct && (
-            <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, padding: 11, display: 'grid', gap: 4 }}>
+            <div style={{ border: '1px solid var(--ls-border)', borderRadius: 10, padding: 11 }}>
               <strong>{selectedProduct.name}</strong>
-              <span className="ls-muted" style={{ fontSize: 12 }}>Référence : {selectedProduct.product_ref || '—'}</span>
-              {method === 'method_2' && <span className="ls-muted" style={{ fontSize: 12 }}>Code actuel : {selectedProduct.reference_1 || 'Non renseigné'}</span>}
             </div>
           )}
           {method === 'method_1' ? (
