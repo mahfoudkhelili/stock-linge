@@ -5,6 +5,7 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { supabase } from './supabase';
 import AIAnalysis from './AIAnalysis';
+import InventairePreview from './InventairePreview';
 
 const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
 const APP_SESSION_MAX_AGE_MS = 9 * 60 * 60 * 1000;
@@ -4227,6 +4228,7 @@ export default function App() {
     },
     { id: 'tapis', label: 'Tapis', icon: '▧', adminOnly: true },
     { id: 'rfid-couloir', label: 'Suivie Couloir Moquette', icon: '◉', adminOnly: true },
+    { id: 'inventaire', label: 'Inventaire', icon: '▦', adminOnly: true },
     { id: 'mosque-simulation', label: 'Simulation mosquée', icon: '▦' },
     {
       id: 'ai-analysis',
@@ -5443,6 +5445,10 @@ export default function App() {
           <main className="ls-main">
 
 
+
+            {activePage === 'inventaire' && isAdmin && (
+              <InventairePreview catalogProducts={catalogProducts} user={user} makeQrDataUrl={makeReferenceQrDataUrl} />
+            )}
 
             {activePage === 'rfid-couloir' && isAdmin && (
               <section style={{display:'grid',gap:14}}>
