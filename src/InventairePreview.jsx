@@ -79,12 +79,26 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
   }, [catalogProducts]);
 
+  function normalizeInventorySearch(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .toLocaleLowerCase('fr')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
   function productMatchesSearch(product, search) {
-    const tokens = String(search || '').toLocaleUpperCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
-    if (!tokens.length) return true;
-    const values = [product.name, product.product_ref, product.reference_1]
-      .join(' ').toLocaleUpperCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
-    return tokens.every(token => values.some(word => word.startsWith(token) || word.includes(token)));
+    const normalizedQuery = normalizeInventorySearch(search);
+    if (!normalizedQuery) return true;
+    const searchableText = normalizeInventorySearch(
+      String(product?.name || '') + ' ' +
+      String(product?.product_ref || '') + ' ' +
+      String(product?.reference_1 || '')
+    );
+    const words = searchableText.split(/\\s+/).filter(Boolean);
+    const tokens = normalizedQuery.split(/\\s+/).filter(Boolean);
+    return tokens.every(token => words.some(word => word.startsWith(token) || word.includes(token)));
   }
 
   const filteredProducts = useMemo(() => warehouseProducts
