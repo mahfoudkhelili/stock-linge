@@ -82,7 +82,7 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   function normalizeInventorySearch(value) {
     return String(value || '')
       .normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .toLocaleLowerCase('fr')
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
@@ -96,8 +96,8 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
       String(product?.product_ref || '') + ' ' +
       String(product?.reference_1 || '')
     );
-    const words = searchableText.split(/\\s+/).filter(Boolean);
-    const tokens = normalizedQuery.split(/\\s+/).filter(Boolean);
+    const words = searchableText.split(/\s+/).filter(Boolean);
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
     return tokens.every(token => words.some(word => word.startsWith(token) || word.includes(token)));
   }
 
