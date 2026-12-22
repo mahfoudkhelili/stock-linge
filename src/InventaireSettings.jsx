@@ -82,6 +82,19 @@ export default function InventaireSettings({ user }) {
     },
     row_number: index + 2,
   })).filter(row => row.product_name), [rows, mapping]);
+  const productRefValidation = useMemo(() => {
+    const counts = new Map();
+    let missing = 0;
+    validRows.forEach(row => {
+      const key = String(row.code || '').trim().toLocaleUpperCase('fr');
+      if (!key) missing += 1;
+      else counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return {
+      missing,
+      duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([code]) => code),
+    };
+  }, [validRows]);
 
   useEffect(() => {
     let active = true;
@@ -128,6 +141,14 @@ export default function InventaireSettings({ user }) {
     const missingFields = requiredFields.filter(field => !mapping[field]);
     if (missingFields.length) {
       setMessage('Associez les 7 colonnes obligatoires du fichier Gemini avant de continuer : ' + missingFields.join(', ') + '.');
+      return;
+    }
+    if (productRefValidation.missing) {
+      setMessage('Import bloqué : ' + productRefValidation.missing + ' ligne(s) sans PRODUCT_REF. Chaque produit doit avoir un CODE.');
+      return;
+    }
+    if (productRefValidation.duplicates.length) {
+      setMessage('Import bloqué : PRODUCT_REF en double (' + productRefValidation.duplicates.slice(0, 8).join(', ') + '). Chaque produit doit apparaître une seule fois.');
       return;
     }
     const missingRef = validRows.filter(row => !row.reference_1).length;
@@ -225,10 +246,10 @@ export default function InventaireSettings({ user }) {
             <tbody>{previewRows.map((row,index) => <tr key={index}><td>{index+2}</td><td>{mapping.reference_1 ? row[mapping.reference_1] || '—' : '—'}</td><td>{mapping.code ? row[mapping.code] || '—' : '—'}</td><td>{mapping.product_name ? row[mapping.product_name] || '—' : '—'}</td><td>{mapping.retail_price ? row[mapping.retail_price] || '—' : '—'}</td><td>{mapping.wholesale_price ? row[mapping.wholesale_price] || '—' : '—'}</td><td>{mapping.pmp ? row[mapping.pmp] || '—' : '—'}</td><td>{mapping.current_quantity ? row[mapping.current_quantity] || '—' : '—'}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {validRows.filter(row => !row.code).length} sans PRODUCT_REF / CODE.</p>
+        <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.duplicates.length} CODE(s) dupliqué(s).</p>
         <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1.</p>
         {parseError && <p style={{ color: '#b45309' }}>{parseError}</p>}
-        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Remplacer le catalogue de ce dépôt'}</button>
+        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Remplacer le catalogue de ce dépôt'}</button>
         <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement est limité au dépôt sélectionné et exécuté dans une transaction. Les autres dépôts, les données de tickets et le stock normal restent intacts.</p>
       </div>}
     </section>
