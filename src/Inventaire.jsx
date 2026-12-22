@@ -96,7 +96,7 @@ function productKey(product) {
 }
 
 export default function Inventaire({ catalogProducts = [], productMatchesSearch, user }) {
-  const [warehouse, setWarehouse] = useState('salle_de_bain');
+  const [warehouse, setWarehouse] = useState('');
   const [search, setSearch] = useState('');
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -132,6 +132,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   useEffect(() => {
     let cancelled = false;
+    if (!warehouse) {
+      setInventoryProducts([]);
+      setCatalogLoading(false);
+      setCounts({ ticket: null, final: null });
+      return () => { cancelled = true; };
+    }
     async function loadCatalogueAndSettings() {
       setCatalogLoading(true);
       const [{ data: settingRow }, firstPage] = await Promise.all([
@@ -159,6 +165,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   useEffect(() => {
     let cancelled = false;
+    if (!warehouse) {
+      setCounts({ ticket: null, final: null });
+      return () => { cancelled = true; };
+    }
     async function loadCounts() {
       const [ticketResult, finalResult] = await Promise.all([
         supabase.from(ticketTable).select('id', { count: 'exact', head: true }),
@@ -424,10 +434,11 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>1. Choisir le dépôt</h2>
         <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
-        <select value={warehouse} onChange={(event) => setWarehouse(event.target.value)} style={{ ...fieldStyle, maxWidth: 420 }}>
+        <select value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }} style={{ ...fieldStyle, maxWidth: 420 }}>
+          <option value="">— Sélectionner un dépôt —</option>
           {WAREHOUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+        {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
             <strong>{counts.ticket == null ? '—' : counts.ticket}</strong>
@@ -436,9 +447,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             <div style={{ color: '#64748b', fontSize: 12 }}>Tableau Inv Final</div>
             <strong>{counts.final == null ? '—' : counts.final}</strong>
           </div>
-        </div>
+        </div>}
       </section>
 
+      {!warehouse ? (
+        <p style={{ color: '#64748b', textAlign: 'center', padding: 18 }}>Sélectionnez d’abord un dépôt pour accéder à la recherche, à l’impression et au scanner.</p>
+      ) : <>
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
@@ -524,6 +538,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         )}
         {scanMessage && <p role="status" style={{ color: scanMessage.startsWith('Aucun') || scanMessage.startsWith('Enregistrement impossible') || scanMessage.startsWith('Saisissez') ? '#b42318' : '#176b45', fontWeight: 600 }}>{scanMessage}</p>}
       </section>
+      </>}
     </div>
   );
 }
