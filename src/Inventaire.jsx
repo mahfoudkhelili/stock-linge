@@ -23,7 +23,7 @@ function printerText(value) {
     .trim();
 }
 
-function wrapDesignation(value, maxLength = 34) {
+function wrapDesignation(value, maxLength = 34, maxLines = 3) {
   const words = printerText(value).split(' ').filter(Boolean);
   const lines = [];
   let current = '';
@@ -37,7 +37,7 @@ function wrapDesignation(value, maxLength = 34) {
     }
   }
   if (current) lines.push(current);
-  return lines.slice(0, 3);
+  return lines.slice(0, maxLines);
 }
 
 function makeTicketTspl(product) {
@@ -84,6 +84,9 @@ function productKey(product) {
 export default function Inventaire({ catalogProducts = [], productMatchesSearch, user }) {
   const [warehouse, setWarehouse] = useState('salle_de_bain');
   const [search, setSearch] = useState('');
+  const [inventoryProducts, setInventoryProducts] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [ticketSettings, setTicketSettings] = useState({ ticket: {}, final: {} });
   const [printerConnected, setPrinterConnected] = useState(false);
   const [printerBusy, setPrinterBusy] = useState(false);
   const [printBusyKey, setPrintBusyKey] = useState('');
@@ -102,12 +105,30 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const printerDeviceRef = useRef(null);
   const printerCharacteristicRef = useRef(null);
 
-  const products = Array.isArray(catalogProducts) ? catalogProducts : [];
+  const products = inventoryProducts;
   const ticketTable = `ticket_imprime_${warehouse}`;
   const finalTable = `tableau_inv_final_${warehouse}`;
   const searchResults = search.trim()
     ? products.filter((product) => productMatchesSearch?.(product, search)).slice(0, 30)
     : [];
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCatalogueAndSettings() {
+      setCatalogLoading(true);
+      const [{ data, error }, { data: settingRow }] = await Promise.all([
+        supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name').eq('warehouse_id', warehouse).order('product_name').range(0, 9999),
+        supabase.from('app_settings').select('value').eq('key', 'inventaire_ticket_settings').maybeSingle(),
+      ]);
+      if (cancelled) return;
+      if (error) showMessage('Chargement du catalogue Inventaire impossible : ' + error.message, 'error');
+      else setInventoryProducts((data || []).map(row => ({ id: row.id, product_ref: row.code || null, reference_1: row.reference_1 || '', name: row.product_name, catalog_source: 'inventaire_catalogue' })));
+      if (settingRow?.value) setTicketSettings({ ticket: settingRow.value.ticket || {}, final: settingRow.value.final || {} });
+      setCatalogLoading(false);
+    }
+    loadCatalogueAndSettings();
+    return () => { cancelled = true; };
+  }, [warehouse]);
 
   useEffect(() => {
     let cancelled = false;
@@ -227,7 +248,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
-  async function printProduct(product) {
+  async function printProduct(product, stage = 'ticket', ticketQuantity = null) {
     const key = productKey(product);
     if (!printerCharacteristicRef.current) {
       showMessage('Connectez d’abord l’imprimante Bluetooth.', 'error');
@@ -239,15 +260,15 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     setPrintBusyKey(key);
     try {
-      const bytes = makeTicketTspl(product);
+      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[stage] || {});
       await sendToPrinter(printerCharacteristicRef.current, bytes);
       const { error } = await supabase.from(ticketTable).insert({
         product_id: product.id,
-        catalog_source: product.catalog_source || 'products',
+        catalog_source: 'inventaire_catalogue',
         product_ref: product.product_ref || null,
         reference_1: String(product.reference_1).trim(),
         product_name: product.name,
-        quantity: null,
+        quantity: ticketQuantity,
         created_by: user?.id || null,
       });
       if (error) {
@@ -285,7 +306,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     setScanMessage('Plusieurs produits possèdent cette REF. Choisissez le bon catalogue.');
   }
 
-  async function saveFinalRow() {
+  async function saveFinalRow(printAfterSave = false) {
     if (!selectedFinalProduct) {
       setScanMessage('Scannez une REF et choisissez le produit.');
       return;
@@ -299,7 +320,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     const product = selectedFinalProduct;
     const { error } = await supabase.from(finalTable).insert({
       product_id: product.id,
-      catalog_source: product.catalog_source || 'products',
+      catalog_source: 'inventaire_catalogue',
       product_ref: product.product_ref || null,
       reference_1: String(product.reference_1).trim(),
       product_name: product.name,
@@ -317,6 +338,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     setScanCandidates([]);
     setScanInput('');
     setQuantity('1');
+    if (printAfterSave) await printProduct(product, 'final', enteredQuantity);
   }
 
   const buttonStyle = {
@@ -386,7 +408,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {printerConnected ? 'Connectée' : 'Non connectée'}
           </span>
         </div>
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation ou référence…" style={fieldStyle} />
+        <div style={{ color: '#64748b', fontSize: 13, marginBottom: 8 }}>{catalogLoading ? 'Chargement du catalogue indépendant…' : products.length + ' produit(s) dans le catalogue de ce dépôt'}</div>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation, CODE ou REFERENCE 1…" style={fieldStyle} />
         {search.trim() && (
           <div className="ls-table-wrap" style={{ marginTop: 10 }}>
             <table className="ls-table" style={{ minWidth: 560 }}>
@@ -399,7 +422,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                     <tr key={key}>
                       <td style={{ padding: 10 }}>{product.name}</td>
                       <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{product.reference_1 || '—'}</td>
-                      <td style={{ padding: 10 }}>{product.catalog_source === 'tapis_products' ? 'Tapis' : 'Linge'}</td>
+                      <td style={{ padding: 10 }}>Catalogue Inventaire</td>
                       <td style={{ padding: 10 }}>
                         <button type="button" style={buttonStyle} disabled={!hasRef || printBusyKey === key || !printerConnected} onClick={() => printProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
@@ -452,7 +475,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             <label style={{ display: 'block', fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Quantité</label>
             <input type="number" min="0.001" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} style={{ ...fieldStyle, maxWidth: 220 }} />
             <div style={{ marginTop: 10 }}>
-              <button type="button" style={buttonStyle} disabled={finalBusy} onClick={saveFinalRow}>{finalBusy ? 'Enregistrement…' : 'Suivant'}</button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" style={buttonStyle} disabled={finalBusy} onClick={() => saveFinalRow(false)}>{finalBusy ? 'Enregistrement…' : 'Enregistrer'}</button>
+                <button type="button" style={secondaryStyle} disabled={finalBusy || !printerConnected} onClick={() => saveFinalRow(true)}>Enregistrer + imprimer ticket final</button>
+              </div>
             </div>
           </div>
         )}
