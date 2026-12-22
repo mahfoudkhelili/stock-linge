@@ -5,6 +5,7 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { supabase } from './supabase';
 import AIAnalysis from './AIAnalysis';
+import Inventaire from './Inventaire';
 
 const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
 const APP_SESSION_MAX_AGE_MS = 9 * 60 * 60 * 1000;
@@ -4161,6 +4162,12 @@ export default function App() {
       adminOnly: true,
     },
     {
+      id: 'inventaire',
+      label: 'Inventaire',
+      icon: '▦',
+      adminOnly: true,
+    },
+    {
       id: 'statistics',
       label: language === 'ar' ? 'الإحصائيات' : 'Statistiques',
       icon: '▥',
@@ -7652,6 +7659,10 @@ export default function App() {
                   )}
                 </div>
               </section>
+            )}
+
+            {activePage === 'inventaire' && canViewPage('inventaire') && (
+              <Inventaire catalogProducts={catalogProducts} productMatchesSearch={productMatchesSearch} user={user} />
             )}
 
             {activePage === 'sales' && canViewPage('sales') && (
