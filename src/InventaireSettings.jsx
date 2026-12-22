@@ -49,7 +49,6 @@ async function fetchAll(table, warehouseId, filterWarehouse = true) {
 }
 
 export default function InventaireSettings({ user }) {
-  const [warehouse, setWarehouse] = useState(WAREHOUSES[0].id);
   const [file, setFile] = useState(null);
   const [headers, setHeaders] = useState([]);
   const [rows, setRows] = useState([]);
@@ -57,13 +56,12 @@ export default function InventaireSettings({ user }) {
   const [parseError, setParseError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [catalogCounts, setCatalogCounts] = useState({});
+  const [catalogueCount, setCatalogueCount] = useState(0);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [activeStage, setActiveStage] = useState('ticket');
   const [exportBusy, setExportBusy] = useState('');
   const [exportType, setExportType] = useState('both');
 
-  const selectedWarehouse = WAREHOUSES.find(item => item.id === warehouse);
   const previewRows = rows.slice(0, 8);
   const validRows = useMemo(() => rows.map((row, index) => ({
     code: mapping.code ? String(row[mapping.code] ?? '').trim() : '',
@@ -99,15 +97,13 @@ export default function InventaireSettings({ user }) {
   useEffect(() => {
     let active = true;
     async function load() {
-      const [{ data: settingRow, error: settingError }, ...countResults] = await Promise.all([
+      const [{ data: settingRow, error: settingError }, { count, error: countError }] = await Promise.all([
         supabase.from('app_settings').select('value').eq('key', SETTINGS_KEY).maybeSingle(),
-        ...WAREHOUSES.map(item => supabase.from('inventaire_catalogue').select('id', { count: 'exact', head: true }).eq('warehouse_id', item.id)),
+        supabase.from('inventaire_catalogue').select('id', { count: 'exact', head: true }).eq('warehouse_id', 'global'),
       ]);
       if (!active) return;
       if (!settingError && settingRow?.value && typeof settingRow.value === 'object') setSettings({ ticket: { ...DEFAULT_STAGE, ...(settingRow.value.ticket || {}) }, final: { ...DEFAULT_STAGE, ...(settingRow.value.final || {}) } });
-      const next = {};
-      WAREHOUSES.forEach((item, index) => { next[item.id] = countResults[index]?.error ? null : countResults[index]?.count ?? 0; });
-      setCatalogCounts(next);
+      setCatalogueCount(countError ? 0 : count ?? 0);
     }
     load();
     return () => { active = false; };
@@ -152,17 +148,17 @@ export default function InventaireSettings({ user }) {
       return;
     }
     const missingRef = validRows.filter(row => !row.reference_1).length;
-    if (!window.confirm('Cette opération va remplacer intégralement le catalogue Inventaire de « ' + selectedWarehouse.label + ' » par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les 5 autres dépôts, les catalogues normaux et les stocks ne seront pas modifiés. Continuer ?')) return;
+    if (!window.confirm('Cette opération va remplacer intégralement le catalogue central Gemini partagé par les six dépôts par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les données des inventaires en cours, les tickets, « Tous les produits » et les stocks réels ne seront pas modifiés. Continuer ?')) return;
     setBusy(true); setMessage('');
     try {
       const { data, error } = await supabase.rpc('replace_inventaire_catalogue', {
-        p_warehouse_id: warehouse,
+        p_warehouse_id: 'global',
         p_source_file_name: file.name,
         p_rows: validRows,
       });
       if (error) throw error;
-      setCatalogCounts(current => ({ ...current, [warehouse]: Number(data) || validRows.length }));
-      setMessage('Import terminé : ' + data + ' produits. ' + missingRef + ' ligne(s) sans REFERENCE 1. CODE et REFERENCE 1 ont été conservés séparément.');
+      setCatalogueCount(Number(data) || validRows.length);
+      setMessage('Import central terminé : ' + data + ' produits maintenant disponibles dans les six dépôts. ' + missingRef + ' ligne(s) sans REFERENCE 1. CODE et REFERENCE 1 restent séparés.');
       setFile(null); setHeaders([]); setRows([]);
       const input = document.getElementById('inventaire-csv-file'); if (input) input.value = '';
     } catch (error) {
@@ -199,15 +195,15 @@ export default function InventaireSettings({ user }) {
     finally { setExportBusy(''); }
   }
 
-  async function exportCatalog(warehouseItem) {
-    setExportBusy('catalog_' + warehouseItem.id); setMessage('');
+  async function exportCatalog() {
+    setExportBusy('catalog_global'); setMessage('');
     try {
-      const data = await fetchAll('inventaire_catalogue', warehouseItem.id);
+      const data = await fetchAll('inventaire_catalogue', 'global');
       downloadCsv(data.map(({ id, warehouse_id, code, reference_1, product_name, raw_data, source_file_name, imported_at, row_number }) => ({
-        depot: warehouseItem.label, CODE: code || '', 'REFERENCE 1': reference_1 || '', designation: product_name, ...raw_data, fichier_source: source_file_name, importe_le: imported_at, ligne_csv: row_number,
-      })), 'catalogue_inventaire_' + warehouseItem.id + '.csv');
-      setMessage('Catalogue exporté : ' + data.length + ' lignes — ' + warehouseItem.label + '.');
-    } catch (error) { setMessage('Export catalogue impossible : ' + error.message); }
+        CODE: code || '', 'REFERENCE 1': reference_1 || '', designation: product_name, ...raw_data, fichier_source: source_file_name, importe_le: imported_at, ligne_csv: row_number,
+      })), 'catalogue_inventaire_GEMINI_partage.csv');
+      setMessage('Catalogue central exporté : ' + data.length + ' lignes, partagé par les six dépôts.');
+    } catch (error) { setMessage('Export du catalogue central impossible : ' + error.message); }
     finally { setExportBusy(''); }
   }
 
@@ -224,10 +220,7 @@ export default function InventaireSettings({ user }) {
     <section className="ls-panel" style={{ padding: 18 }}>
       <h2 style={{ marginTop: 0 }}>1. Base de données indépendante — CSV</h2>
       <p className="ls-muted">Le catalogue Inventaire est séparé de « Tous les produits » et du stock réel. Chaque dépôt possède son propre jeu de données.</p>
-      <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt cible</label>
-      <select value={warehouse} onChange={event => setWarehouse(event.target.value)} style={{ ...fieldStyle, maxWidth: 420 }}>
-        {WAREHOUSES.map(item => <option key={item.id} value={item.id}>{item.label} · {catalogCounts[item.id] ?? '—'} produit(s)</option>)}
-      </select>
+      <p className="ls-muted">Catalogue central partagé · {catalogueCount} produit(s) actuellement chargés · une seule importation Gemini alimente Salle de bain, Ortum, Fouad, Tapis, Mag 1er étage et Mag rdc.</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, alignItems: 'center' }}>
         <input id="inventaire-csv-file" type="file" accept=".csv,text/csv" onChange={event => chooseFile(event.target.files?.[0])} style={{ ...fieldStyle, maxWidth: 480 }} />
         {file && <span className="ls-muted">{file.name} · {rows.length} lignes</span>}
@@ -249,8 +242,8 @@ export default function InventaireSettings({ user }) {
         <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.duplicates.length} CODE(s) dupliqué(s).</p>
         <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1.</p>
         {parseError && <p style={{ color: '#b45309' }}>{parseError}</p>}
-        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Remplacer le catalogue de ce dépôt'}</button>
-        <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement est limité au dépôt sélectionné et exécuté dans une transaction. Les autres dépôts, les données de tickets et le stock normal restent intacts.</p>
+        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Construire / remplacer le catalogue central Gemini'}</button>
+        <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement met à jour une seule base catalogue centrale utilisée par les six dépôts. Les opérations d’inventaire, les tickets, « Tous les produits » et le stock réel restent séparés.</p>
       </div>}
     </section>
 
@@ -289,18 +282,18 @@ export default function InventaireSettings({ user }) {
 
     <section className="ls-panel" style={{ padding: 18 }}>
       <h2 style={{ marginTop: 0 }}>3. Exporter les données des six dépôts</h2>
-      <p className="ls-muted">Les exports sont en lecture seule. Les données ne sont ni supprimées ni modifiées.</p>
+      <p className="ls-muted">Le catalogue Gemini est unique et partagé par les six dépôts. Les exports des étapes restent séparés par dépôt.</p>
       <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Données des étapes</label>
       <select value={exportType} onChange={event => setExportType(event.target.value)} style={{ ...fieldStyle, maxWidth: 360, marginBottom: 12 }}>
         <option value="both">Ticket Imprimé + Tableau Inv Final</option><option value="tickets">Ticket Imprimé uniquement</option><option value="final">Tableau Inv Final uniquement</option>
       </select>
+      <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--ls-border,#dbe3ec)', borderRadius: 10 }}><strong>Catalogue central Gemini · {catalogueCount} produit(s)</strong><div style={{ marginTop: 8 }}><button type="button" style={secondaryStyle} disabled={!!exportBusy} onClick={exportCatalog}>{exportBusy === 'catalog_global' ? 'Export…' : 'Exporter le catalogue partagé'}</button></div></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 10 }}>
         {WAREHOUSES.map(item => <div key={item.id} style={{ border: '1px solid var(--ls-border,#dbe3ec)', borderRadius: 10, padding: 12 }}>
           <strong>{item.label}</strong>
-          <div className="ls-muted" style={{ fontSize: 12, margin: '4px 0 10px' }}>Catalogue : {catalogCounts[item.id] ?? '—'} produit(s)</div>
+          <div className="ls-muted" style={{ fontSize: 12, margin: '4px 0 10px' }}>Utilise le catalogue central Gemini partagé</div>
           <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
             <button type="button" style={secondaryStyle} disabled={!!exportBusy} onClick={() => exportWarehouse(item)}>{exportBusy === item.id ? 'Export…' : 'Exporter les étapes CSV'}</button>
-            <button type="button" style={secondaryStyle} disabled={!!exportBusy} onClick={() => exportCatalog(item)}>{exportBusy === 'catalog_' + item.id ? 'Export…' : 'Exporter le catalogue'}</button>
           </div>
         </div>)}
       </div>
