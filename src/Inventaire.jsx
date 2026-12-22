@@ -561,33 +561,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                   const key = productKey(product);
                   const hasRef = /^\d{1,41}$/.test(String(product.reference_1 || '').trim());
                   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <section style={sectionStyle}>
-        <h2 style={{ marginTop: 0 }}>Base de données indépendante — CSV</h2>
-        <p style={{ color: '#64748b', marginTop: 0 }}>Catalogue Inventaire séparé de « Tous les produits » et du stock commercial. Chaque dépôt possède son propre jeu de données.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, marginBottom: 14 }}>
-          {WAREHOUSES.map(item => <button key={item.id} type="button" onClick={() => setWarehouse(item.id)} style={{ ...secondaryStyle, textAlign: 'left', borderColor: warehouse === item.id ? '#607A9B' : '#d5dfeb' }}>
-            <strong>{item.label}</strong><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{warehouseCounts[item.id] ?? 0} produit(s)</div>
-          </button>)}
-        </div>
-        <h3>Importer ou mettre à jour le catalogue</h3>
-        <p style={{ fontSize: 13, color: '#64748b' }}>Colonnes obligatoires : reference_1;product_ref;name;retail_price;wholesale_price;pmp;current_quantity. Correspondance par product_ref uniquement. Les produits absents du CSV ne sont pas supprimés.</p>
-        <label style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>Dépôt cible</label>
-        <select value={csvTarget} onChange={event => setCsvTarget(event.target.value)} style={{ ...fieldStyle, marginBottom: 10 }}>
-          <option value="all">Les six dépôts (copie indépendante)</option>
-          {WAREHOUSES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-        <label style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>Fichier CSV</label>
-        <input type="file" accept=".csv,text/csv" onChange={event => parseCatalogueCsv(event.target.files?.[0] || null)} style={{ ...fieldStyle, marginBottom: 10 }} />
-        {csvFileName && <p style={{ fontSize: 13 }}>Fichier : {csvFileName}</p>}
-        {csvStats && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(115px,1fr))', gap: 8 }}>
-          {Object.entries({ 'Lignes': csvStats.rows, 'Codes vides': csvStats.emptyCodes, 'Codes dupliqués': csvStats.duplicateCodes, 'REF vides': csvStats.emptyRefs, 'REF dupliquées': csvStats.duplicateRefs, 'Désignations vides': csvStats.emptyNames }).map(([label,value]) => <div key={label} style={{ border: '1px solid #d5dfeb', borderRadius: 9, padding: 9 }}><div style={{ fontSize: 11, color: '#64748b' }}>{label}</div><strong style={{ fontSize: 20 }}>{value}</strong></div>)}
-        </div>}
-        {csvError && <p role="alert" style={{ color: '#b42318' }}>{csvError}</p>}
-        {csvRows.length > 0 && <p style={{ fontSize: 12, color: '#64748b' }}>Aperçu : {csvRows.slice(0,4).map(row => row.product_ref + ' — ' + row.name).join(' · ')}</p>}
-        <button type="button" style={buttonStyle} disabled={csvBusy || !csvRows.length || Boolean(csvError)} onClick={importCatalogueCsv}>{csvBusy ? 'Importation…' : 'Importer / mettre à jour le catalogue'}</button>
-      </section>
-
                     <tr key={key}>
                       <td style={{ padding: 10 }}>{product.name}</td>
                       <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{product.reference_1 || '—'}</td>
