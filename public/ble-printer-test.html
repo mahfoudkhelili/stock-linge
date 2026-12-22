@@ -63,15 +63,7 @@ printButton.addEventListener('click',async()=>{
  printButton.disabled=true;
  try{
   // One 100 x 100 mm label. The printer's information report indicates a 2 mm gap.
-  const tspl='SIZE 100 mm,100 mm\r\nGAP 2 mm,0 mm\r
-DIRECTION 1\r
-CLS\r
-TEXT 80,55,"3",0,2,2,"TEST INVENTAIRE"\r
-TEXT 80,115,"3",0,1,1,"4B-2044PA / BLE"\r
-BARCODE 80,175,"128",90,1,0,2,2,"123456789"\r
-TEXT 80,290,"3",0,1,1,"TSPL - TEST OK"\r
-PRINT 1,1\r
-';
+  const tspl='SIZE 100 mm,100 mm\\r\\nGAP 2 mm,0 mm\\r\\nDIRECTION 1\\r\\nCLS\\r\\nTEXT 80,55,"3",0,2,2,"TEST INVENTAIRE"\\r\\nTEXT 80,115,"3",0,1,1,"4B-2044PA / BLE"\\r\\nBARCODE 80,175,"128",90,1,0,2,2,"123456789"\\r\\nTEXT 80,290,"3",0,1,1,"TSPL - TEST OK"\\r\\nPRINT 1,1\\r\\n';
   const bytes=new TextEncoder().encode(tspl);
   const chunkSize=20;
   log('Envoi de '+bytes.length+' octets TSPL vers FFF2…');
