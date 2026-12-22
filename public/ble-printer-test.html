@@ -1,42 +1,120 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Test Bluetooth imprimante 4B-2044PA</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostic Bluetooth imprimante 4B-2044PA</title>
 <style>
-body{font:16px system-ui,sans-serif;max-width:760px;margin:28px auto;padding:0 16px;color:#172033}
-button{padding:12px 18px;border:0;border-radius:8px;background:#2457a6;color:white;font-weight:600;margin:6px 6px 6px 0}
-button:disabled{opacity:.5}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:14px;border-radius:8px;min-height:160px}
-.note{background:#fff7df;padding:12px;border-radius:8px}
-</style></head>
+:root{color-scheme:light}
+body{font:16px system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;color:#172033}
+button{padding:12px 16px;border:0;border-radius:8px;background:#2457a6;color:white;font-weight:600;margin:6px 6px 6px 0;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:14px;border-radius:8px;min-height:190px}
+.note{background:#fff7df;padding:12px;border-radius:8px;line-height:1.5}
+.group{border:1px solid #d8dee9;border-radius:10px;padding:12px;margin:14px 0}
+small{color:#526176}
+</style>
+</head>
 <body>
-<h2>Test Bluetooth BLE — 4B-2044PA</h2>
-<p>Diagnostic GATT et test d'impression TSPL sur étiquette 100 × 100 mm.</p>
-<p class="note">Allumez l'imprimante, chargez une étiquette 100 × 100 mm et vérifiez que le papier est correctement calibré. Le test imprime un seul autocollant.</p>
+<h2>Diagnostic Bluetooth BLE — 4B-2044PA</h2>
+<p>Tests TSPL isolés. Chaque bouton envoie une seule étiquette de 100 × 100 mm.</p>
+<p class="note"><strong>Avant le test :</strong> allumez l’imprimante, chargez une étiquette 100 × 100 mm et vérifiez le calibrage. Lancez un seul test à la fois. Après chaque test, vérifiez physiquement l’impression avant d’en lancer un autre.</p>
+
+<div class="group">
+<strong>1. Connexion et diagnostic</strong><br>
 <button id="connect">Connecter et examiner les services</button>
-<button id="print" disabled>Tester l'impression TSPL (1 étiquette)</button>
 <button id="disconnect" disabled>Déconnecter</button>
+</div>
+
+<div class="group">
+<strong>2. Tests d’impression — un seul autocollant par clic</strong><br>
+<button id="testResponse" disabled>Test A — TSPL minimal (avec réponse BLE)</button><br>
+<button id="testNoResponse" disabled>Test B — TSPL minimal (sans réponse BLE)</button><br>
+<button id="testFull" disabled>Test C — TSPL complet avec code-barres</button>
+<p><small>Chaque test est indépendant. Un test réussi est désactivé jusqu’à la prochaine connexion pour éviter les impressions répétées.</small></p>
+</div>
+
 <pre id="log">En attente…</pre>
+
 <script>
 const logBox=document.getElementById('log');
 const connectButton=document.getElementById('connect');
-const printButton=document.getElementById('print');
 const disconnectButton=document.getElementById('disconnect');
+const testButtons=[
+ document.getElementById('testResponse'),
+ document.getElementById('testNoResponse'),
+ document.getElementById('testFull')
+];
 let device=null, server=null, writeCharacteristic=null;
-function log(s){logBox.textContent+=s+'\n';}
-function setConnected(connected){printButton.disabled=!connected;disconnectButton.disabled=!connected;}
+let busy=false;
+
+function log(message){logBox.textContent+=message+'\n';}
+function setConnected(connected){
+ testButtons.forEach(button=>button.disabled=!connected||busy||button.dataset.done==='1');
+ disconnectButton.disabled=!connected||busy;
+}
+function resetTests(){
+ testButtons.forEach(button=>{button.dataset.done='0';});
+}
+function makeTspl(lines){
+ // TSPL requires real CR/LF line endings, not the literal characters backslash-r/backslash-n.
+ return new TextEncoder().encode(lines.join('\r\n')+'\r\n');
+}
+async function sendBytes(bytes,mode){
+ if(!writeCharacteristic) throw new Error('Aucune caractéristique FFF2 connectée.');
+ const chunkSize=20;
+ log('Taille du document: '+bytes.length+' octets; blocs: '+Math.ceil(bytes.length/chunkSize)+' × maximum 20 octets.');
+ log('Mode BLE: '+(mode==='response'?'write avec réponse':'write sans réponse'));
+ for(let offset=0;offset<bytes.length;offset+=chunkSize){
+  const chunk=bytes.slice(offset,offset+chunkSize);
+  if(mode==='response'){
+   if(!writeCharacteristic.properties.write||!writeCharacteristic.writeValueWithResponse) throw new Error('write avec réponse non pris en charge par FFF2.');
+   await writeCharacteristic.writeValueWithResponse(chunk);
+  }else{
+   if(!writeCharacteristic.properties.writeWithoutResponse||!writeCharacteristic.writeValueWithoutResponse) throw new Error('write sans réponse non pris en charge par FFF2.');
+   await writeCharacteristic.writeValueWithoutResponse(chunk);
+  }
+  if(mode==='noresponse') await new Promise(resolve=>setTimeout(resolve,35));
+ }
+ log('Écriture BLE terminée sans erreur logicielle.');
+ log('Cela confirme l’envoi BLE, pas la réception ni l’impression par la mécanique.');
+}
+async function runTest(button,label,lines,mode){
+ if(busy||!writeCharacteristic){log('Connectez d’abord l’imprimante.');return;}
+ busy=true;setConnected(true);
+ try{
+  log('\n--- '+label+' ---');
+  const bytes=makeTspl(lines);
+  await sendBytes(bytes,mode);
+  button.dataset.done='1';
+  log('Vérifiez maintenant si UNE étiquette est sortie. Ne relancez pas ce test.');
+ }catch(error){
+  log('ERREUR: '+error.name+': '+error.message);
+ }finally{
+  busy=false;setConnected(!!writeCharacteristic);
+ }
+}
+
 connectButton.addEventListener('click',async()=>{
  logBox.textContent='';
- setConnected(false); writeCharacteristic=null;
- if(!('bluetooth' in navigator)){log('Web Bluetooth non disponible. Ouvrez cette page dans Chrome Android via HTTPS.');return;}
+ resetTests();
+ writeCharacteristic=null;
+ setConnected(false);
+ if(!('bluetooth' in navigator)){
+  log('Web Bluetooth non disponible. Ouvrez cette page HTTPS dans Chrome Android.');
+  return;
+ }
  try{
   log('Recherche de 4B-2044PA…');
   device=await navigator.bluetooth.requestDevice({
    filters:[{namePrefix:'4B-2044PA'}],
    optionalServices:['device_information','battery_service','0000fff0-0000-1000-8000-00805f9b34fb']
   });
-  device.addEventListener('gattserverdisconnected',()=>{log('Imprimante déconnectée.');writeCharacteristic=null;setConnected(false);});
+  device.addEventListener('gattserverdisconnected',()=>{
+   log('Imprimante déconnectée.');
+   writeCharacteristic=null;
+   setConnected(false);
+  });
   log('Nom: '+(device.name||'(sans nom)'));
   log('Connexion GATT…');
   server=await device.gatt.connect();
@@ -45,45 +123,68 @@ connectButton.addEventListener('click',async()=>{
   log('Nombre de services accessibles: '+services.length);
   for(const service of services){
    log('SERVICE '+service.uuid);
-   const chars=await service.getCharacteristics();
-   for(const c of chars){
-    const p=c.properties;
-    const flags=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]);
-    log('  CHAR '+c.uuid+' ['+flags.join(', ')+']');
-    if(service.uuid==='0000fff0-0000-1000-8000-00805f9b34fb' && c.uuid==='0000fff2-0000-1000-8000-00805f9b34fb' && (p.write || p.writeWithoutResponse)) writeCharacteristic=c;
+   const characteristics=await service.getCharacteristics();
+   for(const characteristic of characteristics){
+    const properties=characteristic.properties;
+    const flags=['read','write','writeWithoutResponse','notify','indicate'].filter(key=>properties[key]);
+    log('  CHAR '+characteristic.uuid+' ['+flags.join(', ')+']');
+    if(service.uuid==='0000fff0-0000-1000-8000-00805f9b34fb'&&characteristic.uuid==='0000fff2-0000-1000-8000-00805f9b34fb'&&(properties.write||properties.writeWithoutResponse)){
+     writeCharacteristic=characteristic;
+    }
+    if(service.uuid==='0000fff0-0000-1000-8000-00805f9b34fb'&&(characteristic.uuid==='0000fff1-0000-1000-8000-00805f9b34fb'||characteristic.uuid==='0000fff3-0000-1000-8000-00805f9b34fb')&&(properties.notify||properties.indicate)){
+     try{
+      await characteristic.startNotifications();
+      characteristic.addEventListener('characteristicvaluechanged',event=>{
+       const value=event.target.value;
+       const data=Array.from(new Uint8Array(value.buffer,value.byteOffset,value.byteLength));
+       log('Notification '+characteristic.uuid+': '+data.map(byte=>byte.toString(16).padStart(2,'0')).join(' '));
+      });
+      log('Notifications activées: '+characteristic.uuid);
+     }catch(notificationError){
+      log('Notifications indisponibles sur '+characteristic.uuid+': '+notificationError.message);
+     }
+    }
    }
   }
-  if(writeCharacteristic){log('Canal d’écriture FFF2 disponible.');setConnected(true);}
-  else log('Aucune caractéristique d’écriture FFF2 trouvée.');
+  if(writeCharacteristic){
+   log('Canal d’écriture FFF2 disponible.');
+   log('Les tests A/B/C sont prêts. Commencez par le test A.');
+   setConnected(true);
+  }else{
+   log('Aucune caractéristique d’écriture FFF2 trouvée.');
+  }
   log('Diagnostic terminé.');
- }catch(e){log('ERREUR: '+e.name+': '+e.message);setConnected(false);}
+ }catch(error){
+  log('ERREUR: '+error.name+': '+error.message);
+  setConnected(false);
+ }
 });
-printButton.addEventListener('click',async()=>{
- if(!writeCharacteristic){log('Connectez d’abord l’imprimante.');return;}
- printButton.disabled=true;
- try{
-  // One 100 x 100 mm label. The printer's information report indicates a 2 mm gap.
-  const tspl='SIZE 100 mm,100 mm\\r\\nGAP 2 mm,0 mm\\r\\nDIRECTION 1\\r\\nCLS\\r\\nTEXT 80,55,"3",0,2,2,"TEST INVENTAIRE"\\r\\nTEXT 80,115,"3",0,1,1,"4B-2044PA / BLE"\\r\\nBARCODE 80,175,"128",90,1,0,2,2,"123456789"\\r\\nTEXT 80,290,"3",0,1,1,"TSPL - TEST OK"\\r\\nPRINT 1,1\\r\\n';
-  const bytes=new TextEncoder().encode(tspl);
-  const chunkSize=20;
-  log('Envoi de '+bytes.length+' octets TSPL vers FFF2…');
-  for(let i=0;i<bytes.length;i+=chunkSize){
-   const chunk=bytes.slice(i,i+chunkSize);
-   if(writeCharacteristic.properties.writeWithoutResponse && writeCharacteristic.writeValueWithoutResponse){
-    await writeCharacteristic.writeValueWithoutResponse(chunk);
-   }else{
-    await writeCharacteristic.writeValueWithResponse(chunk);
-   }
-   await new Promise(resolve=>setTimeout(resolve,20));
-  }
-  log('Données envoyées. Vérifiez si une seule étiquette 100 × 100 mm est sortie.');
-  log('Attention : confirmation d’envoi BLE, pas un accusé de réception d’impression.');
- }catch(e){log('ERREUR pendant l’envoi: '+e.name+': '+e.message);}
- finally{printButton.disabled=!writeCharacteristic;}
-});
+
+testButtons[0].addEventListener('click',()=>runTest(
+ testButtons[0],
+ 'TEST A — TSPL minimal / write avec réponse',
+ ['SIZE 100 mm,100 mm','GAP 2 mm,0 mm','CLS','TEXT 30,40,"3",0,2,2,"TEST TSPL A"','PRINT 1,1'],
+ 'response'
+));
+testButtons[1].addEventListener('click',()=>runTest(
+ testButtons[1],
+ 'TEST B — TSPL minimal / write sans réponse',
+ ['SIZE 100 mm,100 mm','GAP 2 mm,0 mm','CLS','TEXT 30,40,"3",0,2,2,"TEST TSPL B"','PRINT 1,1'],
+ 'noresponse'
+));
+testButtons[2].addEventListener('click',()=>runTest(
+ testButtons[2],
+ 'TEST C — TSPL complet / write avec réponse',
+ ['SIZE 100 mm,100 mm','GAP 2 mm,0 mm','DIRECTION 1','CLS','TEXT 80,55,"3",0,2,2,"TEST INVENTAIRE"','TEXT 80,115,"3",0,1,1,"4B-2044PA / BLE"','BARCODE 80,175,"128",90,1,0,2,2,"123456789"','TEXT 80,290,"3",0,1,1,"TSPL - TEST OK"','PRINT 1,1'],
+ 'response'
+));
+
 disconnectButton.addEventListener('click',()=>{
  if(device?.gatt?.connected) device.gatt.disconnect();
- writeCharacteristic=null;setConnected(false);log('Déconnexion demandée.');
+ writeCharacteristic=null;
+ setConnected(false);
+ log('Déconnexion demandée.');
 });
 </script>
-</body></html>
+</body>
+</html>
