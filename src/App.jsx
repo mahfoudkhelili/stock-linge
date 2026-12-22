@@ -1889,6 +1889,23 @@ export default function App() {
         'Historique et quantités actuelles inchangés.'
       ].filter(Boolean).join('\n');
     }
+    // Always run the product-data synchronizer after the history import too.
+    // The history RPC may succeed while its direct product_ref-only update misses
+    // rows; this second pass also applies the safe unique-designation fallback.
+    if (!updateOnlyMessage) {
+      const { data: syncData, error: syncError } = await supabase.rpc('admin_update_tapis_csv_product_data', { p_rows: rows });
+      if (syncError) { setMessage('Historique Tapis enregistré, mais échec de synchronisation REFERENCE 1/PMP/prix : ' + syncError.message); return; }
+      updateOnlyMessage = [
+        'Synchronisation des données produits Tapis effectuée :',
+        `Produits avec REFERENCE 1 dans le CSV : ${syncData?.rows_with_reference_1 ?? '—'}`,
+        `Produits correspondants : ${syncData?.matched_products ?? syncData?.products_updated ?? 0}`,
+        `REFERENCE 1 modifiées/remplies : ${syncData?.reference_1_updated ?? '—'}`,
+        `PMP modifiés : ${syncData?.pmp_updated ?? '—'}`,
+        `Désignations ambiguës ignorées : ${syncData?.ambiguous_designations_count ?? 0}`,
+        `Produits introuvables : ${syncData?.unmatched_product_refs_count ?? 0}`,
+        'Quantités actuelles et historique conservés.'
+      ].join('\\n');
+    }
     await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
     await loadProducts({ force: true });
@@ -1973,6 +1990,22 @@ export default function App() {
         unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
         'Historique et quantités actuelles inchangés.'
       ].filter(Boolean).join('\n');
+    }
+    // Always run the product-data synchronizer after the history import too.
+    // This second pass applies the safe unique-designation fallback and ensures
+    // missing REFERENCE 1 values are not skipped by the history RPC.
+    if (!updateOnlyMessage) {
+      const { data: syncData, error: syncError } = await supabase.rpc('admin_update_csv_product_data', { p_rows: rows });
+      if (syncError) { setMessage('Historique Linge enregistré, mais échec de synchronisation REFERENCE 1/PMP/prix : ' + syncError.message); return; }
+      updateOnlyMessage = [
+        'Synchronisation des données produits Linge effectuée :',
+        `Produits avec REFERENCE 1 dans le CSV : ${syncData?.rows_with_reference_1 ?? '—'}`,
+        `Produits correspondants : ${syncData?.matched_products ?? syncData?.products_updated ?? 0}`,
+        `REFERENCE 1 modifiées/remplies : ${syncData?.reference_1_updated ?? '—'}`,
+        `PMP modifiés : ${syncData?.pmp_updated ?? '—'}`,
+        `Produits introuvables : ${syncData?.unmatched_product_refs_count ?? 0}`,
+        'Quantités actuelles et historique conservés.'
+      ].join('\\n');
     }
     await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
