@@ -378,7 +378,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
-        <p style={{ color: '#64748b', marginTop: 0 }}>Le ticket contient le QR de REFERENCE 1, la désignation et une zone vide « Qte ». Chaque impression crée une nouvelle ligne pour le dépôt sélectionné.</p>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
           <button type="button" style={printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
             {printerBusy ? 'Connexion…' : printerConnected ? 'Reconnecter l’imprimante' : 'Connecter imprimante Bluetooth'}
@@ -420,7 +419,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>3. Scanner et saisir la quantité — Tableau Inv Final</h2>
-        <p style={{ color: '#64748b', marginTop: 0 }}>Scannez le QR de REFERENCE 1. Vous pouvez utiliser la caméra du téléphone ou un lecteur QR USB/Bluetooth qui saisit le code dans le champ.</p>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 10 }}>
           <button type="button" style={buttonStyle} onClick={() => { setCameraError(''); setCameraOpen((value) => !value); }}>
             {cameraOpen ? 'Fermer la caméra' : 'Ouvrir le scanner QR'}
