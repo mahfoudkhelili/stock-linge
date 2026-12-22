@@ -133,7 +133,7 @@ $('connect').onclick=async()=>{
   log('Appareil : '+(device.name||'4B-2044PA'));
   server=await device.gatt.connect();log('Connexion GATT réussie.');
   const service=await server.getPrimaryService('0000fff0-0000-1000-8000-00805f9b34fb');
-  writer=await service.getCharacteristic('0000fff2-0000-1000-8000-0000-00805f9b34fb');
+  writer=await service.getCharacteristic('0000fff2-0000-1000-8000-00805f9b34fb');
   if(!writer.properties.write||!writer.writeValueWithResponse)throw new Error('FFF2 ne propose pas write avec réponse.');
   log('Canal FFF2 prêt.');setState(true);
  }catch(e){writer=null;setState(false);log('ERREUR : '+e.name+' — '+e.message);}
