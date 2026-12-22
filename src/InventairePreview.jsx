@@ -157,7 +157,7 @@ export default function InventairePreview({ user, makeQrDataUrl }) {
       header: true,
       skipEmptyLines: 'greedy',
       delimiter: '',
-      transformHeader: header => String(header || '').replace(/^\\uFEFF/, '').trim().toLowerCase(),
+      transformHeader: header => String(header || '').replace(/^\uFEFF/, '').trim().toLowerCase(),
       complete: result => {
         const headers = result.meta?.fields || [];
         const missing = REQUIRED_CSV_COLUMNS.filter(column => !headers.includes(column));
