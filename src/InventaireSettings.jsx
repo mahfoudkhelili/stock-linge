@@ -29,10 +29,12 @@ function downloadCsv(rows, filename) {
   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
   URL.revokeObjectURL(url);
 }
-async function fetchAll(table, warehouseId) {
+async function fetchAll(table, warehouseId, filterWarehouse = true) {
   const all = []; const pageSize = 1000; let from = 0;
   while (true) {
-    const { data, error } = await supabase.from(table).select('*').eq('warehouse_id', warehouseId).order('created_at', { ascending: true }).range(from, from + pageSize - 1);
+    let query = supabase.from(table).select('*').order('created_at', { ascending: true });
+    if (filterWarehouse) query = query.eq('warehouse_id', warehouseId);
+    const { data, error } = await query.range(from, from + pageSize - 1);
     if (error) throw error;
     all.push(...(data || []));
     if (!data || data.length < pageSize) break;
@@ -143,11 +145,11 @@ export default function InventaireSettings({ user }) {
     try {
       const out = [];
       if (exportType === 'both' || exportType === 'tickets') {
-        const data = await fetchAll('ticket_imprime_' + taskKey, taskKey);
+        const data = await fetchAll('ticket_imprime_' + taskKey, taskKey, false);
         out.push(...data.map(row => ({ depot: warehouseItem.label, etape: 'Ticket Imprimé', ...row })));
       }
       if (exportType === 'both' || exportType === 'final') {
-        const data = await fetchAll('tableau_inv_final_' + taskKey, taskKey);
+        const data = await fetchAll('tableau_inv_final_' + taskKey, taskKey, false);
         out.push(...data.map(row => ({ depot: warehouseItem.label, etape: 'Tableau Inv Final', ...row })));
       }
       downloadCsv(out, 'inventaire_' + taskKey + '_' + exportType + '.csv');
