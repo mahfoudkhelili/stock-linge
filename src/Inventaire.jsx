@@ -70,7 +70,7 @@ function makeTicketTspl(product, settings = {}) {
     });
   }
   if (config.showQuantity) {
-    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? '________________'}"`);
+    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? ''}"`);
   }
   commands.push('PRINT 1,1');
   return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
@@ -112,6 +112,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [scanCandidates, setScanCandidates] = useState([]);
   const [selectedFinalProduct, setSelectedFinalProduct] = useState(null);
   const [quantity, setQuantity] = useState('1');
+  const [ticketQuantities, setTicketQuantities] = useState({});
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -124,21 +125,31 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
   const ticketTable = `ticket_imprime_${warehouse}`;
   const finalTable = `tableau_inv_final_${warehouse}`;
-  const searchResults = search.trim()
-    ? products.filter((product) => productMatchesSearch?.(product, search)).slice(0, 30)
+  const searchTerm = search.trim().toLocaleLowerCase('fr');
+  const searchResults = searchTerm
+    ? products.filter(product => String(product.name || '').toLocaleLowerCase('fr').includes(searchTerm)).slice(0, 30)
     : [];
 
   useEffect(() => {
     let cancelled = false;
     async function loadCatalogueAndSettings() {
       setCatalogLoading(true);
-      const [{ data, error }, { data: settingRow }] = await Promise.all([
-        supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name').eq('warehouse_id', 'global').order('product_name').range(0, 9999),
+      const [{ data: settingRow }, firstPage] = await Promise.all([
         supabase.from('app_settings').select('value').eq('key', 'inventaire_ticket_settings').maybeSingle(),
+        supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name,raw_data').eq('warehouse_id', 'global').order('product_name').order('id').range(0, 999),
       ]);
+      let allRows = [];
+      let page = 0;
+      let pageResult = firstPage;
+      while (!pageResult.error && pageResult.data?.length) {
+        allRows = allRows.concat(pageResult.data);
+        if (pageResult.data.length < 1000) break;
+        page += 1;
+        pageResult = await supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name,raw_data').eq('warehouse_id', 'global').order('product_name').order('id').range(page * 1000, page * 1000 + 999);
+      }
       if (cancelled) return;
-      if (error) showMessage('Chargement du catalogue Inventaire impossible : ' + error.message, 'error');
-      else setInventoryProducts((data || []).map(row => ({ id: row.id, product_ref: row.code || null, reference_1: row.reference_1 || '', name: row.product_name, retail_price: row.raw_data?.retail_price ?? '', wholesale_price: row.raw_data?.wholesale_price ?? '', pmp: row.raw_data?.pmp ?? '', current_quantity: row.raw_data?.current_quantity ?? '', raw_data: row.raw_data || {}, catalog_source: 'inventaire_catalogue' })));
+      if (pageResult.error) showMessage('Chargement du catalogue Inventaire impossible : ' + pageResult.error.message, 'error');
+      else setInventoryProducts(allRows.map(row => ({ id: row.id, product_ref: row.code || null, reference_1: row.reference_1 || '', name: row.product_name, retail_price: row.raw_data?.retail_price ?? '', wholesale_price: row.raw_data?.wholesale_price ?? '', pmp: row.raw_data?.pmp ?? '', current_quantity: row.raw_data?.current_quantity ?? '', raw_data: row.raw_data || {}, catalog_source: 'inventaire_catalogue' })));
       if (settingRow?.value) setTicketSettings({ ticket: settingRow.value.ticket || {}, final: settingRow.value.final || {} });
       setCatalogLoading(false);
     }
@@ -262,6 +273,20 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     } finally {
       setPrinterBusy(false);
     }
+  }
+
+  async function printSearchProduct(product) {
+    const rawQuantity = String(ticketQuantities[productKey(product)] ?? '').trim();
+    if (!rawQuantity) {
+      await printProduct(product, 'ticket', null);
+      return;
+    }
+    const parsedQuantity = Number(rawQuantity);
+    if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
+      showMessage('La quantité doit être un nombre supérieur à zéro, ou rester vide.', 'error');
+      return;
+    }
+    await printProduct(product, 'ticket', rawQuantity);
   }
 
   async function printProduct(product, stage = 'ticket', ticketQuantity = null) {
@@ -424,31 +449,30 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {printerConnected ? 'Connectée' : 'Non connectée'}
           </span>
         </div>
-        <div style={{ color: '#64748b', fontSize: 13, marginBottom: 8 }}>{catalogLoading ? 'Chargement du catalogue indépendant…' : products.length + ' produit(s) dans le catalogue de ce dépôt'}</div>
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation, CODE ou REFERENCE 1…" style={fieldStyle} />
+        <div style={{ color: '#64748b', fontSize: 13, marginBottom: 8 }}>{catalogLoading ? 'Chargement du catalogue central…' : products.length + ' produit(s) chargés dans le catalogue partagé'}</div>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation…" style={fieldStyle} />
         {search.trim() && (
           <div className="ls-table-wrap" style={{ marginTop: 10 }}>
-            <table className="ls-table" style={{ minWidth: 560 }}>
-              <thead><tr><th>Désignation</th><th>REF</th><th>Catalogue</th><th>Action</th></tr></thead>
+            <table className="ls-table" style={{ minWidth: 420 }}>
+              <thead><tr><th>Désignation</th><th>Quantité (facultative)</th><th>Action</th></tr></thead>
               <tbody>
                 {searchResults.map((product) => {
                   const key = productKey(product);
-                  const hasRef = /^\d{1,41}$/.test(String(product.reference_1 || '').trim());
                   return (
                     <tr key={key}>
                       <td style={{ padding: 10 }}>{product.name}</td>
-                      <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{product.reference_1 || '—'}</td>
-                      <td style={{ padding: 10 }}>Catalogue Inventaire</td>
+                      <td style={{ padding: 10, minWidth: 130 }}>
+                        <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
+                      </td>
                       <td style={{ padding: 10 }}>
-                        <button type="button" style={buttonStyle} disabled={!hasRef || printBusyKey === key || !printerConnected} onClick={() => printProduct(product)}>
+                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || !printerConnected} onClick={() => printSearchProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
                         </button>
-                        {!hasRef && <div style={{ color: '#b42318', fontSize: 11, marginTop: 4 }}>REF QR invalide</div>}
                       </td>
                     </tr>
                   );
                 })}
-                {!searchResults.length && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
+                {!searchResults.length && <tr><td colSpan={3} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
               </tbody>
             </table>
           </div>
