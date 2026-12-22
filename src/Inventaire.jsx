@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import Papa from 'papaparse';
 import { supabase } from './supabase';
 
 const WAREHOUSES = [
@@ -116,13 +115,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [csvFileName, setCsvFileName] = useState('');
-  const [csvRows, setCsvRows] = useState([]);
-  const [csvStats, setCsvStats] = useState(null);
-  const [csvError, setCsvError] = useState('');
-  const [csvBusy, setCsvBusy] = useState(false);
-  const [csvTarget, setCsvTarget] = useState('all');
-  const [warehouseCounts, setWarehouseCounts] = useState({});
   const videoRef = useRef(null);
   const printerDeviceRef = useRef(null);
   const printerCharacteristicRef = useRef(null);
@@ -138,11 +130,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   useEffect(() => {
     let cancelled = false;
-    loadWarehouseCounts().catch(error => showMessage('Comptage des dépôts impossible : ' + error.message, 'error'));
     async function loadCatalogueAndSettings() {
       setCatalogLoading(true);
       const [{ data, error }, { data: settingRow }] = await Promise.all([
-        supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name').eq('warehouse_id', warehouse).order('product_name').range(0, 9999),
+        supabase.from('inventaire_catalogue').select('id,warehouse_id,code,reference_1,product_name').eq('warehouse_id', 'global').order('product_name').range(0, 9999),
         supabase.from('app_settings').select('value').eq('key', 'inventaire_ticket_settings').maybeSingle(),
       ]);
       if (cancelled) return;
@@ -232,123 +223,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
     return stopCamera;
   }, [cameraOpen, products]);
-
-  async function loadWarehouseCounts() {
-    const results = await Promise.all(WAREHOUSES.map(async item => {
-      const { count, error } = await supabase.from('inventaire_catalogue')
-        .select('id', { count: 'exact', head: true }).eq('warehouse_id', item.id);
-      if (error) throw error;
-      return [item.id, count || 0];
-    }));
-    setWarehouseCounts(Object.fromEntries(results));
-  }
-
-  function parseCatalogueCsv(file) {
-    setCsvFileName(file?.name || '');
-    setCsvRows([]);
-    setCsvStats(null);
-    setCsvError('');
-    if (!file) return;
-    Papa.parse(file, {
-      header: true, skipEmptyLines: 'greedy',
-      transformHeader: value => String(value || '').replace(/^\\uFEFF/, '').trim().toLowerCase(),
-      complete: result => {
-        const headers = result.meta?.fields || [];
-        const missing = requiredCsvColumns.filter(column => !headers.includes(column));
-        if (missing.length) { setCsvError('Colonnes manquantes : ' + missing.join(', ')); return; }
-        if (result.errors?.length) { setCsvError('Erreur CSV : ' + result.errors.slice(0, 3).map(e => e.message).join(' ; ')); return; }
-        const rows = (result.data || []).map((raw, index) => {
-          const row = {};
-          requiredCsvColumns.forEach(key => { row[key] = String(raw[key] ?? '').trim(); });
-          row.__row_number = index + 2;
-          return row;
-        }).filter(row => requiredCsvColumns.some(key => row[key] !== ''));
-        const codeCounts = new Map();
-        const refCounts = new Map();
-        rows.forEach(row => {
-          if (row.product_ref) codeCounts.set(normalizeCode(row.product_ref), (codeCounts.get(normalizeCode(row.product_ref)) || 0) + 1);
-          if (row.reference_1) refCounts.set(row.reference_1, (refCounts.get(row.reference_1) || 0) + 1);
-        });
-        const stats = {
-          rows: rows.length,
-          emptyCodes: rows.filter(row => !row.product_ref).length,
-          emptyNames: rows.filter(row => !row.name).length,
-          duplicateCodes: [...codeCounts.values()].filter(n => n > 1).length,
-          emptyRefs: rows.filter(row => !row.reference_1).length,
-          duplicateRefs: [...refCounts.values()].filter(n => n > 1).length,
-        };
-        setCsvRows(rows); setCsvStats(stats);
-        if (!rows.length) setCsvError('Le fichier ne contient aucun produit.');
-        else if (stats.emptyCodes || stats.emptyNames || stats.duplicateCodes) setCsvError('Import bloqué : product_ref et name obligatoires, product_ref unique.');
-      },
-      error: error => setCsvError('Lecture CSV impossible : ' + error.message),
-    });
-  }
-
-  async function importCatalogueCsv() {
-    if (!csvRows.length || csvError || !user?.id) return;
-    setCsvBusy(true);
-    try {
-      const targets = csvTarget === 'all' ? WAREHOUSES : WAREHOUSES.filter(item => item.id === csvTarget);
-      let added = 0, changed = 0;
-      for (const target of targets) {
-        const existing = [];
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await supabase.from('inventaire_catalogue')
-            .select('id,code,reference_1,product_name,raw_data').eq('warehouse_id', target.id).range(from, from + 999);
-          if (error) throw error;
-          existing.push(...(data || []));
-          if (!data || data.length < 1000) break;
-        }
-        const byCode = new Map();
-        existing.forEach(row => {
-          const key = normalizeCode(row.code);
-          if (key && byCode.has(key)) throw new Error('Code dupliqué dans ' + target.label + ' : ' + key);
-          if (key) byCode.set(key, row);
-        });
-        const now = new Date().toISOString();
-        const payload = csvRows.map(row => {
-          const old = byCode.get(normalizeCode(row.product_ref));
-          const raw = { ...(old?.raw_data || {}) };
-          requiredCsvColumns.forEach(key => { if (row[key] !== '') raw[key] = row[key]; });
-          return {
-            ...(old?.id ? { id: old.id } : {}),
-            warehouse_id: target.id,
-            code: old?.code || row.product_ref,
-            reference_1: row.reference_1 || old?.reference_1 || null,
-            product_name: row.name || old?.product_name || '',
-            raw_data: raw,
-            source_file_name: csvFileName,
-            imported_at: now,
-            imported_by: user.id,
-            row_number: row.__row_number,
-          };
-        });
-        for (let offset = 0; offset < payload.length; offset += 350) {
-          const { error } = await supabase.from('inventaire_catalogue').upsert(payload.slice(offset, offset + 350), { onConflict: 'id' });
-          if (error) throw error;
-        }
-        changed += payload.filter(row => row.id).length;
-        added += payload.filter(row => !row.id).length;
-      }
-      if (targets.some(item => item.id === warehouse)) {
-        const { data, error } = await supabase.from('inventaire_catalogue')
-          .select('id,warehouse_id,code,reference_1,product_name,raw_data').eq('warehouse_id', warehouse).order('product_name').range(0, 9999);
-        if (error) throw error;
-        setInventoryProducts((data || []).map(row => ({
-          id: row.id, product_ref: row.code || '', reference_1: row.reference_1 || '', name: row.product_name || '',
-          retail_price: row.raw_data?.retail_price ?? '', wholesale_price: row.raw_data?.wholesale_price ?? '',
-          pmp: row.raw_data?.pmp ?? '', current_quantity: row.raw_data?.current_quantity ?? '',
-          raw_data: row.raw_data || {}, catalog_source: 'inventaire_catalogue'
-        })));
-      }
-      await loadWarehouseCounts();
-      setCsvRows([]); setCsvStats(null); setCsvFileName(''); setCsvError('');
-      showMessage('Import terminé : ' + added + ' nouveaux produits et ' + changed + ' mises à jour dans ' + targets.length + ' dépôt(s). Les produits absents du CSV sont conservés.', 'success');
-    } catch (error) {
-      showMessage('Échec import CSV : ' + (error?.message || error), 'error');
-    } finally { setCsvBusy(false); }
-  }
 
   function showMessage(text, type = 'info') {
     setMessage(text);
