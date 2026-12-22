@@ -1,0 +1,463 @@
+import { useEffect, useRef, useState } from 'react';
+import { supabase } from './supabase';
+
+const WAREHOUSES = [
+  { id: 'salle_de_bain', label: 'Salle de bain' },
+  { id: 'ortum', label: 'Ortum' },
+  { id: 'fouad', label: 'Fouad' },
+  { id: 'tapis', label: 'Tapis' },
+  { id: 'mag_1er_etage', label: 'Mag 1er etage' },
+  { id: 'mag_rdc', label: 'Mag rdc' },
+];
+
+const BLE_SERVICE = '0000fff0-0000-1000-8000-00805f9b34fb';
+const BLE_WRITE = '0000fff2-0000-1000-8000-00805f9b34fb';
+
+function printerText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/"/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function wrapDesignation(value, maxLength = 34) {
+  const words = printerText(value).split(' ').filter(Boolean);
+  const lines = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? current + ' ' + word : word;
+    if (next.length > maxLength && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, 3);
+}
+
+function makeTicketTspl(product) {
+  const reference = String(product.reference_1 || '').trim();
+  if (!/^\d{1,41}$/.test(reference)) {
+    throw new Error('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41).');
+  }
+  const designation = wrapDesignation(product.name);
+  const commands = [
+    'SIZE 100 mm,100 mm',
+    'GAP 2 mm,0 mm',
+    'DIRECTION 1',
+    'CODEPAGE 850',
+    'CLS',
+    `QRCODE 280,65,L,8,A,0,M2,S7,"${reference}"`,
+  ];
+  designation.forEach((line, index) => {
+    commands.push(`TEXT 65,${390 + index * 48},"3",0,2,2,"${line}"`);
+  });
+  commands.push('TEXT 65,620,"3",0,2,2,"Qte : __________________"');
+  commands.push('PRINT 1,1');
+  return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
+}
+
+async function sendToPrinter(characteristic, bytes) {
+  const chunkSize = 20;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const chunk = bytes.slice(offset, offset + chunkSize);
+    if (characteristic.properties.write && characteristic.writeValueWithResponse) {
+      await characteristic.writeValueWithResponse(chunk);
+    } else if (characteristic.properties.writeWithoutResponse && characteristic.writeValueWithoutResponse) {
+      await characteristic.writeValueWithoutResponse(chunk);
+      await new Promise((resolve) => setTimeout(resolve, 35));
+    } else {
+      throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
+    }
+  }
+}
+
+function productKey(product) {
+  return `${product.catalog_source || 'products'}:${product.id}`;
+}
+
+export default function Inventaire({ catalogProducts = [], productMatchesSearch, user }) {
+  const [warehouse, setWarehouse] = useState('salle_de_bain');
+  const [search, setSearch] = useState('');
+  const [printerConnected, setPrinterConnected] = useState(false);
+  const [printerBusy, setPrinterBusy] = useState(false);
+  const [printBusyKey, setPrintBusyKey] = useState('');
+  const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('info');
+  const [counts, setCounts] = useState({ ticket: null, final: null });
+  const [scanInput, setScanInput] = useState('');
+  const [scanMessage, setScanMessage] = useState('');
+  const [scanCandidates, setScanCandidates] = useState([]);
+  const [selectedFinalProduct, setSelectedFinalProduct] = useState(null);
+  const [quantity, setQuantity] = useState('1');
+  const [finalBusy, setFinalBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef(null);
+  const printerDeviceRef = useRef(null);
+  const printerCharacteristicRef = useRef(null);
+
+  const products = Array.isArray(catalogProducts) ? catalogProducts : [];
+  const ticketTable = `ticket_imprime_${warehouse}`;
+  const finalTable = `tableau_inv_final_${warehouse}`;
+  const searchResults = search.trim()
+    ? products.filter((product) => productMatchesSearch?.(product, search)).slice(0, 30)
+    : [];
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCounts() {
+      const [ticketResult, finalResult] = await Promise.all([
+        supabase.from(ticketTable).select('id', { count: 'exact', head: true }),
+        supabase.from(finalTable).select('id', { count: 'exact', head: true }),
+      ]);
+      if (cancelled) return;
+      setCounts({
+        ticket: ticketResult.error ? null : ticketResult.count,
+        final: finalResult.error ? null : finalResult.count,
+      });
+    }
+    loadCounts();
+    return () => { cancelled = true; };
+  }, [ticketTable, finalTable]);
+
+  useEffect(() => () => {
+    try {
+      if (printerDeviceRef.current?.gatt?.connected) printerDeviceRef.current.gatt.disconnect();
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!cameraOpen) return undefined;
+    let stream = null;
+    let timeoutId = null;
+    let stopped = false;
+
+    const stopCamera = () => {
+      stopped = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
+
+    const runCamera = async () => {
+      if (!('BarcodeDetector' in window)) {
+        setCameraError('La lecture caméra QR n’est pas prise en charge par ce navigateur. Utilisez le lecteur QR USB/Bluetooth ou saisissez/scannez la REF dans le champ.');
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError('La caméra n’est pas accessible. Utilisez le champ de saisie REF.');
+        return;
+      }
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (stopped || !videoRef.current) return;
+      videoRef.current.srcObject = stream;
+      await videoRef.current.play();
+
+      const detectLoop = async () => {
+        if (stopped || !videoRef.current) return;
+        try {
+          const results = await detector.detect(videoRef.current);
+          if (results?.length && results[0]?.rawValue) {
+            const scannedReference = String(results[0].rawValue).trim();
+            stopCamera();
+            setCameraOpen(false);
+            setScanInput(scannedReference);
+            matchScannedReference(scannedReference);
+            return;
+          }
+        } catch (error) {
+          setCameraError('Erreur pendant la lecture QR : ' + (error?.message || 'lecture impossible'));
+        }
+        timeoutId = setTimeout(detectLoop, 250);
+      };
+      detectLoop();
+    };
+
+    runCamera().catch((error) => {
+      setCameraError('Impossible d’ouvrir la caméra : ' + (error?.message || 'autorisation refusée'));
+    });
+
+    return stopCamera;
+  }, [cameraOpen, products]);
+
+  function showMessage(text, type = 'info') {
+    setMessage(text);
+    setMessageType(type);
+  }
+
+  async function connectPrinter() {
+    if (!navigator.bluetooth) {
+      showMessage('Web Bluetooth n’est pas disponible. Ouvrez le site HTTPS avec Chrome sur Android.', 'error');
+      return;
+    }
+    setPrinterBusy(true);
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: '4B-2044PA' }],
+        optionalServices: [BLE_SERVICE],
+      });
+      printerDeviceRef.current = device;
+      device.addEventListener('gattserverdisconnected', () => {
+        printerCharacteristicRef.current = null;
+        setPrinterConnected(false);
+        showMessage('Imprimante Bluetooth déconnectée.', 'error');
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(BLE_SERVICE);
+      const characteristic = await service.getCharacteristic(BLE_WRITE);
+      if (!characteristic.properties.write && !characteristic.properties.writeWithoutResponse) {
+        throw new Error('La caractéristique FFF2 ne permet pas l’écriture.');
+      }
+      printerCharacteristicRef.current = characteristic;
+      setPrinterConnected(true);
+      showMessage('Imprimante connectée : ' + (device.name || '4B-2044PA'), 'success');
+    } catch (error) {
+      printerCharacteristicRef.current = null;
+      setPrinterConnected(false);
+      showMessage('Connexion imprimante impossible : ' + (error?.message || 'erreur inconnue'), 'error');
+    } finally {
+      setPrinterBusy(false);
+    }
+  }
+
+  async function printProduct(product) {
+    const key = productKey(product);
+    if (!printerCharacteristicRef.current) {
+      showMessage('Connectez d’abord l’imprimante Bluetooth.', 'error');
+      return;
+    }
+    if (!/^\d{1,41}$/.test(String(product.reference_1 || '').trim())) {
+      showMessage('Ce produit ne possède pas une REFERENCE 1 numérique valide : impossible de créer son QR.', 'error');
+      return;
+    }
+    setPrintBusyKey(key);
+    try {
+      const bytes = makeTicketTspl(product);
+      await sendToPrinter(printerCharacteristicRef.current, bytes);
+      const { error } = await supabase.from(ticketTable).insert({
+        product_id: product.id,
+        catalog_source: product.catalog_source || 'products',
+        product_ref: product.product_ref || null,
+        reference_1: String(product.reference_1).trim(),
+        product_name: product.name,
+        quantity: null,
+        created_by: user?.id || null,
+      });
+      if (error) {
+        showMessage('Le ticket a été envoyé à l’imprimante, mais son enregistrement a échoué : ' + error.message, 'error');
+      } else {
+        setCounts((current) => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+        showMessage('Ticket imprimé et enregistré dans « Ticket Imprimé » — ' + product.name, 'success');
+      }
+    } catch (error) {
+      showMessage('Impression impossible : ' + (error?.message || 'erreur inconnue'), 'error');
+    } finally {
+      setPrintBusyKey('');
+    }
+  }
+
+  function matchScannedReference(rawValue) {
+    const reference = String(rawValue || '').trim();
+    if (!reference) return;
+    const matches = products.filter((product) => String(product.reference_1 || '').trim() === reference);
+    if (!matches.length) {
+      setSelectedFinalProduct(null);
+      setScanCandidates([]);
+      setScanMessage('Aucun produit trouvé avec cette REFERENCE 1 : ' + reference);
+      return;
+    }
+    if (matches.length === 1) {
+      setSelectedFinalProduct(matches[0]);
+      setScanCandidates([]);
+      setQuantity('1');
+      setScanMessage('Produit reconnu : ' + matches[0].name);
+      return;
+    }
+    setSelectedFinalProduct(null);
+    setScanCandidates(matches);
+    setScanMessage('Plusieurs produits possèdent cette REF. Choisissez le bon catalogue.');
+  }
+
+  async function saveFinalRow() {
+    if (!selectedFinalProduct) {
+      setScanMessage('Scannez une REF et choisissez le produit.');
+      return;
+    }
+    const enteredQuantity = Number(quantity);
+    if (!Number.isFinite(enteredQuantity) || enteredQuantity <= 0) {
+      setScanMessage('Saisissez une quantité supérieure à zéro.');
+      return;
+    }
+    setFinalBusy(true);
+    const product = selectedFinalProduct;
+    const { error } = await supabase.from(finalTable).insert({
+      product_id: product.id,
+      catalog_source: product.catalog_source || 'products',
+      product_ref: product.product_ref || null,
+      reference_1: String(product.reference_1).trim(),
+      product_name: product.name,
+      quantity: enteredQuantity,
+      created_by: user?.id || null,
+    });
+    setFinalBusy(false);
+    if (error) {
+      setScanMessage('Enregistrement impossible : ' + error.message);
+      return;
+    }
+    setCounts((current) => ({ ...current, final: current.final == null ? null : current.final + 1 }));
+    setScanMessage('Enregistré dans « Tableau Inv Final » : ' + product.name + ' — Qté ' + enteredQuantity + '. Scannez le produit suivant.');
+    setSelectedFinalProduct(null);
+    setScanCandidates([]);
+    setScanInput('');
+    setQuantity('1');
+  }
+
+  const buttonStyle = {
+    border: 0,
+    borderRadius: 9,
+    padding: '10px 14px',
+    background: '#102b46',
+    color: '#fff',
+    fontWeight: 700,
+    cursor: 'pointer',
+  };
+  const secondaryStyle = {
+    border: '1px solid #d5dfeb',
+    borderRadius: 9,
+    padding: '9px 12px',
+    background: '#fff',
+    color: '#102b46',
+    fontWeight: 600,
+    cursor: 'pointer',
+  };
+  const fieldStyle = {
+    width: '100%',
+    boxSizing: 'border-box',
+    border: '1px solid #d5dfeb',
+    borderRadius: 9,
+    padding: '11px 12px',
+    background: '#fff',
+    color: '#102b46',
+    font: 'inherit',
+  };
+  const sectionStyle = {
+    background: 'var(--ls-card, #fff)',
+    border: '1px solid var(--ls-border, #e2e8f0)',
+    borderRadius: 14,
+    padding: 18,
+    marginBottom: 18,
+    minWidth: 0,
+  };
+
+  return (
+    <div>
+      <section style={sectionStyle}>
+        <h2 style={{ marginTop: 0 }}>1. Choisir le dépôt</h2>
+        <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
+        <select value={warehouse} onChange={(event) => setWarehouse(event.target.value)} style={{ ...fieldStyle, maxWidth: 420 }}>
+          {WAREHOUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+          <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
+            <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
+            <strong>{counts.ticket == null ? '—' : counts.ticket}</strong>
+          </div>
+          <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
+            <div style={{ color: '#64748b', fontSize: 12 }}>Tableau Inv Final</div>
+            <strong>{counts.final == null ? '—' : counts.final}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section style={sectionStyle}>
+        <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
+        <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+          <button type="button" style={printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
+            {printerBusy ? 'Connexion…' : printerConnected ? 'Reconnecter l’imprimante' : 'Connecter imprimante Bluetooth'}
+          </button>
+          <span style={{ color: printerConnected ? '#176b45' : '#64748b', fontWeight: 700, fontSize: 13 }}>
+            {printerConnected ? 'Connectée' : 'Non connectée'}
+          </span>
+        </div>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation ou référence…" style={fieldStyle} />
+        {search.trim() && (
+          <div className="ls-table-wrap" style={{ marginTop: 10 }}>
+            <table className="ls-table" style={{ minWidth: 560 }}>
+              <thead><tr><th>Désignation</th><th>REF</th><th>Catalogue</th><th>Action</th></tr></thead>
+              <tbody>
+                {searchResults.map((product) => {
+                  const key = productKey(product);
+                  const hasRef = /^\d{1,41}$/.test(String(product.reference_1 || '').trim());
+                  return (
+                    <tr key={key}>
+                      <td style={{ padding: 10 }}>{product.name}</td>
+                      <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{product.reference_1 || '—'}</td>
+                      <td style={{ padding: 10 }}>{product.catalog_source === 'tapis_products' ? 'Tapis' : 'Linge'}</td>
+                      <td style={{ padding: 10 }}>
+                        <button type="button" style={buttonStyle} disabled={!hasRef || printBusyKey === key || !printerConnected} onClick={() => printProduct(product)}>
+                          {printBusyKey === key ? 'Impression…' : 'Imprimer'}
+                        </button>
+                        {!hasRef && <div style={{ color: '#b42318', fontSize: 11, marginTop: 4 }}>REF QR invalide</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!searchResults.length && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {message && <p role="status" style={{ color: messageType === 'error' ? '#b42318' : messageType === 'success' ? '#176b45' : '#526477', fontWeight: 600, marginBottom: 0 }}>{message}</p>}
+      </section>
+
+      <section style={sectionStyle}>
+        <h2 style={{ marginTop: 0 }}>3. Scanner et saisir la quantité — Tableau Inv Final</h2>
+        <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 10 }}>
+          <button type="button" style={buttonStyle} onClick={() => { setCameraError(''); setCameraOpen((value) => !value); }}>
+            {cameraOpen ? 'Fermer la caméra' : 'Ouvrir le scanner QR'}
+          </button>
+        </div>
+        {cameraOpen && (
+          <div style={{ marginBottom: 12 }}>
+            <video ref={videoRef} playsInline muted style={{ display: 'block', width: '100%', maxWidth: 440, maxHeight: 300, objectFit: 'cover', background: '#111827', borderRadius: 10 }} />
+            {cameraError && <p style={{ color: '#b42318' }}>{cameraError}</p>}
+          </div>
+        )}
+        <label style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>REF scannée</label>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input value={scanInput} onChange={(event) => setScanInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); matchScannedReference(scanInput); } }} placeholder="Scannez ou saisissez la REFERENCE 1…" style={{ ...fieldStyle, flex: '1 1 240px' }} />
+          <button type="button" style={secondaryStyle} onClick={() => matchScannedReference(scanInput)}>Valider REF</button>
+        </div>
+        {scanCandidates.length > 0 && (
+          <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, marginTop: 10, padding: 10 }}>
+            <strong>Choisir le produit correspondant</strong>
+            {scanCandidates.map((product) => (
+              <button key={productKey(product)} type="button" style={{ ...secondaryStyle, display: 'block', width: '100%', textAlign: 'left', marginTop: 7 }} onClick={() => { setSelectedFinalProduct(product); setScanCandidates([]); setQuantity('1'); setScanMessage('Produit choisi : ' + product.name); }}>
+                {product.name} — {product.catalog_source === 'tapis_products' ? 'Tapis' : 'Linge'} — {product.product_ref || 'Sans réf.'}
+              </button>
+            ))}
+          </div>
+        )}
+        {selectedFinalProduct && (
+          <div style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: 12, marginTop: 12 }}>
+            <strong>{selectedFinalProduct.name}</strong>
+            <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>REF : {selectedFinalProduct.reference_1} · {selectedFinalProduct.catalog_source === 'tapis_products' ? 'Tapis' : 'Linge'}</div>
+            <label style={{ display: 'block', fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Quantité</label>
+            <input type="number" min="0.001" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} style={{ ...fieldStyle, maxWidth: 220 }} />
+            <div style={{ marginTop: 10 }}>
+              <button type="button" style={buttonStyle} disabled={finalBusy} onClick={saveFinalRow}>{finalBusy ? 'Enregistrement…' : 'Suivant'}</button>
+            </div>
+          </div>
+        )}
+        {scanMessage && <p role="status" style={{ color: scanMessage.startsWith('Aucun') || scanMessage.startsWith('Enregistrement impossible') || scanMessage.startsWith('Saisissez') ? '#b42318' : '#176b45', fontWeight: 600 }}>{scanMessage}</p>}
+      </section>
+    </div>
+  );
+}
