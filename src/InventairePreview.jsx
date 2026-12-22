@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
+import Papa from 'papaparse';
 import { supabase } from './supabase';
 
 const WAREHOUSES = [
-  'Salle de bain',
-  'Ortum',
-  'Fouad',
-  'Tapis',
-  'Mag 1er etage',
-  'Mag rdc',
+  { id: 'salle_de_bain', label: 'Salle de bain' },
+  { id: 'ortum', label: 'Ortum' },
+  { id: 'fouad', label: 'Fouad' },
+  { id: 'tapis', label: 'Tapis' },
+  { id: 'mag_1er_etage', label: 'Mag 1er étage' },
+  { id: 'mag_rdc', label: 'Mag rdc' },
 ];
+
+const REQUIRED_CSV_COLUMNS = [
+  'reference_1',
+  'product_ref',
+  'name',
+  'retail_price',
+  'wholesale_price',
+  'pmp',
+  'current_quantity',
+];
+
+const normalizeCode = value => String(value || '').trim().toLocaleUpperCase('fr');
 
 const fieldStyle = {
   width: '100%',
@@ -53,9 +66,18 @@ function formatQuantity(value) {
   return Number(value || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 });
 }
 
-export default function InventairePreview({ catalogProducts = [], user, makeQrDataUrl }) {
-  const [warehouse, setWarehouse] = useState(WAREHOUSES[0]);
+export default function InventairePreview({ user, makeQrDataUrl }) {
+  const [warehouse, setWarehouse] = useState(WAREHOUSES[0].label);
   const [method, setMethod] = useState('method_1');
+  const [warehouseProducts, setWarehouseProducts] = useState([]);
+  const [warehouseCounts, setWarehouseCounts] = useState({});
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [csvFileName, setCsvFileName] = useState('');
+  const [csvPreview, setCsvPreview] = useState([]);
+  const [csvStats, setCsvStats] = useState(null);
+  const [csvError, setCsvError] = useState('');
+  const [importTarget, setImportTarget] = useState('all');
+  const [catalogueSaving, setCatalogueSaving] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [productKey, setProductKey] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -70,14 +92,204 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('info');
 
-  // Use the exact unified catalogue already loaded by the main application.
-  // Warehouse selection controls where the inventory ticket is stored, not which
-  // catalogue table is visible.
-  const warehouseProducts = useMemo(() => {
-    return (catalogProducts || [])
-      .filter(product => product.is_active !== false)
-      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
-  }, [catalogProducts]);
+  function getWarehouseId(label) {
+    return WAREHOUSES.find(item => item.label === label)?.id || WAREHOUSES[0].id;
+  }
+
+  async function loadWarehouseCatalogue() {
+    if (!user?.id) return;
+    setCatalogueLoading(true);
+    try {
+      const warehouseId = getWarehouseId(warehouse);
+      const allRows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from('inventaire_catalogue')
+          .select('id,warehouse_id,code,reference_1,product_name,raw_data,source_file_name,imported_at,row_number')
+          .eq('warehouse_id', warehouseId)
+          .order('product_name', { ascending: true })
+          .range(from, from + 999);
+        if (error) throw error;
+        allRows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      setWarehouseProducts(allRows.map(row => ({
+        id: row.id,
+        catalog_source: 'inventaire_catalogue',
+        product_ref: row.code || '',
+        reference_1: row.reference_1 || '',
+        name: row.product_name || '',
+        retail_price: row.raw_data?.retail_price ?? '',
+        wholesale_price: row.raw_data?.wholesale_price ?? '',
+        pmp: row.raw_data?.pmp ?? '',
+        current_quantity: row.raw_data?.current_quantity ?? '',
+        raw_data: row.raw_data || {},
+      })));
+    } catch (error) {
+      setMessage('Erreur de chargement du catalogue Inventaire : ' + (error?.message || error));
+      setMessageKind('error');
+      setWarehouseProducts([]);
+    } finally {
+      setCatalogueLoading(false);
+    }
+  }
+
+  async function loadWarehouseCounts() {
+    if (!user?.id) return;
+    const results = await Promise.all(WAREHOUSES.map(async item => {
+      const { count, error } = await supabase
+        .from('inventaire_catalogue')
+        .select('id', { count: 'exact', head: true })
+        .eq('warehouse_id', item.id);
+      if (error) throw error;
+      return [item.id, count || 0];
+    }));
+    setWarehouseCounts(Object.fromEntries(results));
+  }
+
+  function handleCsvFile(file) {
+    setCsvFileName(file?.name || '');
+    setCsvPreview([]);
+    setCsvStats(null);
+    setCsvError('');
+    if (!file) return;
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: 'greedy',
+      delimiter: '',
+      transformHeader: header => String(header || '').replace(/^\\uFEFF/, '').trim().toLowerCase(),
+      complete: result => {
+        const headers = result.meta?.fields || [];
+        const missing = REQUIRED_CSV_COLUMNS.filter(column => !headers.includes(column));
+        if (missing.length) {
+          setCsvError('Colonnes manquantes : ' + missing.join(', '));
+          return;
+        }
+        if (result.errors?.length) {
+          setCsvError('Le CSV contient des erreurs de lecture : ' + result.errors.slice(0, 3).map(item => item.message).join(' ; '));
+          return;
+        }
+        const rows = (result.data || []).map((raw, index) => {
+          const clean = {};
+          REQUIRED_CSV_COLUMNS.forEach(column => {
+            clean[column] = String(raw[column] ?? '').trim();
+          });
+          clean.__row_number = index + 2;
+          return clean;
+        }).filter(row => REQUIRED_CSV_COLUMNS.some(column => row[column] !== ''));
+        const emptyCodes = rows.filter(row => !row.product_ref).length;
+        const emptyNames = rows.filter(row => !row.name).length;
+        const codeCounts = new Map();
+        const barcodeCounts = new Map();
+        rows.forEach(row => {
+          const code = normalizeCode(row.product_ref);
+          if (code) codeCounts.set(code, (codeCounts.get(code) || 0) + 1);
+          const barcode = String(row.reference_1 || '').trim();
+          if (barcode) barcodeCounts.set(barcode, (barcodeCounts.get(barcode) || 0) + 1);
+        });
+        const duplicateCodes = [...codeCounts.values()].filter(count => count > 1).length;
+        const duplicateBarcodes = [...barcodeCounts.values()].filter(count => count > 1).length;
+        const missingBarcodes = rows.filter(row => !row.reference_1).length;
+        setCsvPreview(rows);
+        setCsvStats({
+          rows: rows.length,
+          emptyCodes,
+          emptyNames,
+          duplicateCodes,
+          duplicateBarcodes,
+          missingBarcodes,
+        });
+        if (!rows.length) setCsvError('Le fichier ne contient aucun produit.');
+        else if (emptyCodes || emptyNames || duplicateCodes) {
+          setCsvError('Import bloqué : chaque produit doit avoir un product_ref et un name, et chaque product_ref doit être unique.');
+        }
+      },
+      error: error => setCsvError('Erreur de lecture du CSV : ' + (error?.message || error)),
+    });
+  }
+
+  async function importCatalogueCsv() {
+    if (!csvPreview.length || !csvStats || csvError || !user?.id) return;
+    setCatalogueSaving(true);
+    setMessage('');
+    try {
+      const targetWarehouses = importTarget === 'all'
+        ? WAREHOUSES
+        : WAREHOUSES.filter(item => item.id === importTarget);
+      let inserted = 0;
+      let updated = 0;
+      for (const target of targetWarehouses) {
+        const existingRows = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await supabase
+            .from('inventaire_catalogue')
+            .select('id,code,reference_1,product_name,raw_data')
+            .eq('warehouse_id', target.id)
+            .range(from, from + 999);
+          if (error) throw error;
+          existingRows.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
+        const existingByCode = new Map();
+        const duplicatedDatabaseCodes = [];
+        existingRows.forEach(row => {
+          const key = normalizeCode(row.code);
+          if (!key) return;
+          if (existingByCode.has(key)) duplicatedDatabaseCodes.push(key);
+          else existingByCode.set(key, row);
+        });
+        if (duplicatedDatabaseCodes.length) {
+          throw new Error('Codes déjà dupliqués dans le catalogue de ' + target.label + ' : ' + [...new Set(duplicatedDatabaseCodes)].slice(0, 5).join(', '));
+        }
+        const now = new Date().toISOString();
+        const payload = csvPreview.map(row => {
+          const old = existingByCode.get(normalizeCode(row.product_ref));
+          const previousRaw = old?.raw_data && typeof old.raw_data === 'object' ? old.raw_data : {};
+          const nextRaw = { ...previousRaw };
+          REQUIRED_CSV_COLUMNS.forEach(column => {
+            if (row[column] !== '') nextRaw[column] = row[column];
+          });
+          const nextReference = row.reference_1 || old?.reference_1 || '';
+          const nextName = row.name || old?.product_name || '';
+          const record = {
+            warehouse_id: target.id,
+            code: old?.code || row.product_ref,
+            reference_1: nextReference || null,
+            product_name: nextName,
+            raw_data: nextRaw,
+            source_file_name: csvFileName,
+            imported_at: now,
+            imported_by: user.id,
+            row_number: row.__row_number,
+          };
+          if (old?.id) record.id = old.id;
+          return record;
+        });
+        for (let offset = 0; offset < payload.length; offset += 400) {
+          const { error } = await supabase
+            .from('inventaire_catalogue')
+            .upsert(payload.slice(offset, offset + 400), { onConflict: 'id' });
+          if (error) throw error;
+        }
+        const targetUpdated = payload.filter(row => Boolean(row.id)).length;
+        updated += targetUpdated;
+        inserted += payload.length - targetUpdated;
+      }
+      await loadWarehouseCatalogue();
+      await loadWarehouseCounts();
+      setCsvPreview([]);
+      setCsvStats(null);
+      setCsvFileName('');
+      setCsvError('');
+      setMessage('Import terminé : ' + inserted + ' nouveau(x) produit(s), ' + updated + ' mise(s) à jour dans ' + targetWarehouses.length + ' dépôt(s). Les produits absents du CSV ont été conservés.');
+      setMessageKind('success');
+    } catch (error) {
+      setMessage('Échec de l’import : ' + (error?.message || error));
+      setMessageKind('error');
+    } finally {
+      setCatalogueSaving(false);
+    }
+  }
 
   function normalizeInventorySearch(value) {
     return String(value || '')
@@ -160,7 +372,14 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
     setPreparedTicket(null);
     setPrepareScanValue('');
     setFinalScanValue('');
+    setProductSearch('');
+    setDraftItems([]);
     loadTickets();
+    loadWarehouseCatalogue();
+    loadWarehouseCounts().catch(error => {
+      setMessage('Erreur de comptage des catalogues : ' + (error?.message || error));
+      setMessageKind('error');
+    });
   }, [warehouse, user?.id]);
 
   async function downloadTicket(ticket, barcodeValue, isPreparation = false) {
@@ -465,20 +684,86 @@ export default function InventairePreview({ catalogProducts = [], user, makeQrDa
       <div className="ls-panel" style={{ padding: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div>
-            <h2 style={{ margin: 0 }}>Inventaire — Versions de test</h2>
+            <h2 style={{ margin: 0 }}>Base de données indépendante — CSV</h2>
             <div className="ls-muted" style={{ fontSize: 13, marginTop: 4 }}>
-              Espace expérimental : les opérations sont isolées du stock réel.
+              Catalogue Inventaire séparé de « Tous les produits » et du stock réel. Chaque dépôt possède son propre jeu de données.
             </div>
           </div>
-          <span style={{ border: '1px solid var(--ls-border)', borderRadius: 20, padding: '5px 10px', fontSize: 12, fontWeight: 700 }}>
-            TEST
-          </span>
+          <span style={{ border: '1px solid var(--ls-border)', borderRadius: 20, padding: '5px 10px', fontSize: 12, fontWeight: 700 }}>TEST</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(155px,1fr))', gap: 9, marginTop: 14 }}>
+          {WAREHOUSES.map(item => (
+            <button key={item.id} type="button" onClick={() => setWarehouse(item.label)} style={{
+              textAlign: 'left', border: '1px solid ' + (warehouse === item.label ? 'var(--ls-accent,#607A9B)' : 'var(--ls-border)'),
+              borderRadius: 10, padding: 11, background: warehouse === item.label ? 'var(--ls-panel-bg,rgba(96,122,155,.08))' : 'var(--ls-card,#fff)',
+              color: 'var(--ls-text,inherit)', cursor: 'pointer'
+            }}>
+              <strong style={{ display: 'block' }}>{item.label}</strong>
+              <span className="ls-muted" style={{ fontSize: 12 }}>{catalogueLoading && warehouse === item.label ? 'Chargement…' : (warehouseCounts[item.id] ?? 0) + ' produit(s)'}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ borderTop: '1px solid var(--ls-border)', marginTop: 14, paddingTop: 14, display: 'grid', gap: 10 }}>
+          <strong>Importer ou mettre à jour le catalogue CSV</strong>
+          <div className="ls-muted" style={{ fontSize: 13 }}>
+            Colonnes attendues : reference_1, product_ref, name, retail_price, wholesale_price, pmp, current_quantity. La correspondance se fait par product_ref. Les produits absents du nouveau fichier ne sont jamais supprimés.
+          </div>
+          <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
+            Dépôt cible
+            <select value={importTarget} onChange={event => setImportTarget(event.target.value)} style={fieldStyle}>
+              <option value="all">Les six dépôts (copie indépendante dans chaque dépôt)</option>
+              {WAREHOUSES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
+            Fichier CSV
+            <input type="file" accept=".csv,text/csv" style={fieldStyle} onChange={event => handleCsvFile(event.target.files?.[0] || null)} />
+          </label>
+          {csvFileName && <div className="ls-muted" style={{ fontSize: 13 }}>Fichier : <strong>{csvFileName}</strong></div>}
+          {csvStats && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(135px,1fr))', gap: 8 }}>
+              {[
+                ['Lignes produits', csvStats.rows],
+                ['Codes vides', csvStats.emptyCodes],
+                ['Codes dupliqués', csvStats.duplicateCodes],
+                ['Barcodes vides', csvStats.missingBarcodes],
+                ['Barcodes dupliqués', csvStats.duplicateBarcodes],
+                ['Désignations vides', csvStats.emptyNames],
+              ].map(([label, value]) => (
+                <div key={label} style={{ border: '1px solid var(--ls-border)', borderRadius: 9, padding: 9 }}>
+                  <div className="ls-muted" style={{ fontSize: 11 }}>{label}</div>
+                  <strong style={{ fontSize: 20 }}>{value}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {csvError && <div role="alert" style={{ color: '#b42318', fontSize: 13 }}>{csvError}</div>}
+          {csvPreview.length > 0 && (
+            <div className="ls-muted" style={{ fontSize: 12 }}>
+              Aperçu : {csvPreview.slice(0, 4).map(row => row.product_ref + ' — ' + row.name).join(' · ')}
+            </div>
+          )}
+          <button type="button" style={primaryStyle} disabled={catalogueSaving || !csvPreview.length || Boolean(csvError)} onClick={importCatalogueCsv}>
+            {catalogueSaving ? 'Importation…' : 'Importer / mettre à jour le catalogue'}
+          </button>
+        </div>
+      </div>
+
+      <div className="ls-panel" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Inventaire — Tickets de test</h2>
+            <div className="ls-muted" style={{ fontSize: 13, marginTop: 4 }}>
+              Les tickets et scans restent isolés de la base commerciale réelle.
+            </div>
+          </div>
+          <span style={{ border: '1px solid var(--ls-border)', borderRadius: 20, padding: '5px 10px', fontSize: 12, fontWeight: 700 }}>TEST</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10, marginTop: 16 }}>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Entrepôt actif
             <select value={warehouse} onChange={event => { setWarehouse(event.target.value); setProductKey(''); setProductSearch(''); setDraftItems([]); setAddQuantities({}); }} style={fieldStyle}>
-              {WAREHOUSES.map(name => <option key={name} value={name}>{name}</option>)}
+              {WAREHOUSES.map(item => <option key={item.id} value={item.label}>{item.label}</option>)}
             </select>
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
