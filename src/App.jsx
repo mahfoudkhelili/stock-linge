@@ -600,7 +600,7 @@ function classifyToastMessage(message) {
   const value = String(message || '');
   if (/(erreur|error|échec|echec|تعذر|فشل|خطأ|لم نحفظ|لم يتم|introuvable|failed)/i.test(value)) return 'error';
   if (/(تنبيه|attention|warning|مختلف|غير متطابق|لم نحذف|بقي السجل|أكبر من)/i.test(value)) return 'warning';
-  if (/(succès|success|تم حفظ|تمت|تم .*بنجاح|enregistré|enregistrée|prêt au|جاهز)/i.test(value)) return 'success';
+  if (/(succès|success|mise à jour csv effectuée|تم حفظ|تمت|تم .*بنجاح|enregistré|enregistrée|prêt au|جاهز)/i.test(value)) return 'success';
   return 'info';
 }
 
@@ -687,7 +687,7 @@ export default function App() {
     const text = String(value || '').trim();
     if (!text) return;
     const type = classifyToastMessage(text);
-    const duration = type === 'success' ? 2500 : type === 'error' ? 5500 : type === 'warning' ? 4500 : 3500;
+    const duration = /Mise à jour CSV/.test(text) ? 12000 : type === 'success' ? 4500 : type === 'error' ? 6500 : type === 'warning' ? 5000 : 4000;
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ text, type });
     toastTimerRef.current = setTimeout(() => setToast(null), duration);
@@ -1872,7 +1872,19 @@ export default function App() {
         setMessage('Erreur mise à jour CSV Tapis : ' + updateError.message);
         return;
       }
-      updateOnlyMessage = `Mise à jour CSV Tapis effectuée : ${updateData?.products_updated ?? 0} produits. Prix, PMP et REFERENCE 1 actualisés ; historique et quantités inchangés.`;
+      const unmatchedRefs = Array.isArray(updateData?.unmatched_product_refs) ? updateData.unmatched_product_refs : [];
+      updateOnlyMessage = [
+        'Mise à jour CSV Tapis effectuée — diagnostic détaillé :',
+        `Lignes CSV reçues : ${updateData?.rows_received ?? rows.length}`,
+        `Produits distincts avec REFERENCE 1 dans le CSV : ${updateData?.rows_with_reference_1 ?? 'non disponible'}`,
+        `Produits distincts avec PMP dans le CSV : ${updateData?.rows_with_pmp ?? 'non disponible'}`,
+        `Produits trouvés dans la base : ${updateData?.matched_products ?? updateData?.products_updated ?? 0}`,
+        `REFERENCE 1 réellement modifiées : ${updateData?.reference_1_updated ?? 'non disponible'}`,
+        `PMP réellement modifiés : ${updateData?.pmp_updated ?? 'non disponible'}`,
+        `Références produit introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
+        unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
+        'Historique et quantités actuelles inchangés.'
+      ].filter(Boolean).join('\\n');
     }
     await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
@@ -1945,7 +1957,19 @@ export default function App() {
         setMessage('Erreur mise à jour CSV : ' + updateError.message);
         return;
       }
-      updateOnlyMessage = `Mise à jour CSV effectuée : ${updateData?.products_updated ?? 0} produits. Prix, PMP et REFERENCE 1 actualisés ; historique et quantités inchangés.`;
+      const unmatchedRefs = Array.isArray(updateData?.unmatched_product_refs) ? updateData.unmatched_product_refs : [];
+      updateOnlyMessage = [
+        'Mise à jour CSV effectuée — diagnostic détaillé :',
+        `Lignes CSV reçues : ${updateData?.rows_received ?? rows.length}`,
+        `Produits distincts avec REFERENCE 1 dans le CSV : ${updateData?.rows_with_reference_1 ?? 'non disponible'}`,
+        `Produits distincts avec PMP dans le CSV : ${updateData?.rows_with_pmp ?? 'non disponible'}`,
+        `Produits trouvés dans la base : ${updateData?.matched_products ?? updateData?.products_updated ?? 0}`,
+        `REFERENCE 1 réellement modifiées : ${updateData?.reference_1_updated ?? 'non disponible'}`,
+        `PMP réellement modifiés : ${updateData?.pmp_updated ?? 'non disponible'}`,
+        `Références produit introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
+        unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
+        'Historique et quantités actuelles inchangés.'
+      ].filter(Boolean).join('\\n');
     }
     await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
