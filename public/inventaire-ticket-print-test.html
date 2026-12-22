@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test impression — Bon d’inventaire</title>
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}
+body{font:15px system-ui,sans-serif;max-width:900px;margin:20px auto;padding:0 14px;color:#172033;background:#f6f8fb}
+h2{margin:0 0 6px}.muted{color:#58677d;font-size:13px;line-height:1.45}
+.panel{background:white;border:1px solid #dbe2ec;border-radius:12px;padding:14px;margin:14px 0}
+label{display:block;font-size:13px;font-weight:650;margin:9px 0 5px}
+input,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:white;color:#172033}
+button{padding:11px 14px;border:0;border-radius:8px;background:#2457a6;color:white;font-weight:650;margin:5px 5px 5px 0;cursor:pointer}
+button.secondary{background:#526176}button.danger{background:#a33b3b}button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 95px auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid #e6ebf2}
+.item label{margin:0 0 5px}.item button{margin:0;padding:9px 10px}
+#log{white-space:pre-wrap;overflow-wrap:anywhere;background:#101827;color:#d8e4f5;padding:12px;border-radius:9px;min-height:120px;font-size:12px}
+.preview{background:#fff;border:1px dashed #94a3b8;padding:12px;border-radius:8px;font-family:monospace;white-space:pre-wrap;line-height:1.5}
+.notice{background:#fff7df;border-radius:8px;padding:10px;font-size:13px;line-height:1.45}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.item{grid-template-columns:minmax(0,1fr) 78px auto}}
+</style>
+</head>
+<body>
+<h2>Bon d’inventaire — test d’impression BLE</h2>
+<p class="muted">Page de test indépendante. Elle imprime un bon de démonstration sur une étiquette 100 × 100 mm via TSPL/Bluetooth BLE.</p>
+<div class="notice"><strong>Important :</strong> aucune donnée n’est enregistrée dans Supabase et aucun stock n’est modifié. Les lignes identiques restent séparées : aucune fusion ni addition automatique des quantités. Les caractères sont préparés pour le jeu de caractères CP850 de l’imprimante ; les accents français sont translittérés.</div>
+
+<section class="panel">
+<h3>1. Connexion imprimante</h3>
+<button id="connect">Connecter 4B-2044PA</button>
+<button id="disconnect" class="secondary" disabled>Déconnecter</button>
+<p id="connection" class="muted">Imprimante non connectée.</p>
+</section>
+
+<section class="panel">
+<h3>2. Informations du bon</h3>
+<div class="grid">
+<div><label for="ticket">N° du ticket</label><input id="ticket" value="INV-TEST-001" maxlength="24"></div>
+<div><label for="warehouse">Dépôt</label><select id="warehouse">
+<option>Salle de bain</option><option>Ortum</option><option>Fouad</option><option>Tapis</option><option>Mag 1er etage</option><option>Mag rdc</option>
+</select></div>
+</div>
+<label for="date">Date</label><input id="date" type="date">
+</section>
+
+<section class="panel">
+<h3>3. Produits à imprimer</h3>
+<p class="muted">Ajoutez chaque ligne séparément. Vous pouvez saisir deux fois la même désignation avec des quantités différentes.</p>
+<div id="items"></div>
+<button id="add" class="secondary">+ Ajouter une ligne</button>
+</section>
+
+<section class="panel">
+<h3>4. Aperçu du contenu</h3>
+<div id="preview" class="preview"></div>
+<button id="print" disabled>Imprimer le bon de test</button>
+<p class="muted">Le bon est réparti automatiquement sur plusieurs étiquettes si nécessaire (5 lignes maximum par étiquette). Chaque étiquette porte le même numéro de ticket et un indicateur de page.</p>
+</section>
+
+<section class="panel">
+<h3>Journal de connexion et d’impression</h3>
+<pre id="log">En attente…</pre>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const logBox=$('log'), itemsBox=$('items');
+let device=null, server=null, writer=null, busy=false;
+const today=new Date();
+$('date').value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+
+function log(s){logBox.textContent+=s+'\\n';}
+function setState(connected){$('connection').textContent=connected?'Imprimante connectée — canal FFF2 prêt.':'Imprimante non connectée.';$('connect').disabled=connected||busy;$('disconnect').disabled=!connected||busy;$('print').disabled=!connected||busy;}
+function addRow(name='',qty='1'){
+ const row=document.createElement('div');row.className='item';
+ const nameWrap=document.createElement('div'), qtyWrap=document.createElement('div');
+ const nameLabel=document.createElement('label');nameLabel.textContent='Désignation';
+ const nameInput=document.createElement('input');nameInput.placeholder='Nom du produit';nameInput.value=name;nameInput.className='designation';
+ const qtyLabel=document.createElement('label');qtyLabel.textContent='Quantité';
+ const qtyInput=document.createElement('input');qtyInput.type='number';qtyInput.min='0.01';qtyInput.step='any';qtyInput.value=qty;qtyInput.className='quantity';
+ const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='×';remove.title='Supprimer cette ligne';remove.onclick=()=>{row.remove();refresh();};
+ nameWrap.append(nameLabel,nameInput);qtyWrap.append(qtyLabel,qtyInput);row.append(nameWrap,qtyWrap,remove);itemsBox.append(row);
+ nameInput.addEventListener('input',refresh);qtyInput.addEventListener('input',refresh);refresh();
+}
+function getRows(){return [...itemsBox.querySelectorAll('.item')].map(row=>({name:row.querySelector('.designation').value.trim(),qty:row.querySelector('.quantity').value})).filter(x=>x.name);}
+function refresh(){
+ const rows=getRows(), ticket=$('ticket').value.trim()||'—', depot=$('warehouse').value, date=$('date').value||'—';
+ $('preview').textContent='BON D’INVENTAIRE\\nTicket : '+ticket+'\\nDépôt : '+depot+'\\nDate : '+date+'\\n------------------------------\\n'+(rows.length?rows.map((r,i)=>(i+1)+'. '+r.name+'  |  Qté : '+r.qty).join('\\n'):'Aucun produit ajouté.');
+}
+function ascii(s){return String(s).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[’‘]/g,"'").replace(/[–—]/g,'-').replace(/[^\\x20-\\x7E]/g,'?').replace(/"/g,"'").replace(/\\\\/g,'/').trim();}
+function wrap(s,max){const words=ascii(s).split(/\\s+/);const out=[];let line='';for(const word of words){if(!line)line=word;else if((line+' '+word).length<=max)line+=' '+word;else{out.push(line);line=word;}}if(line)out.push(line);return out.length?out:[''];}
+function quote(s){return ascii(s).replace(/"/g,"'");}
+function tsplForPage(rows,page,total){
+ const ticket=quote($('ticket').value||'INV-TEST'), depot=quote($('warehouse').value), date=quote($('date').value||'');
+ const lines=['SIZE 100 mm,100 mm','GAP 2 mm,0 mm','DIRECTION 1','REFERENCE 0,0','CLS','CODEPAGE 850',
+ 'TEXT 35,25,"3",0,1,1,"BON INVENTAIRE"',
+ 'TEXT 35,65,"2",0,1,1,"Ticket: '+ticket+'"',
+ 'TEXT 35,95,"2",0,1,1,"Depot: '+depot+'"',
+ 'TEXT 35,125,"2",0,1,1,"Date: '+date+'"',
+ 'BAR 30,158,740,2',
+ 'TEXT 35,170,"2",0,1,1,"DESIGNATION"',
+ 'TEXT 650,170,"2",0,1,1,"QTE"',
+ 'BAR 30,198,740,1'];
+ rows.forEach((r,i)=>{
+  const y=210+i*70, wrapped=wrap(r.name,39).slice(0,2);
+  lines.push('TEXT 35,'+y+',"2",0,1,1,"'+quote(wrapped[0])+'"');
+  if(wrapped[1])lines.push('TEXT 55,'+(y+22)+',"1",0,1,1,"'+quote(wrapped[1])+'"');
+  lines.push('TEXT 655,'+y+',"2",0,1,1,"'+quote(r.qty)+'"');
+  lines.push('BAR 30,'+(y+55)+',740,1');
+ });
+ lines.push('TEXT 35,585,"2",0,1,1,"Page '+page+'/'+total+'"');
+ const barcode=ascii(ticket).replace(/[^A-Za-z0-9._-]/g,'-').slice(0,20)||'INV-TEST';
+ lines.push('BARCODE 35,620,"128",70,1,0,2,2,"'+barcode+'"');
+ lines.push('TEXT 35,730,"1",0,1,1,"TEST - AUCUNE MODIFICATION DU STOCK"');
+ lines.push('PRINT 1,1');
+ return lines.join('\\r\\n')+'\\r\\n';
+}
+async function sendTspl(text){
+ const bytes=new TextEncoder().encode(text), chunkSize=20;
+ log('Envoi de '+bytes.length+' octets TSPL en blocs de 20 octets (write avec réponse)…');
+ for(let i=0;i<bytes.length;i+=chunkSize){await writer.writeValueWithResponse(bytes.slice(i,i+chunkSize));}
+ log('Transmission BLE terminée sans erreur logicielle. Vérifiez physiquement chaque étiquette.');
+}
+$('connect').onclick=async()=>{
+ logBox.textContent='';
+ try{
+  if(!('bluetooth' in navigator))throw new Error('Web Bluetooth indisponible. Ouvrez cette page HTTPS dans Chrome Android.');
+  log('Recherche de 4B-2044PA…');
+  device=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'4B-2044PA'}],optionalServices:['device_information','0000fff0-0000-1000-8000-00805f9b34fb']});
+  device.addEventListener('gattserverdisconnected',()=>{writer=null;setState(false);log('Imprimante déconnectée.');});
+  log('Appareil : '+(device.name||'4B-2044PA'));
+  server=await device.gatt.connect();log('Connexion GATT réussie.');
+  const service=await server.getPrimaryService('0000fff0-0000-1000-8000-00805f9b34fb');
+  writer=await service.getCharacteristic('0000fff2-0000-1000-8000-00805f9b34fb');
+  if(!writer.properties.write||!writer.writeValueWithResponse)throw new Error('FFF2 ne propose pas write avec réponse.');
+  log('Canal FFF2 prêt.');setState(true);
+ }catch(e){writer=null;setState(false);log('ERREUR : '+e.name+' — '+e.message);}
+};
+$('disconnect').onclick=()=>{if(device?.gatt?.connected)device.gatt.disconnect();writer=null;setState(false);};
+$('add').onclick=()=>addRow();
+['ticket','warehouse','date'].forEach(id=>$(id).addEventListener('input',refresh));
+$('print').onclick=async()=>{
+ if(!writer||busy)return;
+ const rows=getRows();
+ if(!rows.length){log('Ajoutez au moins un produit avant l’impression.');return;}
+ if(rows.some(r=>!Number.isFinite(Number(r.qty))||Number(r.qty)<=0)){log('Chaque quantité doit être supérieure à zéro.');return;}
+ busy=true;setState(!!writer);
+ try{
+  const pages=[];for(let i=0;i<rows.length;i+=5)pages.push(rows.slice(i,i+5));
+  log('Préparation de '+pages.length+' étiquette(s). Les lignes sont conservées dans leur ordre, sans regroupement.');
+  for(let i=0;i<pages.length;i++){log('Impression de l’étiquette '+(i+1)+'/'+pages.length+'…');await sendTspl(tsplForPage(pages[i],i+1,pages.length));}
+  log('Envoi terminé. Contrôlez le nombre et le contenu des étiquettes sorties.');
+ }catch(e){log('ERREUR pendant l’envoi : '+e.name+' — '+e.message);}
+ finally{busy=false;setState(!!writer);}
+};
+addRow('BACHE 1PC 1.5 X 2.3','1');
+addRow('BOUTI AB 2PLC 3PCS','2');
+addRow('BACHE 1PC 1.5 X 2.3','3');
+refresh();setState(false);
+</script>
+</body>
+</html>
