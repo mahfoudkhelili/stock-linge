@@ -40,26 +40,40 @@ function wrapDesignation(value, maxLength = 34, maxLines = 3) {
   return lines.slice(0, maxLines);
 }
 
-function makeTicketTspl(product) {
+function makeTicketTspl(product, settings = {}) {
   const reference = String(product.reference_1 || '').trim();
-  if (!/^\d{1,41}$/.test(reference)) {
+  if (!/^\\d{1,41}$/.test(reference)) {
     throw new Error('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41).');
   }
-  const designation = wrapDesignation(product.name);
+  const config = {
+    paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8,
+    textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3,
+    showReference: true, showDesignation: true, showQuantity: true, ...settings,
+  };
   const commands = [
-    'SIZE 100 mm,100 mm',
-    'GAP 2 mm,0 mm',
+    `SIZE ${config.paperWidth} mm,${config.paperHeight} mm`,
+    `GAP ${config.gap} mm,0 mm`,
     'DIRECTION 1',
     'CODEPAGE 850',
     'CLS',
-    `QRCODE 280,65,L,8,A,0,M2,S7,"${reference}"`,
+    `QRCODE ${config.qrX},${config.qrY},L,${config.qrScale},A,0,M2,S7,"${reference}"`,
   ];
-  designation.forEach((line, index) => {
-    commands.push(`TEXT 65,${390 + index * 48},"3",0,2,2,"${line}"`);
-  });
-  commands.push('TEXT 65,620,"3",0,2,2,"Qte : __________________"');
+  let textY = Number(config.textY) || 390;
+  if (config.showReference) {
+    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"REF : ${reference}"`);
+    textY += config.lineSpacing;
+  }
+  if (config.showDesignation) {
+    wrapDesignation(product.name, 34, config.maxLines).forEach(line => {
+      commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"${line}"`);
+      textY += config.lineSpacing;
+    });
+  }
+  if (config.showQuantity) {
+    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? '________________'}"`);
+  }
   commands.push('PRINT 1,1');
-  return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
+  return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
 }
 
 async function sendToPrinter(characteristic, bytes) {
