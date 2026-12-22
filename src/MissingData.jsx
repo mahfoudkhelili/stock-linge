@@ -125,9 +125,9 @@ export default function MissingData() {
       {!!rows.length && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
-            <div className="ls-import-card"><strong>{rows.length}</strong><div className="ls-muted">Références CSV avec REFERENCE 1</div></div>
-            <div className="ls-import-card"><strong>{missing.length}</strong><div className="ls-muted">Produits vides dans la base</div></div>
-            <div className="ls-import-card"><strong>{matched.length}</strong><div className="ls-muted">Références récupérables</div></div>
+            <div style={{padding:14,border:"1px solid var(--ls-border,#dbe3ec)",borderRadius:10}}><strong>{rows.length}</strong><div className="ls-muted">Références CSV avec REFERENCE 1</div></div>
+            <div style={{padding:14,border:"1px solid var(--ls-border,#dbe3ec)",borderRadius:10}}><strong>{missing.length}</strong><div className="ls-muted">Produits vides dans la base</div></div>
+            <div style={{padding:14,border:"1px solid var(--ls-border,#dbe3ec)",borderRadius:10}}><strong>{matched.length}</strong><div className="ls-muted">Références récupérables</div></div>
           </div>
           <div className="ls-table-wrap">
             <table className="ls-table">
@@ -139,8 +139,8 @@ export default function MissingData() {
           </div>
           {matched.length > 100 && <p className="ls-muted">Affichage des 100 premières lignes sur {matched.length}.</p>}
           <div className="ls-toolbar">
-            <button type="button" className="ls-button" onClick={importMissing} disabled={!matched.length || saving}>{saving ? 'Importation…' : `Importer les ${matched.length} REFERENCE 1 manquantes`}</button>
-            <button type="button" onClick={() => { setRows([]); setMissing([]); setMatched([]); setFileName(''); setMessage('Diagnostic réinitialisé.'); }}>Réinitialiser</button>
+            <button type="button" style={{padding:"10px 14px",border:0,borderRadius:9,background:"#607A9B",color:"#fff",fontWeight:700,cursor:"pointer"}} onClick={importMissing} disabled={!matched.length || saving}>{saving ? 'Importation…' : `Importer les ${matched.length} REFERENCE 1 manquantes`}</button>
+            <button type="button" style={{padding:"10px 14px",border:"1px solid var(--ls-border,#cbd5e1)",borderRadius:9,background:"var(--ls-card,#fff)",color:"var(--ls-text,inherit)"}} onClick={() => { setRows([]); setMissing([]); setMatched([]); setFileName(''); setMessage('Diagnostic réinitialisé.'); }}>Réinitialiser</button>
           </div>
         </>
       )}
