@@ -5447,7 +5447,7 @@ export default function App() {
 
 
             {activePage === 'inventaire' && isAdmin && (
-              <InventairePreview catalogProducts={catalogProducts} user={user} makeQrDataUrl={makeReferenceQrDataUrl} />
+              <InventairePreview user={user} makeQrDataUrl={makeReferenceQrDataUrl} />
             )}
 
             {activePage === 'rfid-couloir' && isAdmin && (
