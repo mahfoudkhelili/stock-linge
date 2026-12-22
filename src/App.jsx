@@ -1879,10 +1879,11 @@ export default function App() {
         `Lignes CSV reçues : ${updateData?.rows_received ?? rows.length}`,
         `Produits distincts avec REFERENCE 1 dans le CSV : ${updateData?.rows_with_reference_1 ?? 'non disponible'}`,
         `Produits distincts avec PMP dans le CSV : ${updateData?.rows_with_pmp ?? 'non disponible'}`,
-        `Produits trouvés dans la base : ${updateData?.matched_products ?? updateData?.products_updated ?? 0}`,
+        `Produits trouvés (Code ou Désignation unique) : ${updateData?.matched_products ?? updateData?.products_updated ?? 0}`,
         `REFERENCE 1 réellement modifiées : ${updateData?.reference_1_updated ?? 'non disponible'}`,
         `PMP réellement modifiés : ${updateData?.pmp_updated ?? 'non disponible'}`,
-        `Références produit introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
+        `Désignations ambiguës ignorées : ${updateData?.ambiguous_designations_count ?? 0}`,
+        `Produits introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
         unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
         'Historique et quantités actuelles inchangés.'
       ].filter(Boolean).join('\n');
