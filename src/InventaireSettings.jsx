@@ -271,28 +271,36 @@ export default function InventaireSettings({ user }) {
         <strong>Aperçu indicatif · {activeStage === 'ticket' ? 'Ticket Imprimé' : 'Tableau Inv Final'}</strong>
         <p className="ls-muted" style={{ fontSize: 11, margin: '5px 0 10px' }}>Déplacez QR et texte avec X/Y : l’aperçu se met à jour immédiatement.</p>
         {(() => {
+          // TSPL coordinates are printer dots (203 dpi ≈ 8 dots/mm).
+          // Keep the preview in the same physical coordinate system so each setting
+          // produces an immediately visible and proportional change.
           const previewWidth = 320;
           const paperWidth = Math.max(1, Number(stage.paperWidth) || 100);
           const paperHeight = Math.max(1, Number(stage.paperHeight) || 100);
-          const pxPerDotX = previewWidth / (paperWidth * 8);
           const previewHeight = Math.max(80, previewWidth * paperHeight / paperWidth);
+          const pxPerDotX = previewWidth / (paperWidth * 8);
           const pxPerDotY = previewHeight / (paperHeight * 8);
-          const qrSize = Math.max(8, (Number(stage.qrScale) || 1) * 3.2);
-          const textSize = Math.max(6, (Number(stage.fontSize) || 1) * 3.2);
+          const qrScale = Math.max(1, Number(stage.qrScale) || 1);
+          const qrSize = Math.max(6, 29 * qrScale * pxPerDotX);
+          const fontScale = Math.max(1, Number(stage.fontSize) || 1);
+          const textSize = Math.max(5, 24 * fontScale * pxPerDotY);
+          const lineGap = Math.max(0, Number(stage.lineSpacing) || 0) * pxPerDotY;
+          const sampleLines = [];
+          if (stage.showReference) sampleLines.push({ key: 'ref', text: 'REF : 123456789', weight: 400 });
+          if (stage.showDesignation) sampleLines.push({ key: 'name', text: 'DÉSIGNATION DU PRODUIT', weight: 700 });
+          if (stage.showQuantity) sampleLines.push({ key: 'qty', text: 'Qté : 12', weight: 400 });
           return <div style={{ width: '100%', overflowX: 'auto', paddingBottom: 4 }}>
             <div style={{ position: 'relative', width: previewWidth, height: previewHeight, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #64748b', background: '#fff', color: '#172b43', overflow: 'hidden', boxShadow: '0 1px 4px rgba(15,23,42,.12)' }}>
-              <div title={`QR X: ${stage.qrX} · Y: ${stage.qrY}`} style={{ position: 'absolute', left: Number(stage.qrX || 0) * pxPerDotX, top: Number(stage.qrY || 0) * pxPerDotY, width: qrSize, height: qrSize, boxSizing: 'border-box', border: '2px solid #172b43', backgroundColor: '#fff', backgroundImage: 'repeating-conic-gradient(#172b43 0% 25%, #fff 0% 50%)', backgroundSize: '8px 8px', display: 'grid', placeItems: 'center', fontSize: 7, fontWeight: 800 }}>
-                <span style={{ background: '#fff', padding: '1px 2px' }}>QR</span>
+              <div title={`QR X: ${stage.qrX} · Y: ${stage.qrY} · taille: ${qrScale}`} style={{ position: 'absolute', left: Number(stage.qrX || 0) * pxPerDotX, top: Number(stage.qrY || 0) * pxPerDotY, width: qrSize, height: qrSize, boxSizing: 'border-box', border: '1px solid #172b43', backgroundColor: '#fff', backgroundImage: 'repeating-conic-gradient(#172b43 0% 25%, #fff 0% 50%)', backgroundSize: `${Math.max(3, qrSize / 12)}px ${Math.max(3, qrSize / 12)}px`, display: 'grid', placeItems: 'center', zIndex: 1 }}>
+                <span style={{ background: '#fff', border: '1px solid #172b43', padding: '1px 3px', fontSize: Math.max(7, textSize * 0.65), fontWeight: 800 }}>QR</span>
               </div>
-              <div style={{ position: 'absolute', left: Number(stage.textX || 0) * pxPerDotX, top: Number(stage.textY || 0) * pxPerDotY, right: 2, display: 'grid', gap: Math.max(1, Number(stage.lineSpacing || 10) * pxPerDotY), textAlign: 'left', fontSize: textSize, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
-                {stage.showReference && <div>REFERENCE 1 : 123456</div>}
-                {stage.showDesignation && <div style={{ fontWeight: 700 }}>DÉSIGNATION DU PRODUIT</div>}
-                {stage.showQuantity && <div>Qté : __________</div>}
+              <div style={{ position: 'absolute', left: Number(stage.textX || 0) * pxPerDotX, top: Number(stage.textY || 0) * pxPerDotY, right: 2, display: 'flex', flexDirection: 'column', gap: lineGap, textAlign: 'left', fontSize: textSize, lineHeight: 1.15, overflowWrap: 'anywhere', minWidth: 0 }}>
+                {sampleLines.map(line => <div key={line.key} style={{ fontWeight: line.weight, lineHeight: 1.15 }}>{line.text}</div>)}
               </div>
             </div>
-            <div style={{ fontSize: 10, color: '#64748b', marginTop: 5, textAlign: 'center' }}>{stage.paperWidth} × {stage.paperHeight} mm · aperçu proportionnel</div>
+            <div style={{ fontSize: 10, color: '#64748b', marginTop: 5, textAlign: 'center' }}>{stage.paperWidth} × {stage.paperHeight} mm · QR {qrScale} · texte {fontScale} · aperçu proportionnel</div>
           </div>;
-        })()}
+        })()}}
       </div>
       <button type="button" style={{ ...buttonStyle, marginTop: 14 }} disabled={busy} onClick={saveSettings}>{busy ? 'Enregistrement…' : 'Enregistrer les paramètres'}</button>
     </section>
