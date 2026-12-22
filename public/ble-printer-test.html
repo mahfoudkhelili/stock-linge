@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Bluetooth imprimante 4B-2044PA</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:760px;margin:28px auto;padding:0 16px;color:#172033}
+button{padding:12px 18px;border:0;border-radius:8px;background:#2457a6;color:white;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:14px;border-radius:8px;min-height:160px}
+.note{background:#fff7df;padding:12px;border-radius:8px}
+</style></head>
+<body>
+<h2>Test Bluetooth BLE — 4B-2044PA</h2>
+<p>Cette page teste la connexion GATT et liste uniquement les services connus autorisés ci-dessous. Elle n'envoie aucune commande d'impression et ne modifie pas la configuration de l'imprimante.</p>
+<p class="note">Allumez l'imprimante, activez Bluetooth sur le téléphone, puis appuyez sur le bouton.</p>
+<button id="connect">Connecter et examiner les services</button>
+<pre id="log">En attente…</pre>
+<script>
+const logBox=document.getElementById('log');
+function log(s){logBox.textContent+=s+'\\n';}
+document.getElementById('connect').addEventListener('click',async()=>{
+ logBox.textContent='';
+ if(!('bluetooth' in navigator)){log('Web Bluetooth non disponible. Ouvrez cette page dans Chrome Android via HTTPS.');return;}
+ try{
+  log('Recherche de 4B-2044PA…');
+  const device=await navigator.bluetooth.requestDevice({
+   filters:[{namePrefix:'4B-2044PA'}],
+   optionalServices:[
+    'device_information','battery_service',
+    '0000ffe0-0000-1000-8000-00805f9b34fb',
+    '0000fff0-0000-1000-8000-00805f9b34fb',
+    '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+   ]
+  });
+  log('Nom: '+(device.name||'(sans nom)'));
+  log('Connexion GATT…');
+  const server=await device.gatt.connect();
+  log('GATT connecté: '+server.connected);
+  const services=await server.getPrimaryServices();
+  log('Nombre de services accessibles: '+services.length);
+  for(const service of services){
+   log('SERVICE '+service.uuid);
+   try{
+    const chars=await service.getCharacteristics();
+    for(const c of chars){
+     const p=c.properties;
+     const flags=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]);
+     log('  CHAR '+c.uuid+' ['+flags.join(', ')+']');
+    }
+   }catch(e){log('  Impossible de lire les caractéristiques: '+e.message);}
+  }
+  log('Fin du diagnostic. Aucune donnée envoyée à l’imprimante.');
+ }catch(e){log('ERREUR: '+e.name+': '+e.message);}
+});
+</script>
+</body></html>
