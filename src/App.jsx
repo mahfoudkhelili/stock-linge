@@ -1747,6 +1747,69 @@ export default function App() {
     if(error)console.error('Fingerprint save failed',error);
   }
 
+  function csvField(row, names) {
+    for (const name of names) {
+      if (row && row[name] !== undefined && String(row[name]).trim() !== '') return String(row[name]).trim();
+    }
+    return '';
+  }
+
+  async function previewCsvProductChanges(dataset, rows) {
+    const table = dataset === 'tapis' ? 'tapis_products' : 'products';
+    const refs = [...new Set(rows.map(r => String(r.product_ref || '').trim()).filter(Boolean))];
+    const existing = [];
+    for (let i = 0; i < refs.length; i += 150) {
+      const { data, error } = await supabase.from(table)
+        .select('product_ref,name,wholesale_price,retail_price,pmp,reference_1')
+        .in('product_ref', refs.slice(i, i + 150));
+      if (error) throw error;
+      existing.push(...(data || []));
+    }
+    const byRef = new Map(existing.map(p => [String(p.product_ref).trim().toUpperCase(), p]));
+    const fields = [
+      ['Désignation', 'name'], ['Prix Gros', 'wholesale_price'],
+      ['Prix Détail', 'retail_price'], ['PMP', 'pmp'], ['REFERENCE 1', 'reference_1']
+    ];
+    const changes = [];
+    let newProducts = 0;
+    for (const row of rows) {
+      const old = byRef.get(String(row.product_ref).trim().toUpperCase());
+      if (!old) { newProducts++; continue; }
+      for (const [label, key] of fields) {
+        const incoming = row[key];
+        if (incoming === null || incoming === undefined || String(incoming).trim() === '') continue;
+        const before = old[key] === null || old[key] === undefined ? '' : String(old[key]).trim();
+        const after = String(incoming).trim();
+        const numeric = key === 'wholesale_price' || key === 'retail_price' || key === 'pmp';
+        const same = numeric
+          ? (before === '' && after === '') || (before !== '' && Number(before) === Number(after))
+          : before === after;
+        if (!same) changes.push({ ref: row.product_ref, label, before: before || '(vide)', after });
+      }
+    }
+    return { changes, newProducts, unchangedProducts: Math.max(0, rows.length - newProducts - new Set(changes.map(x => x.ref)).size) };
+  }
+
+  async function confirmCsvChanges(dataset, rows, fileName) {
+    let summary;
+    try { summary = await previewCsvProductChanges(dataset, rows); }
+    catch (error) { window.alert('Impossible de comparer les données actuelles : ' + error.message + '\\nImport annulé.'); return false; }
+    const title = dataset === 'tapis' ? 'Tapis' : 'Linge';
+    const details = summary.changes.slice(0, 70).map(x =>
+      x.ref + ' | ' + x.label + ' : ' + x.before + ' → ' + x.after
+    ).join('\\n');
+    const more = summary.changes.length > 70 ? '\\n... et ' + (summary.changes.length - 70) + ' autres modifications.' : '';
+    return window.confirm(
+      'Vérification des modifications — ' + title + '\\nFichier : ' + fileName +
+      '\\n\\nNouvelles références : ' + summary.newProducts +
+      '\\nProduits avec modifications : ' + new Set(summary.changes.map(x => x.ref)).size +
+      '\\nChamps modifiés : ' + summary.changes.length +
+      '\\nProduits sans changement détecté : ' + summary.unchangedProducts +
+      '\\n\\n' + (details || 'Aucune modification de données produit détectée.') + more +
+      '\\n\\nConfirmer l’import ? Les quantités actuelles ne seront pas modifiées.'
+    );
+  }
+
   async function importTapisCsvToSupabase() {
     if (!tapisCsvPreview.length) {
       window.alert('Veuillez sélectionner un fichier CSV Tapis.');
@@ -1768,6 +1831,8 @@ export default function App() {
       quantity: String(row['Quantité'] ?? '').trim().replace(',', '.'),
       wholesale_price: String(row['Gros'] ?? '').trim().replace(',', '.'),
       retail_price: String(row['Détail'] ?? '').trim().replace(',', '.'),
+      pmp: csvField(row, ['PMP', 'Pmp', 'pmp']).replace(',', '.'),
+      reference_1: csvField(row, ['REFERENCE 1', 'Reference 1', 'Référence 1', 'reference_1']),
     }));
     const invalidRows = rows.map((row, index) => ({ ...row, line: index + 2 }))
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
@@ -1781,6 +1846,7 @@ export default function App() {
 
     if (!(await validateImportDataset('tapis', rows))) return;
     if (!(await confirmImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName))) return;
+    if (!(await confirmCsvChanges('tapis', rows, tapisCsvFileName))) return;
 
     if (!window.confirm(`Importer ${rows.length} lignes CSV Tapis pour les prix et l’historique ?\n\nLe stock actuel Tapis ne sera PAS modifié.\nFichier : ${tapisCsvFileName}\nDate : ${snapshotDate}`)) return;
 
@@ -1827,6 +1893,8 @@ export default function App() {
       quantity: String(row['Quantité'] ?? '').trim().replace(',', '.'),
       wholesale_price: String(row['Gros'] ?? '').trim().replace(',', '.'),
       retail_price: String(row['Détail'] ?? '').trim().replace(',', '.'),
+      pmp: csvField(row, ['PMP', 'Pmp', 'pmp']).replace(',', '.'),
+      reference_1: csvField(row, ['REFERENCE 1', 'Reference 1', 'Référence 1', 'reference_1']),
     }));
     const invalidRows = rows.map((row, index) => ({ ...row, line: index + 2 }))
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
@@ -1840,6 +1908,7 @@ export default function App() {
 
     if (!(await validateImportDataset('linge', rows))) return;
     if (!(await confirmImportFingerprint('linge','csv',csvFileHash,csvFileName))) return;
+    if (!(await confirmCsvChanges('linge', rows, csvFileName))) return;
 
     if (!(await checkAppRateLimit('linge_csv_import', 3, 600))) return;
     setMessage('Enregistrement de l’historique et des prix en cours...');
