@@ -1858,16 +1858,28 @@ export default function App() {
       p_snapshot_date: snapshotDate.trim(),
       p_rows: rows,
     });
+    let updateOnlyMessage = '';
     if (error) {
-      setMessage('Erreur import CSV Tapis : ' + error.message);
-      return;
+      const alreadyImported = /déjà été importé|deja ete importe/i.test(error.message || '');
+      if (!alreadyImported || !window.confirm(
+        'Ce CSV Tapis est déjà enregistré dans l’historique pour cette date.\\n\\nVoulez-vous mettre à jour uniquement les prix, PMP et REFERENCE 1 depuis ce fichier ?\\nL’historique et les quantités actuelles resteront inchangés.'
+      )) {
+        setMessage('Erreur import CSV Tapis : ' + error.message);
+        return;
+      }
+      const { data: updateData, error: updateError } = await supabase.rpc('admin_update_tapis_csv_product_data', { p_rows: rows });
+      if (updateError) {
+        setMessage('Erreur mise à jour CSV Tapis : ' + updateError.message);
+        return;
+      }
+      updateOnlyMessage = `Mise à jour CSV Tapis effectuée : ${updateData?.products_updated ?? 0} produits. Prix, PMP et REFERENCE 1 actualisés ; historique et quantités inchangés.`;
     }
     await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
     await loadProducts({ force: true });
     setMessage(designationError
-      ? `CSV Tapis enregistré, mais échec de mise à jour des désignations : ${designationError.message}`
-      : `CSV Tapis enregistré : ${data?.rows_saved ?? 0} lignes historiques. Prix et désignations Tapis actualisés. Le stock actuel n’a pas été modifié.`);
+      ? `CSV Tapis traité, mais échec de mise à jour des désignations : ${designationError.message}`
+      : (updateOnlyMessage || `CSV Tapis enregistré : ${data?.rows_saved ?? 0} lignes historiques. Prix et désignations Tapis actualisés. Le stock actuel n’a pas été modifié.`));
     setTapisCsvPreview([]);
     setTapisCsvFileName('');
   }
@@ -1919,17 +1931,29 @@ export default function App() {
       p_snapshot_date: snapshotDate.trim(),
       p_rows: rows,
     });
+    let updateOnlyMessage = '';
     if (error) {
-      setMessage('Erreur import CSV : ' + error.message);
-      return;
+      const alreadyImported = /déjà été importé|deja ete importe/i.test(error.message || '');
+      if (!alreadyImported || !window.confirm(
+        'Ce CSV est déjà enregistré dans l’historique pour cette date.\\n\\nVoulez-vous mettre à jour uniquement les prix, PMP et REFERENCE 1 depuis ce fichier ?\\nL’historique et les quantités actuelles resteront inchangés.'
+      )) {
+        setMessage('Erreur import CSV : ' + error.message);
+        return;
+      }
+      const { data: updateData, error: updateError } = await supabase.rpc('admin_update_csv_product_data', { p_rows: rows });
+      if (updateError) {
+        setMessage('Erreur mise à jour CSV : ' + updateError.message);
+        return;
+      }
+      updateOnlyMessage = `Mise à jour CSV effectuée : ${updateData?.products_updated ?? 0} produits. Prix, PMP et REFERENCE 1 actualisés ; historique et quantités inchangés.`;
     }
     await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
     await loadProducts({ force: true });
     await loadLastImport();
     setMessage(designationError
-      ? `CSV enregistré, mais échec de mise à jour des désignations : ${designationError.message}`
-      : `CSV enregistré : ${data?.rows_saved ?? 0} lignes historiques. Prix et désignations actualisés. La quantité actuelle n’a pas été modifiée.`);
+      ? `CSV traité, mais échec de mise à jour des désignations : ${designationError.message}`
+      : (updateOnlyMessage || `CSV enregistré : ${data?.rows_saved ?? 0} lignes historiques. Prix et désignations actualisés. La quantité actuelle n’a pas été modifiée.`));
     setCsvPreview([]);
     setCsvFileName('');
   }
