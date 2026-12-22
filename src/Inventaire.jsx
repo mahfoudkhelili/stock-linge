@@ -125,9 +125,11 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
   const ticketTable = `ticket_imprime_${warehouse}`;
   const finalTable = `tableau_inv_final_${warehouse}`;
-  const searchTerm = search.trim().toLocaleLowerCase('fr');
-  const searchResults = searchTerm
-    ? products.filter(product => String(product.name || '').toLocaleLowerCase('fr').includes(searchTerm)).slice(0, 30)
+  // Reuse the exact shared product-search matcher used by the main app.
+  // It normalizes accents/case/separators and matches every query token against
+  // product designation, CODE (product_ref), and REFERENCE 1.
+  const searchResults = search.trim()
+    ? products.filter(product => productMatchesSearch(product, search)).slice(0, 30)
     : [];
 
   useEffect(() => {
