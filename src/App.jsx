@@ -701,6 +701,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [showProductReference, setShowProductReference] = useState(false);
   const [sortKey, setSortKey] = useState('product_ref');
   const [sortDirection, setSortDirection] = useState('asc');
   const [pageOrder, setPageOrder] = useState([]);
@@ -4644,7 +4645,7 @@ export default function App() {
       return (
         <tr>
           <td
-            colSpan={hideProductActionColumn ? 4 : 5}
+            colSpan={(hideProductActionColumn ? 4 : 5) + (activePage === 'products' && showProductReference ? 1 : 0)}
             style={{ ...catalogCell, textAlign: 'center', color: '#64748b' }}
           >
             Aucun produit trouvé.
@@ -4654,6 +4655,7 @@ export default function App() {
     return paginatedProducts.map((product) => (
       <tr key={`${product.catalog_source || 'products'}:${product.id || product.product_ref}`}>
         
+        {activePage === 'products' && showProductReference && <td style={{ ...catalogCell, whiteSpace: 'nowrap' }}>{product.product_ref || '—'}</td>}
         <td style={{ ...catalogCell, fontSize: hideProductActionColumn ? 15 : undefined }}>
           <span style={{display:'inline-flex',alignItems:'center',gap:8}}>
             {activePage === 'textiles' && product.catalog_source !== 'tapis_products' && photoFor(product.id) ? <img src={photoFor(product.id)} alt="" onClick={()=>setPhotoPreview({url:photoFor(product.id),name:product.name})} style={{width:38,height:38,objectFit:'cover',borderRadius:6,cursor:'zoom-in'}}/> : null}
@@ -6637,6 +6639,7 @@ export default function App() {
                         ))}
                       </select>
                     </label>
+                    {activePage === 'products' && <label className="ls-muted" style={{display:'inline-flex',alignItems:'center',gap:6}}><input type="checkbox" checked={showProductReference} onChange={(event)=>setShowProductReference(event.target.checked)} /> Afficher référence</label>}
                   </div>
                 </div>
                 <div className="ls-table-wrap">
@@ -6645,6 +6648,7 @@ export default function App() {
                     <thead>
                       <tr>
                         
+                        {activePage === 'products' && showProductReference && <th style={styles.th}><button onClick={() => changeSort('product_ref')}>{sortLabel('product_ref','Référence')}</button></th>}
                         <th style={styles.th}>
                           <button onClick={() => changeSort('name')}>
                             {sortLabel(
