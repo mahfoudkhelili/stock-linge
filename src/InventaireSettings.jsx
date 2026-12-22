@@ -267,15 +267,32 @@ export default function InventaireSettings({ user }) {
       <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 14 }}>
         {[['showReference','Afficher REFERENCE 1'],['showDesignation','Afficher désignation'],['showQuantity','Afficher quantité']].map(([field,label]) => <label key={field} style={{ display: 'inline-flex', gap: 7, alignItems: 'center' }}><input type="checkbox" checked={!!stage[field]} onChange={event => updateStage(field,event.target.checked)} />{label}</label>)}
       </div>
-      <div style={{ border: '1px dashed var(--ls-border,#9aabc0)', borderRadius: 10, padding: 14, marginTop: 14, maxWidth: 340 }}>
+      <div style={{ border: '1px dashed var(--ls-border,#9aabc0)', borderRadius: 10, padding: 14, marginTop: 14, maxWidth: 380 }}>
         <strong>Aperçu indicatif · {activeStage === 'ticket' ? 'Ticket Imprimé' : 'Tableau Inv Final'}</strong>
-        <div style={{ minHeight: 125, marginTop: 10, border: '1px solid #94a3b8', padding: 10, color: '#172b43', background: '#fff', textAlign: 'center' }}>
-          <div style={{ width: 64, height: 64, border: '2px solid #172b43', margin: '0 auto 8px', display: 'grid', placeItems: 'center', fontSize: 10 }}>QR</div>
-          {stage.showReference && <div style={{ fontSize: 12 }}>REFERENCE 1 : 123456</div>}
-          {stage.showDesignation && <div style={{ fontSize: 12, fontWeight: 700 }}>DÉSIGNATION DU PRODUIT</div>}
-          {stage.showQuantity && <div style={{ fontSize: 12 }}>Qté : __________</div>}
-          <div style={{ fontSize: 9, color: '#64748b' }}>{stage.paperWidth} × {stage.paperHeight} mm</div>
-        </div>
+        <p className="ls-muted" style={{ fontSize: 11, margin: '5px 0 10px' }}>Déplacez QR et texte avec X/Y : l’aperçu se met à jour immédiatement.</p>
+        {(() => {
+          const previewWidth = 320;
+          const paperWidth = Math.max(1, Number(stage.paperWidth) || 100);
+          const paperHeight = Math.max(1, Number(stage.paperHeight) || 100);
+          const pxPerDotX = previewWidth / (paperWidth * 8);
+          const previewHeight = Math.max(80, previewWidth * paperHeight / paperWidth);
+          const pxPerDotY = previewHeight / (paperHeight * 8);
+          const qrSize = Math.max(8, (Number(stage.qrScale) || 1) * 3.2);
+          const textSize = Math.max(6, (Number(stage.fontSize) || 1) * 3.2);
+          return <div style={{ width: '100%', overflowX: 'auto', paddingBottom: 4 }}>
+            <div style={{ position: 'relative', width: previewWidth, height: previewHeight, maxWidth: '100%', boxSizing: 'border-box', border: '1px solid #64748b', background: '#fff', color: '#172b43', overflow: 'hidden', boxShadow: '0 1px 4px rgba(15,23,42,.12)' }}>
+              <div title={`QR X: ${stage.qrX} · Y: ${stage.qrY}`} style={{ position: 'absolute', left: Number(stage.qrX || 0) * pxPerDotX, top: Number(stage.qrY || 0) * pxPerDotY, width: qrSize, height: qrSize, boxSizing: 'border-box', border: '2px solid #172b43', backgroundColor: '#fff', backgroundImage: 'repeating-conic-gradient(#172b43 0% 25%, #fff 0% 50%)', backgroundSize: '8px 8px', display: 'grid', placeItems: 'center', fontSize: 7, fontWeight: 800 }}>
+                <span style={{ background: '#fff', padding: '1px 2px' }}>QR</span>
+              </div>
+              <div style={{ position: 'absolute', left: Number(stage.textX || 0) * pxPerDotX, top: Number(stage.textY || 0) * pxPerDotY, right: 2, display: 'grid', gap: Math.max(1, Number(stage.lineSpacing || 10) * pxPerDotY), textAlign: 'left', fontSize: textSize, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+                {stage.showReference && <div>REFERENCE 1 : 123456</div>}
+                {stage.showDesignation && <div style={{ fontWeight: 700 }}>DÉSIGNATION DU PRODUIT</div>}
+                {stage.showQuantity && <div>Qté : __________</div>}
+              </div>
+            </div>
+            <div style={{ fontSize: 10, color: '#64748b', marginTop: 5, textAlign: 'center' }}>{stage.paperWidth} × {stage.paperHeight} mm · aperçu proportionnel</div>
+          </div>;
+        })()}
       </div>
       <button type="button" style={{ ...buttonStyle, marginTop: 14 }} disabled={busy} onClick={saveSettings}>{busy ? 'Enregistrement…' : 'Enregistrer les paramètres'}</button>
     </section>
