@@ -1884,7 +1884,7 @@ export default function App() {
         `Références produit introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
         unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
         'Historique et quantités actuelles inchangés.'
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     }
     await recordImportFingerprint('tapis','csv',tapisCsvFileHash,tapisCsvFileName);
     const designationError = await syncProductDesignations('admin_sync_tapis_product_designations', rows);
@@ -1969,7 +1969,7 @@ export default function App() {
         `Références produit introuvables : ${updateData?.unmatched_product_refs_count ?? 0}`,
         unmatchedRefs.length ? `Codes introuvables (max. 50) : ${unmatchedRefs.join(', ')}${updateData?.unmatched_product_refs_truncated ? ' …' : ''}` : '',
         'Historique et quantités actuelles inchangés.'
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     }
     await recordImportFingerprint('linge','csv',csvFileHash,csvFileName);
     const designationError = await syncProductDesignations('admin_sync_product_designations', rows);
