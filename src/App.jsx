@@ -1776,7 +1776,8 @@ export default function App() {
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
         !/^-?\d+(?:\.\d+)?$/.test(row.quantity) ||
         (row.wholesale_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.wholesale_price)) ||
-        (row.retail_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.retail_price)));
+        (row.retail_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.retail_price)) ||
+        (row.pmp !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.pmp)));
     if (invalidRows.length) {
       window.alert(`Lignes CSV Tapis invalides : ${invalidRows.length}\n` + invalidRows.slice(0, 5).map(r => `Ligne ${r.line}: ${r.product_ref} — quantité ${r.quantity}`).join('\n'));
       return;
@@ -1837,7 +1838,8 @@ export default function App() {
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
         !/^-?\d+(?:\.\d+)?$/.test(row.quantity) ||
         (row.wholesale_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.wholesale_price)) ||
-        (row.retail_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.retail_price)));
+        (row.retail_price !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.retail_price)) ||
+        (row.pmp !== '' && !/^-?\d+(?:\.\d+)?$/.test(row.pmp)));
     if (invalidRows.length) {
       window.alert(`Lignes CSV invalides : ${invalidRows.length}\\n` + invalidRows.slice(0, 5).map(r => `Ligne ${r.line}: ${r.product_ref} — quantité ${r.quantity}`).join('\\n'));
       return;
