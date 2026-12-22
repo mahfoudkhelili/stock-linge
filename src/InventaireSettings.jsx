@@ -14,9 +14,14 @@ const SETTINGS_KEY = 'inventaire_ticket_settings';
 const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8, textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3, showReference: true, showDesignation: true, showQuantity: true };
 const DEFAULT_SETTINGS = { ticket: { ...DEFAULT_STAGE }, final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 } };
 const FIELD_ALIASES = {
-  code: ['code', 'product ref', 'reference', 'ref', 'code produit'],
+  // PRODUCT_REF (CODE) and REFERENCE 1 are distinct identifiers.
+  code: ['product ref', 'product_ref', 'code', 'reference', 'ref', 'code produit'],
   reference_1: ['reference 1', 'reference_1', 'référence 1', 'ref1', 'ref 1'],
-  product_name: ['designation', 'désignation', 'name', 'product name', 'nom', 'libelle', 'libellé'],
+  product_name: ['name', 'designation', 'désignation', 'product name', 'nom', 'libelle', 'libellé'],
+  retail_price: ['retail price', 'retail_price', 'prix detail', 'prix de detail', 'prix détail'],
+  wholesale_price: ['wholesale price', 'wholesale_price', 'prix gros', 'prix de gros'],
+  pmp: ['pmp'],
+  current_quantity: ['current quantity', 'current_quantity', 'quantite actuelle', 'quantité actuelle', 'quantity', 'quantite', 'quantité'],
 };
 
 function normalizeHeader(value) {
@@ -48,7 +53,7 @@ export default function InventaireSettings({ user }) {
   const [file, setFile] = useState(null);
   const [headers, setHeaders] = useState([]);
   const [rows, setRows] = useState([]);
-  const [mapping, setMapping] = useState({ code: '', reference_1: '', product_name: '' });
+  const [mapping, setMapping] = useState({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
   const [parseError, setParseError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -64,7 +69,17 @@ export default function InventaireSettings({ user }) {
     code: mapping.code ? String(row[mapping.code] ?? '').trim() : '',
     reference_1: mapping.reference_1 ? String(row[mapping.reference_1] ?? '').trim() : '',
     product_name: mapping.product_name ? String(row[mapping.product_name] ?? '').trim() : '',
-    raw_data: row,
+    // Preserve the original row and normalize the seven Gemini fields for Inventaire.jsx.
+    raw_data: {
+      ...row,
+      reference_1: mapping.reference_1 ? String(row[mapping.reference_1] ?? '').trim() : '',
+      product_ref: mapping.code ? String(row[mapping.code] ?? '').trim() : '',
+      name: mapping.product_name ? String(row[mapping.product_name] ?? '').trim() : '',
+      retail_price: mapping.retail_price ? String(row[mapping.retail_price] ?? '').trim() : '',
+      wholesale_price: mapping.wholesale_price ? String(row[mapping.wholesale_price] ?? '').trim() : '',
+      pmp: mapping.pmp ? String(row[mapping.pmp] ?? '').trim() : '',
+      current_quantity: mapping.current_quantity ? String(row[mapping.current_quantity] ?? '').trim() : '',
+    },
     row_number: index + 2,
   })).filter(row => row.product_name), [rows, mapping]);
 
@@ -90,6 +105,7 @@ export default function InventaireSettings({ user }) {
     if (!nextFile) return;
     Papa.parse(nextFile, {
       header: true, skipEmptyLines: 'greedy', dynamicTyping: false, delimiter: '',
+      transformHeader: value => String(value || '').replace(/^\uFEFF/, '').trim(),
       complete: result => {
         const data = (result.data || []).filter(row => Object.values(row || {}).some(value => String(value ?? '').trim() !== ''));
         const nextHeaders = result.meta?.fields || [];
@@ -107,8 +123,13 @@ export default function InventaireSettings({ user }) {
   }
 
   async function importCsv() {
-    if (!validRows.length) { setMessage('Aucune ligne valide : vérifiez la colonne Désignation.'); return; }
-    if (!mapping.product_name) { setMessage('Associez la colonne Désignation avant de continuer.'); return; }
+    if (!validRows.length) { setMessage('Aucune ligne valide : vérifiez les données du fichier CSV.'); return; }
+    const requiredFields = ['reference_1', 'code', 'product_name', 'retail_price', 'wholesale_price', 'pmp', 'current_quantity'];
+    const missingFields = requiredFields.filter(field => !mapping[field]);
+    if (missingFields.length) {
+      setMessage('Associez les 7 colonnes obligatoires du fichier Gemini avant de continuer : ' + missingFields.join(', ') + '.');
+      return;
+    }
     const missingRef = validRows.filter(row => !row.reference_1).length;
     if (!window.confirm('Cette opération va remplacer intégralement le catalogue Inventaire de « ' + selectedWarehouse.label + ' » par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les 5 autres dépôts, les catalogues normaux et les stocks ne seront pas modifiés. Continuer ?')) return;
     setBusy(true); setMessage('');
@@ -193,20 +214,21 @@ export default function InventaireSettings({ user }) {
       {headers.length > 0 && <div style={{ marginTop: 14 }}>
         <strong>Association des colonnes</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 10, marginTop: 10 }}>
-          {[['code','CODE (distinct)'],['reference_1','REFERENCE 1'],['product_name','Désignation *']].map(([field,label]) => <label key={field} style={{ fontWeight: 650 }}>{label}
+          {[['reference_1','REFERENCE 1 *'],['code','PRODUCT_REF / CODE *'],['product_name','NAME / Désignation *'],['retail_price','RETAIL_PRICE *'],['wholesale_price','WHOLESALE_PRICE *'],['pmp','PMP *'],['current_quantity','CURRENT_QUANTITY *']].map(([field,label]) => <label key={field} style={{ fontWeight: 650 }}>{label}
             <select value={mapping[field]} onChange={event => setMapping(current => ({ ...current, [field]: event.target.value }))} style={{ ...fieldStyle, marginTop: 6 }}>
               <option value="">— Non associée —</option>{headers.map(header => <option key={header} value={header}>{header}</option>)}
             </select>
           </label>)}
         </div>
         <div style={{ overflowX: 'auto', marginTop: 12 }}>
-          <table className="ls-table" style={{ minWidth: 560 }}><thead><tr><th>Ligne</th><th>CODE</th><th>REFERENCE 1</th><th>Désignation</th></tr></thead>
-            <tbody>{previewRows.map((row,index) => <tr key={index}><td>{index+2}</td><td>{mapping.code ? row[mapping.code] || '—' : '—'}</td><td>{mapping.reference_1 ? row[mapping.reference_1] || '—' : '—'}</td><td>{mapping.product_name ? row[mapping.product_name] || '—' : '—'}</td></tr>)}</tbody>
+          <table className="ls-table" style={{ minWidth: 1050 }}><thead><tr><th>Ligne</th><th>REFERENCE 1</th><th>PRODUCT_REF / CODE</th><th>NAME</th><th>RETAIL_PRICE</th><th>WHOLESALE_PRICE</th><th>PMP</th><th>CURRENT_QUANTITY</th></tr></thead>
+            <tbody>{previewRows.map((row,index) => <tr key={index}><td>{index+2}</td><td>{mapping.reference_1 ? row[mapping.reference_1] || '—' : '—'}</td><td>{mapping.code ? row[mapping.code] || '—' : '—'}</td><td>{mapping.product_name ? row[mapping.product_name] || '—' : '—'}</td><td>{mapping.retail_price ? row[mapping.retail_price] || '—' : '—'}</td><td>{mapping.wholesale_price ? row[mapping.wholesale_price] || '—' : '—'}</td><td>{mapping.pmp ? row[mapping.pmp] || '—' : '—'}</td><td>{mapping.current_quantity ? row[mapping.current_quantity] || '—' : '—'}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {validRows.filter(row => !row.code).length} sans CODE.</p>
+        <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {validRows.filter(row => !row.code).length} sans PRODUCT_REF / CODE.</p>
+        <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1.</p>
         {parseError && <p style={{ color: '#b45309' }}>{parseError}</p>}
-        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || !mapping.product_name} onClick={importCsv}>{busy ? 'Import en cours…' : 'Remplacer le catalogue de ce dépôt'}</button>
+        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Remplacer le catalogue de ce dépôt'}</button>
         <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement est limité au dépôt sélectionné et exécuté dans une transaction. Les autres dépôts, les données de tickets et le stock normal restent intacts.</p>
       </div>}
     </section>
