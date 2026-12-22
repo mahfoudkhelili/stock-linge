@@ -4655,7 +4655,7 @@ export default function App() {
     return paginatedProducts.map((product) => (
       <tr key={`${product.catalog_source || 'products'}:${product.id || product.product_ref}`}>
         
-        {activePage === 'products' && showProductReference && <td style={{ ...catalogCell, whiteSpace: 'nowrap' }}>{product.product_ref || '—'}</td>}
+        {activePage === 'products' && showProductReference && <td style={{ ...catalogCell, whiteSpace: 'nowrap' }}>{product.reference_1 || '—'}</td>}
         <td style={{ ...catalogCell, fontSize: hideProductActionColumn ? 15 : undefined }}>
           <span style={{display:'inline-flex',alignItems:'center',gap:8}}>
             {activePage === 'textiles' && product.catalog_source !== 'tapis_products' && photoFor(product.id) ? <img src={photoFor(product.id)} alt="" onClick={()=>setPhotoPreview({url:photoFor(product.id),name:product.name})} style={{width:38,height:38,objectFit:'cover',borderRadius:6,cursor:'zoom-in'}}/> : null}
@@ -6648,7 +6648,7 @@ export default function App() {
                     <thead>
                       <tr>
                         
-                        {activePage === 'products' && showProductReference && <th style={styles.th}><button onClick={() => changeSort('product_ref')}>{sortLabel('product_ref','Référence')}</button></th>}
+                        {activePage === 'products' && showProductReference && <th style={styles.th}><button onClick={() => changeSort('reference_1')}>{sortLabel('reference_1','Référence 1')}</button></th>}
                         <th style={styles.th}>
                           <button onClick={() => changeSort('name')}>
                             {sortLabel(
