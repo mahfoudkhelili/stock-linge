@@ -1769,6 +1769,8 @@ export default function App() {
       quantity: String(row['Quantité'] ?? '').trim().replace(',', '.'),
       wholesale_price: String(row['Gros'] ?? '').trim().replace(',', '.'),
       retail_price: String(row['Détail'] ?? '').trim().replace(',', '.'),
+      pmp: String(row['PMP'] ?? '').trim().replace(/\s/g, '').replace(',', '.'),
+      reference_1: String(row['REFERENCE 1'] ?? '').trim(),
     }));
     const invalidRows = rows.map((row, index) => ({ ...row, line: index + 2 }))
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
@@ -1828,6 +1830,8 @@ export default function App() {
       quantity: String(row['Quantité'] ?? '').trim().replace(',', '.'),
       wholesale_price: String(row['Gros'] ?? '').trim().replace(',', '.'),
       retail_price: String(row['Détail'] ?? '').trim().replace(',', '.'),
+      pmp: String(row['PMP'] ?? '').trim().replace(/\s/g, '').replace(',', '.'),
+      reference_1: String(row['REFERENCE 1'] ?? '').trim(),
     }));
     const invalidRows = rows.map((row, index) => ({ ...row, line: index + 2 }))
       .filter((row) => !row.product_ref || !row.name || row.quantity === '' ||
