@@ -14,9 +14,9 @@ const SETTINGS_KEY = 'inventaire_ticket_settings';
 const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8, textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3, showReference: true, showDesignation: true, showQuantity: true };
 const DEFAULT_SETTINGS = { ticket: { ...DEFAULT_STAGE }, final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 } };
 const FIELD_ALIASES = {
-  code: ['code', 'product_ref', 'reference', 'ref', 'code produit'],
+  code: ['code', 'product ref', 'reference', 'ref', 'code produit'],
   reference_1: ['reference 1', 'reference_1', 'référence 1', 'ref1', 'ref 1'],
-  product_name: ['designation', 'désignation', 'name', 'product_name', 'nom', 'libelle', 'libellé'],
+  product_name: ['designation', 'désignation', 'name', 'product name', 'nom', 'libelle', 'libellé'],
 };
 
 function normalizeHeader(value) {
@@ -110,7 +110,6 @@ export default function InventaireSettings({ user }) {
     if (!validRows.length) { setMessage('Aucune ligne valide : vérifiez la colonne Désignation.'); return; }
     if (!mapping.product_name) { setMessage('Associez la colonne Désignation avant de continuer.'); return; }
     const missingRef = validRows.filter(row => !row.reference_1).length;
-    const confirmText = 'REMPLACER';
     if (!window.confirm('Cette opération va remplacer intégralement le catalogue Inventaire de « ' + selectedWarehouse.label + ' » par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les 5 autres dépôts, les catalogues normaux et les stocks ne seront pas modifiés. Continuer ?')) return;
     setBusy(true); setMessage('');
     try {
