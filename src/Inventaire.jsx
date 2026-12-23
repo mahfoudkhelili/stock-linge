@@ -73,7 +73,7 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     // Font 4 is approximately 1.3–1.5x the previous font 3 at 1x scale.
     const designationFont = '4';
     const designationLineSpacing = 40;
-    const quantityGapAfterDesignation = 24;
+    const quantityGapAfterDesignation = 40;
     const referenceY = Math.min(height - 82, qrY + 29 * qrScale + 22);
     const rightEdge = width - 24;
     const availableDots = Math.max(1, rightEdge - textX);
@@ -88,11 +88,11 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
       const refText = reference;
       const qrPrintedWidth = 29 * qrScale;
       const estimatedReferenceWidth = refText.length * 12;
-      const refX = Math.max(qrX, Math.round(qrX + (qrPrintedWidth - estimatedReferenceWidth) / 2));
+      const refX = qrX;
       commands.push(`TEXT ${refX},${referenceY},"3",0,1,1,"${refText}"`);
     }
 
-    const squareSize = 42;
+    const squareSize = 63;
     const squareY = Math.max(25, Math.round(height * 0.10));
     // Move the two upper boxes clearly farther right than the previous layout.
     const firstSquareX = Math.min(rightEdge - 2 * squareSize - 60, textX + 130);
