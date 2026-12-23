@@ -436,10 +436,13 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>1. Choisir le dépôt</h2>
         <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
-        <select value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }} style={{ ...fieldStyle, maxWidth: 420 }}>
-          <option value="">— Sélectionner un dépôt —</option>
-          {WAREHOUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }} style={{ ...fieldStyle, maxWidth: 420, flex: '1 1 260px' }}>
+            <option value="">— Sélectionner un dépôt —</option>
+            {WAREHOUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+          {warehouse && <button type="button" style={secondaryStyle} onClick={() => { setWarehouse(''); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }}>Changer de dépôt</button>}
+        </div>
         {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
