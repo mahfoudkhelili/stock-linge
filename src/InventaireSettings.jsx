@@ -15,7 +15,7 @@ const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY
 // Étape 1 uses the agreed landscape ticket format by default (100 × 50 mm).
 // Étape 2 keeps its independent 100 × 100 mm default.
 const DEFAULT_SETTINGS = {
-  ticket: { ...DEFAULT_STAGE, paperWidth: 100, paperHeight: 50 },
+  ticket: { ...DEFAULT_STAGE, paperWidth: 45, paperHeight: 58 },
   final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 },
 };
 const FIELD_ALIASES = {
