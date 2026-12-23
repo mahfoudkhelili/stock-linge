@@ -42,7 +42,7 @@ function wrapDesignation(value, maxLength = 34, maxLines = 3) {
 
 function makeTicketTspl(product, settings = {}, stage = 'ticket') {
   const reference = String(product.reference_1 || '').trim();
-  if (!/^\\d{1,41}$/.test(reference)) {
+  if (!/^\d{1,41}$/.test(reference)) {
     throw new Error('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41).');
   }
   const config = {
@@ -124,7 +124,7 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     }
   }
   commands.push('PRINT 1,1');
-  return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
+  return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
 }
 async function sendToPrinter(characteristic, bytes) {
   const chunkSize = 20;
