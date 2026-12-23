@@ -12,7 +12,12 @@ const WAREHOUSES = [
 ];
 const SETTINGS_KEY = 'inventaire_ticket_settings';
 const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8, textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3, showReference: true, showDesignation: true, showQuantity: true };
-const DEFAULT_SETTINGS = { ticket: { ...DEFAULT_STAGE }, final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 } };
+// Étape 1 uses the agreed landscape ticket format by default (100 × 50 mm).
+// Étape 2 keeps its independent 100 × 100 mm default.
+const DEFAULT_SETTINGS = {
+  ticket: { ...DEFAULT_STAGE, paperWidth: 100, paperHeight: 50 },
+  final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 },
+};
 const FIELD_ALIASES = {
   // PRODUCT_REF (CODE) and REFERENCE 1 are distinct identifiers.
   code: ['product ref', 'product_ref', 'code', 'reference', 'ref', 'code produit'],
