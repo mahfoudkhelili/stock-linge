@@ -67,9 +67,11 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     const qrX = 35;
     const qrY = Math.max(35, Math.round(height * 0.12));
     const qrScale = Math.max(1, Number(config.qrScale) || 8);
-    const textX = Math.round(width * 0.44);
+    const textX = 365;
     const textY = Math.round(height * 0.37);
-    const lineSpacing = Math.max(30, Number(config.lineSpacing) || 44);
+    const lineSpacing = Math.max(30, Number(config.lineSpacing) || 48);
+    const designationLineSpacing = 32;
+    const quantityGapAfterDesignation = 24;
     const referenceY = Math.min(height - 82, qrY + 29 * qrScale + 22);
     const rightEdge = width - 24;
     const availableDots = Math.max(100, rightEdge - textX);
@@ -79,8 +81,10 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     commands.push(`BOX 12,12,${width - 12},${height - 12},3`);
     commands.push(`QRCODE ${qrX},${qrY},L,${qrScale},A,0,M2,S7,"${reference}"`);
     if (config.showReference) {
-      const refText = `REF : ${reference}`;
-      const refX = qrX + 18;
+      const refText = reference;
+      const qrPrintedWidth = 29 * qrScale;
+      const estimatedReferenceWidth = refText.length * 12;
+      const refX = Math.max(qrX, Math.round(qrX + (qrPrintedWidth - estimatedReferenceWidth) / 2));
       commands.push(`TEXT ${refX},${referenceY},"3",0,1,1,"${refText}"`);
     }
 
@@ -96,12 +100,12 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
         const safeLine = printerText(line);
         commands.push(`TEXT ${textX},${y},"3",0,1,1,"${safeLine}"`);
         commands.push(`TEXT ${textX + 1},${y},"3",0,1,1,"${safeLine}"`);
-        y += lineSpacing;
+        y += designationLineSpacing;
       });
     }
     if (config.showQuantity) {
       const qty = `Qte : ${product.ticket_quantity ?? ''}`;
-      commands.push(`TEXT ${textX},${Math.min(height - 58, y + 8)},"3",0,1,1,"${qty}"`);
+      commands.push(`TEXT ${textX},${Math.min(height - 58, y + quantityGapAfterDesignation)},"3",0,1,1,"${qty}"`);
     }
   } else {
     const qrX = Number(config.qrX ?? 280);
