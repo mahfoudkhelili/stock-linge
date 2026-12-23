@@ -493,31 +493,32 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     <div>
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>1. Choisir le dépôt</h2>
-        <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
-        <select
-          aria-label="Dépôt d’inventaire"
-          value={warehouse}
-          onChange={(event) => {
-            const nextWarehouse = event.target.value;
-            setWarehouse(nextWarehouse);
-            setSearch('');
-            setScanInput('');
-            setScanMessage('');
-            setSelectedFinalProduct(null);
-            setScanCandidates([]);
-            setTicketQuantities({});
-            setCameraOpen(false);
-            setRecordsModal('');
-            setRecordsRows([]);
-            setRecordsError('');
-          }}
-          style={{ ...fieldStyle, width: '100%', maxWidth: 420, minHeight: 44, cursor: 'pointer' }}
-        >
-          <option value="">— Sélectionner un dépôt —</option>
-          {WAREHOUSES.map((item) => (
-            <option key={item.id} value={item.id}>{item.label}</option>
-          ))}
-        </select>
+        {!warehouse ? (
+          <>
+            <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
+            <select
+              aria-label="Dépôt d’inventaire"
+              value={warehouse}
+              onChange={(event) => setWarehouse(event.target.value)}
+              style={{ ...fieldStyle, width: '100%', maxWidth: 420, minHeight: 44, cursor: 'pointer' }}
+            >
+              <option value="">— Sélectionner un dépôt —</option>
+              {WAREHOUSES.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <div>
+            <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt sélectionné</label>
+            <div style={{ ...fieldStyle, maxWidth: 420, background: 'var(--ls-soft, #f8fafc)', fontWeight: 700, cursor: 'default' }}>
+              {WAREHOUSES.find((item) => item.id === warehouse)?.label || warehouse}
+            </div>
+            <p style={{ color: '#64748b', fontSize: 12, margin: '7px 0 0' }}>
+              Pour choisir un autre dépôt, actualisez la page puis sélectionnez-le à nouveau.
+            </p>
+          </div>
+        )}
         {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
