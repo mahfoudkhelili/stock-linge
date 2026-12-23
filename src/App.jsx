@@ -9,6 +9,7 @@ import Inventaire from './Inventaire';
 import InventaireSettings from './InventaireSettings';
 
 const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
+const APP_ACTIVE_PAGE_KEY = 'africha_active_page';
 const APP_SESSION_MAX_AGE_MS = 9 * 60 * 60 * 1000;
 
 // Short in-memory catalogue cache: never persisted between app launches.
@@ -2339,7 +2340,7 @@ export default function App() {
           ? profile.preferred_theme
           : 'light'
       );
-      setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
+      setActivePage(sessionStorage.getItem(APP_ACTIVE_PAGE_KEY) || (profile.role === 'admin' ? 'dashboard' : 'products'));
       await loadProducts({ force: true });
       await loadHiddenProducts();
       await loadProductPhotos();
@@ -2366,6 +2367,7 @@ export default function App() {
   async function logout() {
     productCatalogCache = null;
     localStorage.removeItem(APP_SESSION_STARTED_AT_KEY);
+    sessionStorage.removeItem(APP_ACTIVE_PAGE_KEY);
     await supabase.auth.signOut();
     setUser(null);
     setAuthReady(true);
@@ -2424,7 +2426,7 @@ export default function App() {
         setPagePermissions(profile.page_permissions && typeof profile.page_permissions === 'object' ? profile.page_permissions : {});
         setLanguage(profile.preferred_language === 'ar' ? 'ar' : 'fr');
         setTheme(['dark', 'system'].includes(profile.preferred_theme) ? profile.preferred_theme : 'light');
-        setActivePage(profile.role === 'admin' ? 'dashboard' : 'products');
+        setActivePage(sessionStorage.getItem(APP_ACTIVE_PAGE_KEY) || (profile.role === 'admin' ? 'dashboard' : 'products'));
 
         await loadProducts({ force: true });
         await loadHiddenProducts();
@@ -3987,6 +3989,7 @@ export default function App() {
 
   function navigateTo(page) {
     setScannerTarget(null);
+    sessionStorage.setItem(APP_ACTIVE_PAGE_KEY, page);
     setActivePage(page);
     // Reuse the short-lived catalogue cache when returning to product pages.
     if (page === 'products' || page === 'tapis') loadProducts();
