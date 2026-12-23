@@ -294,7 +294,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         row.scanned_at || row.created_at,
       ].map(csvCell).join(';')),
     ];
-    const blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
