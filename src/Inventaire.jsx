@@ -73,7 +73,7 @@ function makeTicketTspl(product, settings = {}) {
     commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? ''}"`);
   }
   commands.push('PRINT 1,1');
-  return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
+  return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
 }
 
 async function sendToPrinter(characteristic, bytes) {
