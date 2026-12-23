@@ -300,7 +300,7 @@ export default function InventaireSettings({ user }) {
             </div>
             <div style={{ fontSize: 10, color: '#64748b', marginTop: 5, textAlign: 'center' }}>{stage.paperWidth} × {stage.paperHeight} mm · QR {qrScale} · texte {fontScale} · aperçu proportionnel</div>
           </div>;
-        })()}}
+        })()}
       </div>
       <button type="button" style={{ ...buttonStyle, marginTop: 14 }} disabled={busy} onClick={saveSettings}>{busy ? 'Enregistrement…' : 'Enregistrer les paramètres'}</button>
     </section>
