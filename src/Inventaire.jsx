@@ -70,12 +70,14 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     const textX = 365;
     const textY = Math.round(height * 0.37);
     const lineSpacing = Math.max(30, Number(config.lineSpacing) || 48);
-    const designationLineSpacing = 32;
+    // Font 4 is approximately 1.3–1.5x the previous font 3 at 1x scale.
+    const designationFont = '4';
+    const designationLineSpacing = 40;
     const quantityGapAfterDesignation = 24;
     const referenceY = Math.min(height - 82, qrY + 29 * qrScale + 22);
     const rightEdge = width - 24;
     const availableDots = Math.max(100, rightEdge - textX);
-    const maxChars = Math.max(10, Math.floor(availableDots / 16));
+    const maxChars = Math.max(8, Math.floor(availableDots / 20));
     const designationLines = wrapDesignation(product.name, maxChars, 3);
 
     commands.push(`BOX 12,12,${width - 12},${height - 12},3`);
@@ -90,22 +92,35 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
 
     const squareSize = 42;
     const squareY = Math.max(25, Math.round(height * 0.10));
-    const squareGap = Math.max(70, Math.round(availableDots * 0.18));
-    commands.push(`BOX ${textX},${squareY},${textX + squareSize},${squareY + squareSize},3`);
-    commands.push(`BOX ${Math.min(rightEdge - squareSize, textX + squareSize + squareGap)},${squareY},${Math.min(rightEdge, textX + squareSize + squareGap) + squareSize},${squareY + squareSize},3`);
+    // Shift both upper marker boxes slightly to the right.
+    const firstSquareX = Math.min(rightEdge - 2 * squareSize - 18, textX + 30);
+    const secondSquareX = Math.min(rightEdge - squareSize, firstSquareX + squareSize + 30);
+    commands.push(`BOX ${firstSquareX},${squareY},${firstSquareX + squareSize},${squareY + squareSize},3`);
+    commands.push(`BOX ${secondSquareX},${squareY},${secondSquareX + squareSize},${squareY + squareSize},3`);
 
     let y = textY;
     if (config.showDesignation) {
       designationLines.forEach(line => {
         const safeLine = printerText(line);
-        commands.push(`TEXT ${textX},${y},"3",0,1,1,"${safeLine}"`);
-        commands.push(`TEXT ${textX + 1},${y},"3",0,1,1,"${safeLine}"`);
+        commands.push(`TEXT ${textX},${y},"${designationFont}",0,1,1,"${safeLine}"`);
+        commands.push(`TEXT ${textX + 1},${y},"${designationFont}",0,1,1,"${safeLine}"`);
         y += designationLineSpacing;
       });
     }
     if (config.showQuantity) {
-      const qty = `Qte : ${product.ticket_quantity ?? ''}`;
-      commands.push(`TEXT ${textX},${Math.min(height - 58, y + quantityGapAfterDesignation)},"3",0,1,1,"${qty}"`);
+      const quantityY = Math.min(height - 76, y + quantityGapAfterDesignation);
+      const quantityBoxX = Math.min(rightEdge - 150, textX + 155);
+      const quantityBoxY = quantityY - 10;
+      const quantityBoxWidth = 145;
+      const quantityBoxHeight = 58;
+      const qty = String(product.ticket_quantity ?? '').trim();
+      commands.push(`TEXT ${textX},${quantityY + 8},"3",0,1,1,"Qte :"`);
+      commands.push(`BOX ${quantityBoxX},${quantityBoxY},${quantityBoxX + quantityBoxWidth},${quantityBoxY + quantityBoxHeight},4`);
+      if (qty) {
+        const qtyTextWidth = qty.length * 24;
+        const qtyTextX = quantityBoxX + Math.max(8, Math.round((quantityBoxWidth - qtyTextWidth) / 2));
+        commands.push(`TEXT ${qtyTextX},${quantityBoxY + 12},"3",0,2,2,"${printerText(qty)}"`);
+      }
     }
   } else {
     const qrX = Number(config.qrX ?? 280);
