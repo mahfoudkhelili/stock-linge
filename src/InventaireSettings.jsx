@@ -12,10 +12,10 @@ const WAREHOUSES = [
 ];
 const SETTINGS_KEY = 'inventaire_ticket_settings';
 const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8, textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3, showReference: true, showDesignation: true, showQuantity: true };
-// Étape 1 uses the agreed landscape ticket format by default (100 × 50 mm).
+// Étape 1 uses the agreed default ticket format (100 × 60 mm).
 // Étape 2 keeps its independent 100 × 100 mm default.
 const DEFAULT_SETTINGS = {
-  ticket: { ...DEFAULT_STAGE, paperWidth: 45, paperHeight: 58 },
+  ticket: { ...DEFAULT_STAGE, paperWidth: 100, paperHeight: 60 },
   final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 },
 };
 const FIELD_ALIASES = {
