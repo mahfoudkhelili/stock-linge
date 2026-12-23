@@ -107,6 +107,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('info');
   const [counts, setCounts] = useState({ ticket: null, final: null });
+  const [recordsModal, setRecordsModal] = useState('');
+  const [recordsRows, setRecordsRows] = useState([]);
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsError, setRecordsError] = useState('');
   const [scanInput, setScanInput] = useState('');
   const [scanMessage, setScanMessage] = useState('');
   const [scanCandidates, setScanCandidates] = useState([]);
@@ -246,6 +250,60 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
     return stopCamera;
   }, [cameraOpen, products]);
+
+  async function openRecords(stage) {
+    if (!warehouse) return;
+    setRecordsModal(stage);
+    setRecordsRows([]);
+    setRecordsError('');
+    setRecordsLoading(true);
+    const tableName = stage === 'ticket' ? ticketTable : finalTable;
+    try {
+      let allRows = [];
+      let from = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from(tableName)
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, from + 999);
+        if (error) throw error;
+        allRows = allRows.concat(data || []);
+        if (!data || data.length < 1000) break;
+        from += 1000;
+      }
+      setRecordsRows(allRows);
+    } catch (error) {
+      setRecordsError('Chargement impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setRecordsLoading(false);
+    }
+  }
+
+  function exportFinalCsv() {
+    if (!recordsRows.length || recordsModal !== 'final') return;
+    const headers = ['Désignation', 'REFERENCE 1', 'CODE', 'Quantité', 'Date de saisie'];
+    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const lines = [
+      headers.map(csvCell).join(';'),
+      ...recordsRows.map(row => [
+        row.product_name,
+        row.reference_1,
+        row.product_ref,
+        row.quantity,
+        row.scanned_at || row.created_at,
+      ].map(csvCell).join(';')),
+    ];
+    const blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Inventaire_final_' + warehouse + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   function showMessage(text, type = 'info') {
     setMessage(text);
@@ -444,14 +502,16 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           {warehouse && <button type="button" style={secondaryStyle} onClick={() => { setWarehouse(''); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }}>Changer de dépôt</button>}
         </div>
         {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
-          <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
+          <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
-            <strong>{counts.ticket == null ? '—' : counts.ticket}</strong>
-          </div>
-          <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, padding: '10px 14px' }}>
+            <strong style={{ fontSize: 20 }}>{counts.ticket == null ? '—' : counts.ticket}</strong>
+            <div style={{ fontSize: 11, marginTop: 3 }}>Voir les tickets ›</div>
+          </button>
+          <button type="button" onClick={() => openRecords('final')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Tableau Inv Final</div>
-            <strong>{counts.final == null ? '—' : counts.final}</strong>
-          </div>
+            <strong style={{ fontSize: 20 }}>{counts.final == null ? '—' : counts.final}</strong>
+            <div style={{ fontSize: 11, marginTop: 3 }}>Voir le tableau ›</div>
+          </button>
         </div>}
       </section>
 
@@ -544,6 +604,46 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {scanMessage && <p role="status" style={{ color: scanMessage.startsWith('Aucun') || scanMessage.startsWith('Enregistrement impossible') || scanMessage.startsWith('Saisissez') ? '#b42318' : '#176b45', fontWeight: 600 }}>{scanMessage}</p>}
       </section>
       </>}
+      {recordsModal && (
+        <div role="dialog" aria-modal="true" aria-label={recordsModal === 'ticket' ? 'Historique des tickets imprimés' : 'Tableau inventaire final'} onClick={(event) => { if (event.target === event.currentTarget) setRecordsModal(''); }} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+          <div style={{ width: 'min(1100px, 100%)', maxHeight: '92vh', overflow: 'auto', background: 'var(--ls-card, #fff)', color: 'var(--ls-text, #102b46)', borderRadius: 14, padding: 16, boxShadow: '0 18px 55px rgba(0,0,0,.25)' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 12 }}>
+              <div>
+                <h2 style={{ margin: 0 }}>{recordsModal === 'ticket' ? 'Tickets imprimés' : 'Tableau inventaire final'}</h2>
+                <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>{WAREHOUSES.find(item => item.id === warehouse)?.label || warehouse} · {recordsLoading ? 'Chargement…' : recordsRows.length + ' ligne(s)'}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {recordsModal === 'final' && <button type="button" style={buttonStyle} onClick={exportFinalCsv} disabled={recordsLoading || !recordsRows.length}>Exporter vers Excel (.csv)</button>}
+                <button type="button" style={secondaryStyle} onClick={() => setRecordsModal('')}>Fermer</button>
+              </div>
+            </div>
+            {recordsLoading && <p style={{ color: '#64748b' }}>Chargement des données du dépôt…</p>}
+            {recordsError && <p role="alert" style={{ color: '#b42318', fontWeight: 600 }}>{recordsError}</p>}
+            {!recordsLoading && !recordsError && recordsRows.length === 0 && <p style={{ color: '#64748b', textAlign: 'center', padding: 24 }}>Aucune donnée enregistrée pour ce dépôt.</p>}
+            {!recordsLoading && !recordsError && recordsRows.length > 0 && (
+              <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
+                <table className="ls-table" style={{ minWidth: 680, width: '100%' }}>
+                  <thead><tr><th>Désignation</th><th>REFERENCE 1</th><th>CODE</th><th>Quantité</th><th>{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th></tr></thead>
+                  <tbody>
+                    {recordsRows.map((row, index) => {
+                      const dateValue = recordsModal === 'ticket' ? (row.printed_at || row.created_at) : (row.scanned_at || row.created_at);
+                      const dateLabel = dateValue ? new Date(dateValue).toLocaleString('fr-FR') : '—';
+                      return <tr key={row.id || index}>
+                        <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
+                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.reference_1 || '—'}</td>
+                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.product_ref || '—'}</td>
+                        <td style={{ padding: 10, textAlign: 'right' }}>{row.quantity ?? '—'}</td>
+                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {recordsModal === 'final' && <p style={{ color: '#64748b', fontSize: 12, marginBottom: 0, marginTop: 10 }}>Le fichier CSV est encodé en UTF-8 avec séparateur « ; » et s’ouvre dans Excel.</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
