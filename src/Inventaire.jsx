@@ -40,42 +40,92 @@ function wrapDesignation(value, maxLength = 34, maxLines = 3) {
   return lines.slice(0, maxLines);
 }
 
-function makeTicketTspl(product, settings = {}) {
+function makeTicketTspl(product, settings = {}, stage = 'ticket') {
   const reference = String(product.reference_1 || '').trim();
-  if (!/^\d{1,41}$/.test(reference)) {
+  if (!/^\\d{1,41}$/.test(reference)) {
     throw new Error('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41).');
   }
   const config = {
-    paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8,
-    textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3,
-    showReference: true, showDesignation: true, showQuantity: true, ...settings,
+    paperWidth: 100, paperHeight: 60, gap: 2,
+    qrScale: 8, fontSize: 1, lineSpacing: 44,
+    showReference: true, showDesignation: true, showQuantity: true,
+    ...settings,
   };
+  const width = Math.max(1, Number(config.paperWidth) || 100) * 8;
+  const height = Math.max(1, Number(config.paperHeight) || 60) * 8;
   const commands = [
     `SIZE ${config.paperWidth} mm,${config.paperHeight} mm`,
     `GAP ${config.gap} mm,0 mm`,
     'DIRECTION 1',
     'CODEPAGE 850',
     'CLS',
-    `QRCODE ${config.qrX},${config.qrY},L,${config.qrScale},A,0,M2,S7,"${reference}"`,
   ];
-  let textY = Number(config.textY) || 390;
-  if (config.showReference) {
-    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"REF : ${reference}"`);
-    textY += config.lineSpacing;
-  }
-  if (config.showDesignation) {
-    wrapDesignation(product.name, 34, config.maxLines).forEach(line => {
-      commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"${line}"`);
+
+  if (stage === 'ticket') {
+    // Agreed Step 1 layout: QR left, REFERENCE 1 below it,
+    // two empty boxes above the designation on the right, all inside a frame.
+    const qrX = 35;
+    const qrY = Math.max(35, Math.round(height * 0.12));
+    const qrScale = Math.max(1, Number(config.qrScale) || 8);
+    const textX = Math.round(width * 0.44);
+    const textY = Math.round(height * 0.37);
+    const lineSpacing = Math.max(30, Number(config.lineSpacing) || 44);
+    const referenceY = Math.min(height - 82, qrY + 29 * qrScale + 22);
+    const rightEdge = width - 24;
+    const availableDots = Math.max(100, rightEdge - textX);
+    const maxChars = Math.max(10, Math.floor(availableDots / 16));
+    const designationLines = wrapDesignation(product.name, maxChars, 3);
+
+    commands.push(`BOX 12,12,${width - 12},${height - 12},3`);
+    commands.push(`QRCODE ${qrX},${qrY},L,${qrScale},A,0,M2,S7,"${reference}"`);
+    if (config.showReference) {
+      const refText = `REF : ${reference}`;
+      const refX = qrX + 18;
+      commands.push(`TEXT ${refX},${referenceY},"3",0,1,1,"${refText}"`);
+    }
+
+    const squareSize = 42;
+    const squareY = Math.max(25, Math.round(height * 0.10));
+    const squareGap = Math.max(70, Math.round(availableDots * 0.18));
+    commands.push(`BOX ${textX},${squareY},${textX + squareSize},${squareY + squareSize},3`);
+    commands.push(`BOX ${Math.min(rightEdge - squareSize, textX + squareSize + squareGap)},${squareY},${Math.min(rightEdge, textX + squareSize + squareGap) + squareSize},${squareY + squareSize},3`);
+
+    let y = textY;
+    if (config.showDesignation) {
+      designationLines.forEach(line => {
+        const safeLine = printerText(line);
+        commands.push(`TEXT ${textX},${y},"3",0,1,1,"${safeLine}"`);
+        commands.push(`TEXT ${textX + 1},${y},"3",0,1,1,"${safeLine}"`);
+        y += lineSpacing;
+      });
+    }
+    if (config.showQuantity) {
+      const qty = `Qte : ${product.ticket_quantity ?? ''}`;
+      commands.push(`TEXT ${textX},${Math.min(height - 58, y + 8)},"3",0,1,1,"${qty}"`);
+    }
+  } else {
+    const qrX = Number(config.qrX ?? 280);
+    const qrY = Number(config.qrY ?? 45);
+    const textX = Number(config.textX ?? 65);
+    let textY = Number(config.textY ?? 360);
+    commands.push(`QRCODE ${qrX},${qrY},L,${config.qrScale},A,0,M2,S7,"${reference}"`);
+    if (config.showReference) {
+      commands.push(`TEXT ${textX},${textY},"3",0,${config.fontSize},${config.fontSize},"REF : ${reference}"`);
       textY += config.lineSpacing;
-    });
-  }
-  if (config.showQuantity) {
-    commands.push(`TEXT ${config.textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? ''}"`);
+    }
+    if (config.showDesignation) {
+      wrapDesignation(product.name, 34, config.maxLines).forEach(line => {
+        commands.push(`TEXT ${textX},${textY},"3",0,${config.fontSize},${config.fontSize},"${printerText(line)}"`);
+        textY += config.lineSpacing;
+      });
+    }
+    if (config.showQuantity) {
+      commands.push(`TEXT ${textX},${textY},"3",0,${config.fontSize},${config.fontSize},"Qte : ${product.ticket_quantity ?? ''}"`);
+    }
   }
   commands.push('PRINT 1,1');
-  return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
+  return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
 }
-
 async function sendToPrinter(characteristic, bytes) {
   const chunkSize = 20;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
@@ -371,7 +421,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     setPrintBusyKey(key);
     try {
-      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[stage] || {});
+      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[stage] || {}, stage);
       await sendToPrinter(printerCharacteristicRef.current, bytes);
       const { error } = await supabase.from(ticketTable).insert({
         product_id: product.id,
