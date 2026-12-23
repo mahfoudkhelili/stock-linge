@@ -42,7 +42,7 @@ function wrapDesignation(value, maxLength = 34, maxLines = 3) {
 
 function makeTicketTspl(product, settings = {}) {
   const reference = String(product.reference_1 || '').trim();
-  if (!/^\\d{1,41}$/.test(reference)) {
+  if (!/^\d{1,41}$/.test(reference)) {
     throw new Error('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41).');
   }
   const config = {
