@@ -76,8 +76,10 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     const quantityGapAfterDesignation = 24;
     const referenceY = Math.min(height - 82, qrY + 29 * qrScale + 22);
     const rightEdge = width - 24;
-    const availableDots = Math.max(100, rightEdge - textX);
-    const maxChars = Math.max(8, Math.floor(availableDots / 20));
+    const availableDots = Math.max(1, rightEdge - textX);
+    // Font 4 is wider than font 3; reserve about 32 dots per character
+    // so every printed line stays inside the right frame.
+    const maxChars = Math.max(1, Math.floor(availableDots / 32));
     const designationLines = wrapDesignation(product.name, maxChars, 3);
 
     commands.push(`BOX 12,12,${width - 12},${height - 12},3`);
@@ -92,9 +94,9 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
 
     const squareSize = 42;
     const squareY = Math.max(25, Math.round(height * 0.10));
-    // Shift both upper marker boxes slightly to the right.
-    const firstSquareX = Math.min(rightEdge - 2 * squareSize - 18, textX + 30);
-    const secondSquareX = Math.min(rightEdge - squareSize, firstSquareX + squareSize + 30);
+    // Move the two upper boxes clearly farther right than the previous layout.
+    const firstSquareX = Math.min(rightEdge - 2 * squareSize - 60, textX + 130);
+    const secondSquareX = Math.min(rightEdge - squareSize, firstSquareX + squareSize + 60);
     commands.push(`BOX ${firstSquareX},${squareY},${firstSquareX + squareSize},${squareY + squareSize},3`);
     commands.push(`BOX ${secondSquareX},${squareY},${secondSquareX + squareSize},${squareY + squareSize},3`);
 
@@ -108,18 +110,18 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
       });
     }
     if (config.showQuantity) {
-      const quantityY = Math.min(height - 76, y + quantityGapAfterDesignation);
-      const quantityBoxX = Math.min(rightEdge - 150, textX + 155);
+      const quantityBoxWidth = 290;
+      const quantityBoxHeight = 116;
+      const quantityY = Math.min(height - quantityBoxHeight - 14, y + quantityGapAfterDesignation);
+      const quantityBoxX = Math.max(textX + 105, rightEdge - quantityBoxWidth);
       const quantityBoxY = quantityY - 10;
-      const quantityBoxWidth = 145;
-      const quantityBoxHeight = 58;
       const qty = String(product.ticket_quantity ?? '').trim();
       commands.push(`TEXT ${textX},${quantityY + 8},"3",0,1,1,"Qte :"`);
       commands.push(`BOX ${quantityBoxX},${quantityBoxY},${quantityBoxX + quantityBoxWidth},${quantityBoxY + quantityBoxHeight},4`);
       if (qty) {
-        const qtyTextWidth = qty.length * 24;
+        const qtyTextWidth = qty.length * 48;
         const qtyTextX = quantityBoxX + Math.max(8, Math.round((quantityBoxWidth - qtyTextWidth) / 2));
-        commands.push(`TEXT ${qtyTextX},${quantityBoxY + 12},"3",0,2,2,"${printerText(qty)}"`);
+        commands.push(`TEXT ${qtyTextX},${quantityBoxY + 34},"3",0,2,2,"${printerText(qty)}"`);
       }
     }
   } else {
