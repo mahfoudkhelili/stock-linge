@@ -97,6 +97,7 @@ function productKey(product) {
 
 export default function Inventaire({ catalogProducts = [], productMatchesSearch, user }) {
   const [warehouse, setWarehouse] = useState('');
+  const [warehouseMenuOpen, setWarehouseMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [inventoryProducts, setInventoryProducts] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -494,12 +495,46 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>1. Choisir le dépôt</h2>
         <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Dépôt d’inventaire</label>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <select value={warehouse} onChange={(event) => { setWarehouse(event.target.value); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }} style={{ ...fieldStyle, maxWidth: 420, flex: '1 1 260px' }}>
-            <option value="">— Sélectionner un dépôt —</option>
-            {WAREHOUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
-          {warehouse && <button type="button" style={secondaryStyle} onClick={() => { setWarehouse(''); setSearch(''); setScanInput(''); setScanMessage(''); setSelectedFinalProduct(null); setScanCandidates([]); setTicketQuantities({}); setCameraOpen(false); }}>Changer de dépôt</button>}
+        <div style={{ position: 'relative', width: '100%', maxWidth: 420 }}>
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded={warehouseMenuOpen}
+            aria-controls="inventaire-warehouse-options"
+            onClick={() => setWarehouseMenuOpen((open) => !open)}
+            style={{ ...fieldStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textAlign: 'left', cursor: 'pointer', minHeight: 44 }}
+          >
+            <span style={{ color: warehouse ? '#102b46' : '#64748b' }}>
+              {WAREHOUSES.find((item) => item.id === warehouse)?.label || '— Sélectionner un dépôt —'}
+            </span>
+            <span aria-hidden="true" style={{ marginLeft: 12, fontSize: 13 }}>{warehouseMenuOpen ? '▲' : '▼'}</span>
+          </button>
+          {warehouseMenuOpen && (
+            <div id="inventaire-warehouse-options" role="listbox" aria-label="Dépôts disponibles" style={{ position: 'absolute', top: 'calc(100% + 5px)', left: 0, right: 0, zIndex: 1200, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 10, boxShadow: '0 10px 28px rgba(15,23,42,.18)', padding: 5, maxHeight: 280, overflowY: 'auto' }}>
+              {WAREHOUSES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={warehouse === item.id}
+                  onClick={() => {
+                    setWarehouse(item.id);
+                    setWarehouseMenuOpen(false);
+                    setSearch('');
+                    setScanInput('');
+                    setScanMessage('');
+                    setSelectedFinalProduct(null);
+                    setScanCandidates([]);
+                    setTicketQuantities({});
+                    setCameraOpen(false);
+                  }}
+                  style={{ display: 'block', width: '100%', border: 0, borderRadius: 7, padding: '11px 12px', textAlign: 'left', background: warehouse === item.id ? '#eaf1f8' : '#fff', color: '#102b46', font: 'inherit', fontWeight: warehouse === item.id ? 700 : 500, cursor: 'pointer' }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
