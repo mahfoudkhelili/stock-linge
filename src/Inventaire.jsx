@@ -188,6 +188,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [selectedFinalProduct, setSelectedFinalProduct] = useState(null);
   const [quantity, setQuantity] = useState('1');
   const [ticketQuantities, setTicketQuantities] = useState({});
+  const [ticketQuantityEdits, setTicketQuantityEdits] = useState({});
+  const [rowBusyId, setRowBusyId] = useState('');
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -196,6 +198,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const printerCharacteristicRef = useRef(null);
 
   const products = inventoryProducts;
+  const isAdmin = user?.profile?.role === 'admin';
   const normalizeCode = value => String(value || '').trim().toLocaleUpperCase('fr');
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
   const ticketTable = `ticket_imprime_${warehouse}`;
@@ -247,14 +250,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       return () => { cancelled = true; };
     }
     async function loadCounts() {
-      const [ticketResult, finalResult] = await Promise.all([
-        supabase.from(ticketTable).select('id', { count: 'exact', head: true }),
-        supabase.from(finalTable).select('id', { count: 'exact', head: true }),
-      ]);
+      const ticketResult = await supabase.from(ticketTable).select('id', { count: 'exact', head: true });
+      const finalResult = isAdmin ? await supabase.from(finalTable).select('id', { count: 'exact', head: true }) : null;
       if (cancelled) return;
       setCounts({
         ticket: ticketResult.error ? null : ticketResult.count,
-        final: finalResult.error ? null : finalResult.count,
+        final: !isAdmin || finalResult?.error ? null : finalResult?.count,
       });
     }
     loadCounts();
@@ -323,7 +324,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, [cameraOpen, products]);
 
   async function openRecords(stage) {
-    if (!warehouse) return;
+    if (!warehouse || (stage === 'final' && !isAdmin)) return;
     setRecordsModal(stage);
     setRecordsRows([]);
     setRecordsError('');
@@ -431,6 +432,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function printProduct(product, stage = 'ticket', ticketQuantity = null) {
+    if (stage !== 'ticket' && !isAdmin) {
+      showMessage('Seul l’administrateur peut imprimer un ticket final.', 'error');
+      return;
+    }
     const key = productKey(product);
     if (!printerCharacteristicRef.current) {
       showMessage('Connectez d’abord l’imprimante Bluetooth.', 'error');
@@ -467,6 +472,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   function matchScannedReference(rawValue) {
+    if (!isAdmin) return;
     const reference = String(rawValue || '').trim();
     if (!reference) return;
     const matches = products.filter((product) => String(product.reference_1 || '').trim() === reference);
@@ -489,6 +495,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function saveFinalRow(printAfterSave = false) {
+    if (!isAdmin) return;
     if (!selectedFinalProduct) {
       setScanMessage('Scannez une REF et choisissez le produit.');
       return;
@@ -521,6 +528,54 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     setScanInput('');
     setQuantity('1');
     if (printAfterSave) await printProduct(product, 'final', enteredQuantity);
+  }
+
+  async function deleteInventoryRecord(row) {
+    if (!isAdmin || !row?.id || !warehouse) return;
+    const stage = recordsModal;
+    if (!['ticket', 'final'].includes(stage)) return;
+    const label = stage === 'ticket' ? 'Ticket Imprimé' : 'Tableau Inv Final';
+    if (!window.confirm(`Supprimer « ${row.product_name || 'ce produit'} » de ${label} uniquement ?`)) return;
+    setRowBusyId(row.id);
+    try {
+      const tableName = stage === 'ticket' ? ticketTable : finalTable;
+      const { error } = await supabase.from(tableName).delete().eq('id', row.id);
+      if (error) throw error;
+      setRecordsRows(current => current.filter(item => item.id !== row.id));
+      setCounts(current => ({ ...current, [stage]: current[stage] == null ? null : Math.max(0, current[stage] - 1) }));
+      setTicketQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
+      showMessage('تم حذف السجل من ' + label + ' فقط.', 'success');
+    } catch (error) {
+      setRecordsError('Suppression impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setRowBusyId('');
+    }
+  }
+
+  async function updateTicketRecordQuantity(row) {
+    if (!isAdmin || !row?.id || !warehouse) return;
+    const raw = String(ticketQuantityEdits[row.id] ?? '').trim();
+    let nextQuantity = null;
+    if (raw !== '') {
+      nextQuantity = Number(raw);
+      if (!Number.isFinite(nextQuantity) || nextQuantity <= 0) {
+        setRecordsError('La quantité doit être vide ou un nombre supérieur à zéro.');
+        return;
+      }
+    }
+    setRowBusyId(row.id);
+    setRecordsError('');
+    try {
+      const { error } = await supabase.from(ticketTable).update({ quantity: nextQuantity }).eq('id', row.id);
+      if (error) throw error;
+      setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
+      setTicketQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
+      showMessage('Quantité du ticket mise à jour.', 'success');
+    } catch (error) {
+      setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setRowBusyId('');
+    }
   }
 
   const buttonStyle = {
@@ -596,16 +651,16 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             <strong style={{ fontSize: 20 }}>{counts.ticket == null ? '—' : counts.ticket}</strong>
             <div style={{ fontSize: 11, marginTop: 3 }}>Voir les tickets ›</div>
           </button>
-          <button type="button" onClick={() => openRecords('final')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
+          {isAdmin && <button type="button" onClick={() => openRecords('final')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Tableau Inv Final</div>
             <strong style={{ fontSize: 20 }}>{counts.final == null ? '—' : counts.final}</strong>
             <div style={{ fontSize: 11, marginTop: 3 }}>Voir le tableau ›</div>
-          </button>
+          </button>}
         </div>}
       </section>
 
       {!warehouse ? (
-        <p style={{ color: '#64748b', textAlign: 'center', padding: 18 }}>Sélectionnez d’abord un dépôt pour accéder à la recherche, à l’impression et au scanner.</p>
+        <p style={{ color: '#64748b', textAlign: 'center', padding: 18 }}>Sélectionnez d’abord un dépôt pour accéder à la recherche et à l’impression.</p>
       ) : <>
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
@@ -648,7 +703,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {message && <p role="status" style={{ color: messageType === 'error' ? '#b42318' : messageType === 'success' ? '#176b45' : '#526477', fontWeight: 600, marginBottom: 0 }}>{message}</p>}
       </section>
 
-      <section style={sectionStyle}>
+      {isAdmin && <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>3. Scanner et saisir la quantité — Tableau Inv Final</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 10 }}>
           <button type="button" style={buttonStyle} onClick={() => { setCameraError(''); setCameraOpen((value) => !value); }}>
@@ -691,7 +746,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           </div>
         )}
         {scanMessage && <p role="status" style={{ color: scanMessage.startsWith('Aucun') || scanMessage.startsWith('Enregistrement impossible') || scanMessage.startsWith('Saisissez') ? '#b42318' : '#176b45', fontWeight: 600 }}>{scanMessage}</p>}
-      </section>
+      </section>}
       </>}
       {recordsModal && (
         <div role="dialog" aria-modal="true" aria-label={recordsModal === 'ticket' ? 'Historique des tickets imprimés' : 'Tableau inventaire final'} onClick={(event) => { if (event.target === event.currentTarget) setRecordsModal(''); }} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
@@ -712,7 +767,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {!recordsLoading && !recordsError && recordsRows.length > 0 && (
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th><th>REFERENCE 1</th><th>CODE</th><th>Quantité</th><th>{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th></tr></thead>
+                  <thead><tr><th>Désignation</th><th>REFERENCE 1</th><th>CODE</th><th>Quantité</th><th>{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th>{isAdmin && <th>Action</th>}</tr></thead>
                   <tbody>
                     {recordsRows.map((row, index) => {
                       const dateValue = recordsModal === 'ticket' ? (row.printed_at || row.created_at) : (row.scanned_at || row.created_at);
@@ -721,8 +776,14 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                         <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
                         <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.reference_1 || '—'}</td>
                         <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.product_ref || '—'}</td>
-                        <td style={{ padding: 10, textAlign: 'right' }}>{row.quantity ?? '—'}</td>
+                        <td style={{ padding: 10, textAlign: recordsModal === 'ticket' && isAdmin ? 'left' : 'right' }}>
+                          {recordsModal === 'ticket' && isAdmin ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <input type="number" min="0.001" step="any" value={ticketQuantityEdits[row.id] ?? (row.quantity ?? '')} placeholder="Vide" onChange={event => setTicketQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité ' + row.product_name} />
+                            <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(ticketQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateTicketRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
+                          </div> : (row.quantity ?? '—')}
+                        </td>
                         <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
+                        {isAdmin && <td style={{ padding: 10 }}><button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button></td>}
                       </tr>;
                     })}
                   </tbody>
