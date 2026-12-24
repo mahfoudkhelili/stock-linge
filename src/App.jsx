@@ -4323,7 +4323,6 @@ export default function App() {
       id: 'inventaire',
       label: 'Inventaire',
       icon: '▦',
-      adminOnly: true,
     },
     {
       id: 'inventaire-settings',
