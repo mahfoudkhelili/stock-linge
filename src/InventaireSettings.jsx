@@ -16,7 +16,9 @@ const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY
 // Étape 2 keeps its independent 100 × 100 mm default.
 const DEFAULT_SETTINGS = {
   ticket: { ...DEFAULT_STAGE, paperWidth: 100, paperHeight: 60 },
+  ticketPrice: { ...DEFAULT_STAGE, paperWidth: 100, paperHeight: 60 },
   final: { ...DEFAULT_STAGE, qrY: 45, textY: 360 },
+  warehouseTicketTypes: { salle_de_bain: 'ticket', ortum: 'ticket', fouad: 'ticket', tapis: 'ticket', mag_1er_etage: 'ticket_price', mag_rdc: 'ticket_price' },
 };
 const FIELD_ALIASES = {
   // PRODUCT_REF (CODE) and REFERENCE 1 are distinct identifiers.
@@ -109,7 +111,12 @@ export default function InventaireSettings({ user }) {
         supabase.from('inventaire_catalogue').select('id', { count: 'exact', head: true }).eq('warehouse_id', 'global'),
       ]);
       if (!active) return;
-      if (!settingError && settingRow?.value && typeof settingRow.value === 'object') setSettings({ ticket: { ...DEFAULT_STAGE, ...(settingRow.value.ticket || {}) }, final: { ...DEFAULT_STAGE, ...(settingRow.value.final || {}) } });
+      if (!settingError && settingRow?.value && typeof settingRow.value === 'object') setSettings({
+        ticket: { ...DEFAULT_SETTINGS.ticket, ...(settingRow.value.ticket || {}) },
+        ticketPrice: { ...DEFAULT_SETTINGS.ticketPrice, ...(settingRow.value.ticketPrice || {}) },
+        final: { ...DEFAULT_SETTINGS.final, ...(settingRow.value.final || {}) },
+        warehouseTicketTypes: { ...DEFAULT_SETTINGS.warehouseTicketTypes, ...(settingRow.value.warehouseTicketTypes || {}) },
+      });
       setCatalogueCount(countError ? 0 : count ?? 0);
     }
     load();
@@ -238,6 +245,7 @@ export default function InventaireSettings({ user }) {
   }
 
   async function saveSettings() {
+    if (user?.profile?.role !== 'admin') { setMessage('Seul l’administrateur peut modifier les paramètres Inventaire.'); return; }
     setBusy(true); setMessage('');
     try {
       const { error } = await supabase.from('app_settings').upsert({ key: SETTINGS_KEY, value: settings, updated_at: new Date().toISOString() }, { onConflict: 'key' });
@@ -286,10 +294,14 @@ export default function InventaireSettings({ user }) {
   const buttonStyle = { border: 0, borderRadius: 9, padding: '10px 14px', background: 'var(--ls-accent,#607A9B)', color: '#fff', fontWeight: 700, cursor: 'pointer' };
   const secondaryStyle = { border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 9, padding: '9px 12px', background: 'var(--ls-card,#fff)', color: 'var(--ls-text,#172b43)', fontWeight: 600, cursor: 'pointer' };
   const stage = settings[activeStage] || DEFAULT_STAGE;
+  const setWarehouseTicketType = (warehouseId, value) => setSettings(current => ({
+    ...current,
+    warehouseTicketTypes: { ...DEFAULT_SETTINGS.warehouseTicketTypes, ...(current.warehouseTicketTypes || {}), [warehouseId]: value },
+  }));
 
   return <div style={{ display: 'grid', gap: 18 }}>
-    <section className="ls-panel" style={{ padding: 18 }}>
-      <h2 style={{ marginTop: 0 }}>1. Base de données indépendante — CSV</h2>
+    <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>1. Base de données indépendante — CSV</summary>
       <p className="ls-muted">Le catalogue Inventaire est séparé de « Tous les produits » et du stock réel. Chaque dépôt possède son propre jeu de données.</p>
       <p className="ls-muted">Catalogue central partagé · {catalogueCount} produit(s) actuellement chargés · une seule importation Gemini alimente Salle de bain, Ortum, Fouad, Tapis, Mag 1er étage et Mag rdc.</p>
       <div style={{ border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 14, margin: '14px 0' }}>
@@ -326,14 +338,27 @@ export default function InventaireSettings({ user }) {
         <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Construire / remplacer le catalogue central Gemini'}</button>
         <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement met à jour une seule base catalogue centrale utilisée par les six dépôts. Les opérations d’inventaire, les tickets, « Tous les produits » et le stock réel restent séparés.</p>
       </div>}
-    </section>
+    </details>
 
-    <section className="ls-panel" style={{ padding: 18 }}>
-      <h2 style={{ marginTop: 0 }}>2. Paramètres des tickets imprimés</h2>
+    <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>2. Paramètres des tickets imprimés</summary>
       <p className="ls-muted">Réglages distincts par étape. Les valeurs sont enregistrées dans app_settings et pourront être appliquées par le module Inventaire.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-        <button type="button" style={activeStage === 'ticket' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('ticket')}>Étape 1 · Ticket Imprimé</button>
+        <button type="button" style={activeStage === 'ticket' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('ticket')}>Ticket Quantité</button>
+        <button type="button" style={activeStage === 'ticketPrice' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('ticketPrice')}>Ticket Prix détail</button>
         <button type="button" style={activeStage === 'final' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('final')}>Étape 2 · Tableau Inv Final</button>
+      </div>
+      <div style={{ margin: '0 0 16px', padding: 14, border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10 }}>
+        <strong>Type de ticket par dépôt — Admin uniquement</strong>
+        <p className="ls-muted" style={{ fontSize: 12, margin: '5px 0 12px' }}>Le type choisi est appliqué automatiquement à toutes les impressions du dépôt. Les employés ne peuvent pas le modifier.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
+          {WAREHOUSES.map(item => <label key={item.id} style={{ fontWeight: 650, fontSize: 13 }}>{item.label}
+            <select value={(settings.warehouseTicketTypes || DEFAULT_SETTINGS.warehouseTicketTypes)[item.id] || 'ticket'} onChange={event => setWarehouseTicketType(item.id, event.target.value)} style={{ ...fieldStyle, marginTop: 5 }}>
+              <option value="ticket">Ticket Quantité</option>
+              <option value="ticket_price">Ticket Prix détail</option>
+            </select>
+          </label>)}
+        </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 10 }}>
         {[
@@ -349,7 +374,7 @@ export default function InventaireSettings({ user }) {
         {[['showReference','Afficher REFERENCE 1'],['showDesignation','Afficher désignation'],['showQuantity','Afficher quantité']].map(([field,label]) => <label key={field} style={{ display: 'inline-flex', gap: 7, alignItems: 'center' }}><input type="checkbox" checked={!!stage[field]} onChange={event => updateStage(field,event.target.checked)} />{label}</label>)}
       </div>
       <div style={{ border: '1px dashed var(--ls-border,#9aabc0)', borderRadius: 10, padding: 14, marginTop: 14, maxWidth: 380 }}>
-        <strong>Aperçu indicatif · {activeStage === 'ticket' ? 'Ticket Imprimé' : 'Tableau Inv Final'}</strong>
+        <strong>Aperçu indicatif · {activeStage === 'ticket' ? 'Ticket Quantité' : activeStage === 'ticketPrice' ? 'Ticket Prix détail' : 'Tableau Inv Final'}</strong>
         <p className="ls-muted" style={{ fontSize: 11, margin: '5px 0 10px' }}>Déplacez QR et texte avec X/Y : l’aperçu se met à jour immédiatement.</p>
         {(() => {
           // TSPL coordinates are printer dots (203 dpi ≈ 8 dots/mm).
@@ -384,10 +409,10 @@ export default function InventaireSettings({ user }) {
         })()}
       </div>
       <button type="button" style={{ ...buttonStyle, marginTop: 14 }} disabled={busy} onClick={saveSettings}>{busy ? 'Enregistrement…' : 'Enregistrer les paramètres'}</button>
-    </section>
+    </details>
 
-    <section className="ls-panel" style={{ padding: 18 }}>
-      <h2 style={{ marginTop: 0 }}>3. Exporter les données des six dépôts</h2>
+    <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>3. Exporter les données des six dépôts</summary>
       <p className="ls-muted">Le catalogue Gemini est unique et partagé par les six dépôts. Les exports des étapes restent séparés par dépôt.</p>
       <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Données des étapes</label>
       <select value={exportType} onChange={event => setExportType(event.target.value)} style={{ ...fieldStyle, maxWidth: 360, marginBottom: 12 }}>
@@ -403,7 +428,7 @@ export default function InventaireSettings({ user }) {
           </div>
         </div>)}
       </div>
-    </section>
+    </details>
     {message && <div role="status" className="ls-panel" style={{ padding: 12, borderColor: 'var(--ls-accent,#607A9B)' }}>{message}</div>}
   </div>;
 }
