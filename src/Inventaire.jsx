@@ -736,7 +736,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                     </tr>
                   );
                 })}
-                {!searchResults.length && <tr><td colSpan={selectedWarehouseTicketType === 'ticket_price' ? 2 : 3} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
+                {!searchResults.length && <tr><td colSpan={selectedWarehouseTicketType !== 'ticket_price' ? 3 : 2} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
               </tbody>
             </table>
           </div>

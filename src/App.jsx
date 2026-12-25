@@ -1682,6 +1682,7 @@ export default function App() {
   }
 
   async function syncProductDesignations(rpcName, rows) {
+    if (!isAdmin) return new Error('Accès réservé à l’administrateur.');
     const designationRows = (rows || [])
       .filter((row) => row.product_ref && row.name)
       .map((row) => ({
@@ -1815,6 +1816,7 @@ export default function App() {
   }
 
   async function importTapisCsvToSupabase() {
+    if (!isAdmin) return;
     if (!tapisCsvPreview.length) {
       window.alert('Veuillez sélectionner un fichier CSV Tapis.');
       return;
@@ -1919,6 +1921,7 @@ export default function App() {
   }
 
   async function importCsvToSupabase() {
+    if (!isAdmin) return;
     if (!csvPreview.length) {
       window.alert('Veuillez sélectionner un fichier CSV.');
       return;
@@ -2116,6 +2119,7 @@ export default function App() {
   }
 
   async function importPdfCurrentStock() {
+    if (!isAdmin) return;
     if (!pdfPreview.length) {
       window.alert('Veuillez sélectionner un fichier PDF.');
       return;
@@ -2240,6 +2244,7 @@ export default function App() {
   }
 
   async function importTapisPdfCurrentStock() {
+    if (!isAdmin) return;
     if (!tapisPdfPreview.length) {
       window.alert('Veuillez sélectionner un PDF Tapis.');
       return;
@@ -2496,6 +2501,7 @@ export default function App() {
   }, [authReady, user?.id]);
 
   async function adjustStock(product) {
+    if (!isAdmin) return;
     if (product.catalog_source === 'tapis_products') {
       window.alert('La modification manuelle du stock Tapis sera ajoutée avec ses propres fonctions.');
       return;
