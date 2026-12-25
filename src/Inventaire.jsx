@@ -476,7 +476,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       if ((previousPrintCount || 0) > 0) {
         const proceed = window.confirm(
           'Attention : ce ticket a déjà été imprimé ' + previousPrintCount +
-          ' fois dans ce dépôt.\\n\\nVoulez-vous quand même le réimprimer ? Une nouvelle ligne sera ajoutée à Ticket Imprimé.'
+          ' fois dans ce dépôt.\n\nVoulez-vous quand même le réimprimer ? Une nouvelle ligne sera ajoutée à Ticket Imprimé.'
         );
         if (!proceed) return;
       }
