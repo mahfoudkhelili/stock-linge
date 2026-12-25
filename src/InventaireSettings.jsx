@@ -204,6 +204,17 @@ export default function InventaireSettings({ user }) {
     setManualBusy(true);
     setMessage('');
     try {
+      const { data: existingReference, error: referenceLookupError } = await supabase
+        .from('inventaire_catalogue')
+        .select('id')
+        .eq('warehouse_id', 'global')
+        .eq('reference_1', product.reference_1)
+        .limit(1);
+      if (referenceLookupError) throw referenceLookupError;
+      if (existingReference?.length) {
+        setMessage('Ajout refusé : cette REFERENCE 1 existe déjà dans le catalogue central. Chaque REFERENCE 1 doit être unique.');
+        return;
+      }
       const { data: existing, error: lookupError } = await supabase
         .from('inventaire_catalogue')
         .select('id')
@@ -238,7 +249,11 @@ export default function InventaireSettings({ user }) {
       setManualProduct({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
       setMessage('Produit ajouté au catalogue central avec succès. Il sera disponible dans les six dépôts.');
     } catch (error) {
-      setMessage('Ajout manuel impossible : ' + (error?.message || 'erreur inconnue'));
+      if (error?.code === '23505' || String(error?.message || '').includes('inventaire_catalogue_global_reference_1_uidx')) {
+        setMessage('Ajout refusé : cette REFERENCE 1 existe déjà dans le catalogue central. Chaque REFERENCE 1 doit être unique.');
+      } else {
+        setMessage('Ajout manuel impossible : ' + (error?.message || 'erreur inconnue'));
+      }
     } finally {
       setManualBusy(false);
     }
