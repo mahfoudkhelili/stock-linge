@@ -822,7 +822,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                           {isAdmin && recordsModal === 'ticket' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <input type="number" min="0.001" step="any" value={ticketQuantityEdits[row.id] ?? (row.quantity ?? '')} placeholder="Vide" onChange={event => setTicketQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité ' + row.product_name} />
                             <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(ticketQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateTicketRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : (row.quantity ?? '—')
+                          </div> : (row.quantity ?? '—')}
                         </td>
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
                         <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
