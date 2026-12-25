@@ -189,6 +189,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [quantity, setQuantity] = useState('1');
   const [ticketQuantities, setTicketQuantities] = useState({});
   const [ticketQuantityEdits, setTicketQuantityEdits] = useState({});
+  const [finalQuantityEdits, setFinalQuantityEdits] = useState({});
   const [rowBusyId, setRowBusyId] = useState('');
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -354,7 +355,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   function exportFinalCsv() {
     if (!recordsRows.length || recordsModal !== 'final') return;
-    const headers = ['Désignation', 'REFERENCE 1', 'CODE', 'Quantité', 'Date de saisie'];
+    const headers = ['Désignation', 'REFERENCE 1', 'CODE', 'PMP', 'Quantité', 'Scanné par', 'Date de saisie'];
     const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const lines = [
       headers.map(csvCell).join(';'),
@@ -362,7 +363,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         row.product_name,
         row.reference_1,
         row.product_ref,
+        row.pmp,
         row.quantity,
+        row.created_by_name,
         row.scanned_at || row.created_at,
       ].map(csvCell).join(';')),
     ];
@@ -457,6 +460,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         product_name: product.name,
         quantity: ticketQuantity,
         created_by: user?.id || null,
+        created_by_name: user?.profile?.full_name || user?.email || null,
       });
       if (error) {
         showMessage('Le ticket a été envoyé à l’imprimante, mais son enregistrement a échoué : ' + error.message, 'error');
@@ -514,7 +518,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       reference_1: String(product.reference_1).trim(),
       product_name: product.name,
       quantity: enteredQuantity,
+      pmp: product.pmp === '' || product.pmp == null ? null : String(product.pmp),
       created_by: user?.id || null,
+      created_by_name: user?.profile?.full_name || user?.email || null,
     });
     setFinalBusy(false);
     if (error) {
@@ -571,6 +577,29 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
       setTicketQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
       showMessage('Quantité du ticket mise à jour.', 'success');
+    } catch (error) {
+      setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setRowBusyId('');
+    }
+  }
+
+  async function updateFinalRecordQuantity(row) {
+    if (!isAdmin || !row?.id || !warehouse) return;
+    const raw = String(finalQuantityEdits[row.id] ?? row.quantity ?? '').trim();
+    const nextQuantity = Number(raw);
+    if (!raw || !Number.isFinite(nextQuantity) || nextQuantity <= 0) {
+      setRecordsError('La quantité doit être un nombre supérieur à zéro.');
+      return;
+    }
+    setRowBusyId(row.id);
+    setRecordsError('');
+    try {
+      const { error } = await supabase.from(finalTable).update({ quantity: nextQuantity }).eq('id', row.id);
+      if (error) throw error;
+      setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
+      setFinalQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
+      showMessage('Quantité du Tableau Inv Final mise à jour.', 'success');
     } catch (error) {
       setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
     } finally {
@@ -766,23 +795,28 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {!recordsLoading && !recordsError && recordsRows.length === 0 && <p style={{ color: '#64748b', textAlign: 'center', padding: 24 }}>Aucune donnée enregistrée pour ce dépôt.</p>}
             {!recordsLoading && !recordsError && recordsRows.length > 0 && (
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
-                <table className="ls-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th><th>REFERENCE 1</th><th>CODE</th><th>Quantité</th><th>{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th>{isAdmin && <th>Action</th>}</tr></thead>
+                <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
+                  <thead><tr><th>Désignation</th><th className="inv-mobile-hide">REFERENCE 1</th><th className="inv-mobile-hide">CODE</th>{recordsModal === 'final' && <th>PMP</th>}<th>Quantité</th><th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th className="inv-mobile-hide">{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th>{isAdmin && <th>Action</th>}</tr></thead>
                   <tbody>
                     {recordsRows.map((row, index) => {
                       const dateValue = recordsModal === 'ticket' ? (row.printed_at || row.created_at) : (row.scanned_at || row.created_at);
                       const dateLabel = dateValue ? new Date(dateValue).toLocaleString('fr-FR') : '—';
                       return <tr key={row.id || index}>
                         <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
-                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.reference_1 || '—'}</td>
-                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.product_ref || '—'}</td>
-                        <td style={{ padding: 10, textAlign: recordsModal === 'ticket' && isAdmin ? 'left' : 'right' }}>
-                          {recordsModal === 'ticket' && isAdmin ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.reference_1 || '—'}</td>
+                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.product_ref || '—'}</td>
+                        {recordsModal === 'final' && <td style={{ padding: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>{row.pmp ?? '—'}</td>}
+                        <td style={{ padding: 10, textAlign: isAdmin ? 'left' : 'right' }}>
+                          {isAdmin && recordsModal === 'ticket' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <input type="number" min="0.001" step="any" value={ticketQuantityEdits[row.id] ?? (row.quantity ?? '')} placeholder="Vide" onChange={event => setTicketQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité ' + row.product_name} />
                             <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(ticketQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateTicketRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
+                          </div> : isAdmin && recordsModal === 'final' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? row.quantity ?? ''} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité finale ' + row.product_name} />
+                            <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? row.quantity ?? '') === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
                           </div> : (row.quantity ?? '—')}
                         </td>
-                        <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
+                        <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
+                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
                         {isAdmin && <td style={{ padding: 10 }}><button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button></td>}
                       </tr>;
                     })}
