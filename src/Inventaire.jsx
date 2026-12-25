@@ -61,7 +61,7 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
     'CLS',
   ];
 
-  if (stage === 'ticket') {
+  if (stage === 'ticket' || stage === 'ticket_price') {
     // Agreed Step 1 layout: QR left, REFERENCE 1 below it,
     // two empty boxes above the designation on the right, all inside a frame.
     const qrX = 35;
@@ -109,7 +109,20 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
         y += designationLineSpacing;
       });
     }
-    if (config.showQuantity) {
+    if (stage === 'ticket_price') {
+      const priceBoxWidth = 290;
+      const priceBoxHeight = 116;
+      const priceY = Math.min(height - priceBoxHeight - 14, y + quantityGapAfterDesignation);
+      const priceBoxX = Math.max(textX + 105, rightEdge - priceBoxWidth);
+      const priceBoxY = priceY - 10;
+      const price = String(product.retail_price ?? '').trim();
+      commands.push(`TEXT ${textX},${priceY + 8},"3",0,1,1,"PRIX :"`);
+      commands.push(`BOX ${priceBoxX},${priceBoxY},${priceBoxX + priceBoxWidth},${priceBoxY + priceBoxHeight},4`);
+      const priceLabel = price ? printerText(price + ' DA') : '—';
+      const priceTextWidth = priceLabel.length * 48;
+      const priceTextX = priceBoxX + Math.max(8, Math.round((priceBoxWidth - priceTextWidth) / 2));
+      commands.push(`TEXT ${priceTextX},${priceBoxY + 34},"3",0,2,2,"${priceLabel}"`);
+    } else if (config.showQuantity) {
       const quantityBoxWidth = 290;
       const quantityBoxHeight = 116;
       const quantityY = Math.min(height - quantityBoxHeight - 14, y + quantityGapAfterDesignation);
@@ -237,7 +250,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       if (cancelled) return;
       if (pageResult.error) showMessage('Chargement du catalogue Inventaire impossible : ' + pageResult.error.message, 'error');
       else setInventoryProducts(allRows.map(row => ({ id: row.id, product_ref: row.code || null, reference_1: row.reference_1 || '', name: row.product_name, retail_price: row.raw_data?.retail_price ?? '', wholesale_price: row.raw_data?.wholesale_price ?? '', pmp: row.raw_data?.pmp ?? '', current_quantity: row.raw_data?.current_quantity ?? '', raw_data: row.raw_data || {}, catalog_source: 'inventaire_catalogue' })));
-      if (settingRow?.value) setTicketSettings({ ticket: settingRow.value.ticket || {}, final: settingRow.value.final || {} });
+      if (settingRow?.value) setTicketSettings({ ...settingRow.value, ticket: settingRow.value.ticket || {}, ticketPrice: settingRow.value.ticketPrice || {}, final: settingRow.value.final || {}, warehouseTicketTypes: settingRow.value.warehouseTicketTypes || {} });
       setCatalogLoading(false);
     }
     loadCatalogueAndSettings();
@@ -450,7 +463,13 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     setPrintBusyKey(key);
     try {
-      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[stage] || {}, stage);
+      const configuredType = ticketSettings.warehouseTicketTypes?.[warehouse] || (warehouse === 'mag_rdc' || warehouse === 'mag_1er_etage' ? 'ticket_price' : 'ticket');
+      const printStage = stage === 'ticket' && configuredType === 'ticket_price' ? 'ticket_price' : stage;
+      if (printStage === 'ticket_price' && (product.retail_price === '' || product.retail_price == null || !Number.isFinite(Number(String(product.retail_price).replace(',', '.'))))) {
+        showMessage('Ce produit ne possède pas un RETAIL_PRICE valide : impression du ticket Prix détail impossible.', 'error');
+        return;
+      }
+      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[printStage] || ticketSettings.ticket || {}, printStage);
       await sendToPrinter(printerCharacteristicRef.current, bytes);
       const { error } = await supabase.from(ticketTable).insert({
         product_id: product.id,
