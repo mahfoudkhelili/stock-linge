@@ -182,7 +182,7 @@ export default function InventaireSettings({ user }) {
       setMessage('Remplissez tous les champs du produit : ' + missing.join(', ') + '.');
       return;
     }
-    if (!/^\\d{1,41}$/.test(product.reference_1)) {
+    if (!/^\d{1,41}$/.test(product.reference_1)) {
       setMessage('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41) pour permettre l’impression QR.');
       return;
     }
