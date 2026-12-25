@@ -70,6 +70,13 @@ export default function InventaireSettings({ user }) {
   const [exportType, setExportType] = useState('both');
   const [manualProduct, setManualProduct] = useState({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
   const [manualBusy, setManualBusy] = useState(false);
+  const [closureWarehouse, setClosureWarehouse] = useState(WAREHOUSES[0].id);
+  const [closureRows, setClosureRows] = useState([]);
+  const [closureBusy, setClosureBusy] = useState(false);
+  const [closureError, setClosureError] = useState('');
+  const [finalClosureRows, setFinalClosureRows] = useState([]);
+  const [finalClosureBusy, setFinalClosureBusy] = useState(false);
+  const [finalClosureError, setFinalClosureError] = useState('');
 
   const previewRows = rows.slice(0, 8);
   const validRows = useMemo(() => rows.map((row, index) => ({
@@ -301,6 +308,118 @@ export default function InventaireSettings({ user }) {
     finally { setExportBusy(''); }
   }
 
+  async function runDepotClosure() {
+    if (user?.profile?.role !== 'admin') return;
+    setClosureBusy(true); setClosureError(''); setClosureRows([]);
+    try {
+      const [printed, scanned] = await Promise.all([
+        fetchAll('ticket_imprime_' + closureWarehouse, closureWarehouse, false),
+        fetchAll('tableau_inv_final_' + closureWarehouse, closureWarehouse, false),
+      ]);
+      const grouped = new Map();
+      const add = (row, field) => {
+        const reference = String(row.reference_1 ?? '').trim();
+        if (!reference) return;
+        if (!grouped.has(reference)) grouped.set(reference, {
+          reference_1: reference, product_name: row.product_name || '—', printed_count: 0, scanned_count: 0,
+        });
+        const item = grouped.get(reference);
+        if (field === 'printed_count') item.printed_count += 1;
+        else item.scanned_count += 1;
+        if ((!item.product_name || item.product_name === '—') && row.product_name) item.product_name = row.product_name;
+      };
+      printed.forEach(row => add(row, 'printed_count'));
+      scanned.forEach(row => add(row, 'scanned_count'));
+      const result = [...grouped.values()].map(item => {
+        const difference = item.printed_count - item.scanned_count;
+        let status = 'CONFORME';
+        if (difference > 0) status = 'TICKET(S) NON SCANNÉ(S) : ' + difference;
+        else if (difference < 0) status = item.printed_count === 0
+          ? 'SCAN SANS TICKET : ' + Math.abs(difference)
+          : 'SCAN EN DOUBLE : ' + Math.abs(difference);
+        return { ...item, difference, status };
+      }).sort((a,b) => a.reference_1.localeCompare(b.reference_1, 'fr', { numeric: true }));
+      setClosureRows(result);
+    } catch (error) {
+      setClosureError('Comparaison impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally { setClosureBusy(false); }
+  }
+
+  async function runFinalClosure() {
+    if (user?.profile?.role !== 'admin') return;
+    setFinalClosureBusy(true); setFinalClosureError(''); setFinalClosureRows([]);
+    try {
+      const [catalogue, ...warehouseFinalRows] = await Promise.all([
+        fetchAll('inventaire_catalogue', 'global', true),
+        ...WAREHOUSES.map(item => fetchAll('tableau_inv_final_' + item.id, item.id, false)),
+      ]);
+      const scannedByReference = new Map();
+      warehouseFinalRows.flat().forEach(row => {
+        const reference = String(row.reference_1 ?? '').trim();
+        if (!reference) return;
+        const quantityValue = Number(String(row.quantity ?? 0).replace(',', '.'));
+        const quantity = Number.isFinite(quantityValue) ? quantityValue : 0;
+        const current = scannedByReference.get(reference) || { quantity: 0, product_name: row.product_name || '—' };
+        current.quantity += quantity;
+        if ((!current.product_name || current.product_name === '—') && row.product_name) current.product_name = row.product_name;
+        scannedByReference.set(reference, current);
+      });
+      const catalogueByReference = new Map();
+      catalogue.forEach(row => {
+        const reference = String(row.reference_1 ?? '').trim();
+        if (reference) catalogueByReference.set(reference, row);
+      });
+      const result = [];
+      catalogueByReference.forEach((product, reference) => {
+        const scanned = scannedByReference.get(reference);
+        const rawCurrent = product.raw_data?.current_quantity;
+        const databaseQuantity = Number(String(rawCurrent ?? '').replace(',', '.'));
+        const scannedQuantity = scanned?.quantity ?? 0;
+        let status = 'CONFORME';
+        let difference = null;
+        if (rawCurrent === '' || rawCurrent == null || !Number.isFinite(databaseQuantity)) {
+          status = 'QUANTITÉ BASE INVALIDE';
+        } else {
+          difference = scannedQuantity - databaseQuantity;
+          if (Math.abs(difference) > 0.000001) status = difference > 0 ? 'ÉCART POSITIF' : 'ÉCART NÉGATIF';
+        }
+        result.push({
+          reference_1: reference, product_name: product.product_name || scanned?.product_name || '—',
+          scanned_quantity: scannedQuantity, database_quantity: Number.isFinite(databaseQuantity) ? databaseQuantity : '',
+          difference: difference == null ? '' : Number(difference.toFixed(3)), status,
+        });
+        scannedByReference.delete(reference);
+      });
+      scannedByReference.forEach((scanned, reference) => result.push({
+        reference_1: reference, product_name: scanned.product_name || '—',
+        scanned_quantity: scanned.quantity, database_quantity: '', difference: '',
+        status: 'PRODUIT INTROUVABLE',
+      }));
+      result.sort((a,b) => a.reference_1.localeCompare(b.reference_1, 'fr', { numeric: true }));
+      setFinalClosureRows(result);
+    } catch (error) {
+      setFinalClosureError('Clôture finale impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally { setFinalClosureBusy(false); }
+  }
+
+  function exportDepotClosure() {
+    if (!closureRows.length) return;
+    downloadCsv(closureRows.map(row => ({
+      'REFERENCE 1': row.reference_1, 'Désignation': row.product_name,
+      'Tickets imprimés': row.printed_count, 'Scans enregistrés': row.scanned_count,
+      'Différence (imprimés - scannés)': row.difference, 'Résultat': row.status,
+    })), 'cloture_depot_' + closureWarehouse + '.csv');
+  }
+
+  function exportFinalClosure() {
+    if (!finalClosureRows.length) return;
+    downloadCsv(finalClosureRows.map(row => ({
+      'REFERENCE 1': row.reference_1, 'Désignation': row.product_name,
+      'Total scanné (6 dépôts)': row.scanned_quantity, 'CURRENT_QUANTITY': row.database_quantity,
+      'Écart (scanné - base)': row.difference, 'Résultat': row.status,
+    })), 'cloture_finale_six_depots.csv');
+  }
+
   function updateStage(field, value) {
     setSettings(current => ({ ...current, [activeStage]: { ...current[activeStage], [field]: value } }));
   }
@@ -452,6 +571,57 @@ export default function InventaireSettings({ user }) {
         </div>)}
       </div>
     </details>
+    {user?.profile?.role === 'admin' && <>
+      <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>5. CLOTURER LE DEPOT</summary>
+        <p className="ls-muted">Compare les tickets imprimés et les lignes scannées dans le dépôt choisi. Chaque impression répétée est comptée comme un ticket supplémentaire à rapprocher d’un scan.</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label style={{ minWidth: 220, flex: '1 1 240px', fontWeight: 700 }}>Dépôt
+            <select value={closureWarehouse} onChange={event => { setClosureWarehouse(event.target.value); setClosureRows([]); setClosureError(''); }} style={{ ...fieldStyle, marginTop: 5 }}>
+              {WAREHOUSES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          <button type="button" style={buttonStyle} disabled={closureBusy} onClick={runDepotClosure}>{closureBusy ? 'Comparaison…' : 'Lancer la comparaison'}</button>
+          <button type="button" style={secondaryStyle} disabled={!closureRows.length} onClick={exportDepotClosure}>Exporter CSV</button>
+        </div>
+        {closureError && <p role="alert" style={{ color: '#b42318' }}>{closureError}</p>}
+        {closureRows.length > 0 && <>
+          <p className="ls-muted">{closureRows.length} référence(s) comparée(s) · {closureRows.filter(row => row.status === 'CONFORME').length} conforme(s) · {closureRows.filter(row => row.difference > 0).length} ticket(s) non scanné(s) · {closureRows.filter(row => row.difference < 0).length} scan(s) en trop/sans ticket.</p>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="ls-table" style={{ minWidth: 760 }}>
+              <thead><tr><th>REFERENCE 1</th><th>Désignation</th><th>Imprimés</th><th>Scannés</th><th>Écart</th><th>Résultat</th></tr></thead>
+              <tbody>{closureRows.map(row => <tr key={row.reference_1}>
+                <td>{row.reference_1}</td><td>{row.product_name}</td><td>{row.printed_count}</td><td>{row.scanned_count}</td><td>{row.difference > 0 ? '+' : ''}{row.difference}</td>
+                <td style={{ fontWeight: 700, color: row.status === 'CONFORME' ? '#176b45' : '#b45309' }}>{row.status}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </>}
+      </details>
+
+      <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>6. CLOTURE FINALE — Les six dépôts</summary>
+        <p className="ls-muted">Additionne les quantités du Tableau Inv Final des six dépôts pour chaque REFERENCE 1, puis compare le total à CURRENT_QUANTITY du catalogue central. Cette opération est en lecture seule : elle ne modifie jamais le stock réel.</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" style={buttonStyle} disabled={finalClosureBusy} onClick={runFinalClosure}>{finalClosureBusy ? 'Calcul des six dépôts…' : 'Lancer la clôture finale'}</button>
+          <button type="button" style={secondaryStyle} disabled={!finalClosureRows.length} onClick={exportFinalClosure}>Exporter CSV</button>
+        </div>
+        {finalClosureError && <p role="alert" style={{ color: '#b42318' }}>{finalClosureError}</p>}
+        {finalClosureRows.length > 0 && <>
+          <p className="ls-muted">{finalClosureRows.length} référence(s) · {finalClosureRows.filter(row => row.status === 'CONFORME').length} conforme(s) · {finalClosureRows.filter(row => row.status === 'ÉCART POSITIF').length} écart(s) positif(s) · {finalClosureRows.filter(row => row.status === 'ÉCART NÉGATIF').length} écart(s) négatif(s) · {finalClosureRows.filter(row => row.status === 'PRODUIT INTROUVABLE').length} produit(s) introuvable(s).</p>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="ls-table" style={{ minWidth: 850 }}>
+              <thead><tr><th>REFERENCE 1</th><th>Désignation</th><th>Total scanné (6 dépôts)</th><th>CURRENT_QUANTITY</th><th>Écart</th><th>Résultat</th></tr></thead>
+              <tbody>{finalClosureRows.map(row => <tr key={row.reference_1}>
+                <td>{row.reference_1}</td><td>{row.product_name}</td><td>{row.scanned_quantity}</td><td>{row.database_quantity === '' ? '—' : row.database_quantity}</td>
+                <td>{row.difference === '' ? '—' : (row.difference > 0 ? '+' : '') + row.difference}</td>
+                <td style={{ fontWeight: 700, color: row.status === 'CONFORME' ? '#176b45' : '#b45309' }}>{row.status}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </>}
+      </details>
+    </>}
     {message && <div role="status" className="ls-panel" style={{ padding: 12, borderColor: 'var(--ls-accent,#607A9B)' }}>{message}</div>}
   </div>;
 }
