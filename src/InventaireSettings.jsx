@@ -107,7 +107,7 @@ export default function InventaireSettings({ user }) {
     const missingReferences = validRows.filter(row => !String(row.reference_1 || '').trim()).length;
     const invalidReferences = validRows.filter(row => {
       const reference = String(row.reference_1 || '').trim();
-      return reference !== '' && !/^\\d{1,41}$/.test(reference);
+      return reference !== '' && !/^\d{1,41}$/.test(reference);
     }).map(row => ({ row_number: row.row_number, reference_1: row.reference_1 }));
     return {
       missing,
