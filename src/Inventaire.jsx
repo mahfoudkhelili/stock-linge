@@ -202,7 +202,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [quantity, setQuantity] = useState('1');
   const [ticketQuantities, setTicketQuantities] = useState({});
   const [ticketQuantityEdits, setTicketQuantityEdits] = useState({});
-  const [finalQuantityEdits, setFinalQuantityEdits] = useState({});
   const [rowBusyId, setRowBusyId] = useState('');
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -620,29 +619,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
-  async function updateFinalRecordQuantity(row) {
-    if (!isAdmin || !row?.id || !warehouse) return;
-    const raw = String(finalQuantityEdits[row.id] ?? row.quantity ?? '').trim();
-    const nextQuantity = Number(raw);
-    if (!raw || !Number.isFinite(nextQuantity) || nextQuantity <= 0) {
-      setRecordsError('La quantité doit être un nombre supérieur à zéro.');
-      return;
-    }
-    setRowBusyId(row.id);
-    setRecordsError('');
-    try {
-      const { error } = await supabase.from(finalTable).update({ quantity: nextQuantity }).eq('id', row.id);
-      if (error) throw error;
-      setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
-      setFinalQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
-      showMessage('Quantité du Tableau Inv Final mise à jour.', 'success');
-    } catch (error) {
-      setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
-    } finally {
-      setRowBusyId('');
-    }
-  }
-
   const buttonStyle = {
     border: 0,
     borderRadius: 9,
@@ -846,10 +822,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                           {isAdmin && recordsModal === 'ticket' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <input type="number" min="0.001" step="any" value={ticketQuantityEdits[row.id] ?? (row.quantity ?? '')} placeholder="Vide" onChange={event => setTicketQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité ' + row.product_name} />
                             <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(ticketQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateTicketRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : isAdmin && recordsModal === 'final' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? row.quantity ?? ''} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité finale ' + row.product_name} />
-                            <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? row.quantity ?? '') === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : (row.quantity ?? '—')}
+                          </div> : (row.quantity ?? '—')
                         </td>
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
                         <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
