@@ -66,6 +66,8 @@ export default function InventaireSettings({ user }) {
   const [activeStage, setActiveStage] = useState('ticket');
   const [exportBusy, setExportBusy] = useState('');
   const [exportType, setExportType] = useState('both');
+  const [manualProduct, setManualProduct] = useState({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
+  const [manualBusy, setManualBusy] = useState(false);
 
   const previewRows = rows.slice(0, 8);
   const validRows = useMemo(() => rows.map((row, index) => ({
@@ -171,6 +173,70 @@ export default function InventaireSettings({ user }) {
     } finally { setBusy(false); }
   }
 
+  async function addManualProduct() {
+    if (user?.profile?.role !== 'admin') return;
+    const product = Object.fromEntries(Object.entries(manualProduct).map(([key, value]) => [key, String(value ?? '').trim()]));
+    const required = ['code', 'reference_1', 'product_name', 'retail_price', 'wholesale_price', 'pmp', 'current_quantity'];
+    const missing = required.filter(key => !product[key]);
+    if (missing.length) {
+      setMessage('Remplissez tous les champs du produit : ' + missing.join(', ') + '.');
+      return;
+    }
+    if (!/^\\d{1,41}$/.test(product.reference_1)) {
+      setMessage('REFERENCE 1 doit contenir uniquement des chiffres (1 à 41) pour permettre l’impression QR.');
+      return;
+    }
+    const numericFields = ['retail_price', 'wholesale_price', 'pmp', 'current_quantity'];
+    for (const field of numericFields) {
+      const value = Number(product[field].replace(',', '.'));
+      if (!Number.isFinite(value) || value < 0) {
+        setMessage('Valeur numérique invalide pour ' + field + '.');
+        return;
+      }
+    }
+    setManualBusy(true);
+    setMessage('');
+    try {
+      const { data: existing, error: lookupError } = await supabase
+        .from('inventaire_catalogue')
+        .select('id')
+        .eq('warehouse_id', 'global')
+        .eq('code', product.code)
+        .limit(1);
+      if (lookupError) throw lookupError;
+      if (existing?.length) {
+        setMessage('Ce CODE existe déjà dans le catalogue central. Vérifiez le produit avant de l’ajouter.');
+        return;
+      }
+      const rawData = {
+        reference_1: product.reference_1,
+        product_ref: product.code,
+        name: product.product_name,
+        retail_price: product.retail_price.replace(',', '.'),
+        wholesale_price: product.wholesale_price.replace(',', '.'),
+        pmp: product.pmp.replace(',', '.'),
+        current_quantity: product.current_quantity.replace(',', '.'),
+      };
+      const { error } = await supabase.from('inventaire_catalogue').insert({
+        warehouse_id: 'global',
+        code: product.code,
+        reference_1: product.reference_1,
+        product_name: product.product_name,
+        raw_data: rawData,
+        source_file_name: 'Saisie manuelle',
+        imported_by: user?.id || null,
+      });
+      if (error) throw error;
+      setCatalogueCount(current => current + 1);
+      setManualProduct({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
+      setMessage('Produit ajouté au catalogue central avec succès. Il sera disponible dans les six dépôts.');
+    } catch (error) {
+      setMessage('Ajout manuel impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setManualBusy(false);
+    }
+  }
+
   async function saveSettings() {
     setBusy(true); setMessage('');
     try {
@@ -226,6 +292,16 @@ export default function InventaireSettings({ user }) {
       <h2 style={{ marginTop: 0 }}>1. Base de données indépendante — CSV</h2>
       <p className="ls-muted">Le catalogue Inventaire est séparé de « Tous les produits » et du stock réel. Chaque dépôt possède son propre jeu de données.</p>
       <p className="ls-muted">Catalogue central partagé · {catalogueCount} produit(s) actuellement chargés · une seule importation Gemini alimente Salle de bain, Ortum, Fouad, Tapis, Mag 1er étage et Mag rdc.</p>
+      <div style={{ border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 14, margin: '14px 0' }}>
+        <h3 style={{ margin: '0 0 6px' }}>Ajouter un produit manuellement</h3>
+        <p className="ls-muted" style={{ fontSize: 12, marginBottom: 12 }}>Ajout direct au catalogue central partagé par les six dépôts. CODE et REFERENCE 1 sont deux valeurs distinctes.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 }}>
+          {[[ 'code', 'CODE / PRODUCT_REF', 'text' ],[ 'reference_1', 'REFERENCE 1', 'text' ],[ 'product_name', 'NAME / Désignation', 'text' ],[ 'retail_price', 'RETAIL_PRICE', 'number' ],[ 'wholesale_price', 'WHOLESALE_PRICE', 'number' ],[ 'pmp', 'PMP', 'number' ],[ 'current_quantity', 'CURRENT_QUANTITY', 'number' ]].map(([field,label,type]) => <label key={field} style={{ fontWeight: 650, fontSize: 13 }}>{label} *
+            <input type={type} min={type === 'number' ? '0' : undefined} step={type === 'number' ? 'any' : undefined} value={manualProduct[field]} onChange={event => setManualProduct(current => ({ ...current, [field]: event.target.value }))} style={{ ...fieldStyle, marginTop: 5 }} placeholder={field === 'reference_1' ? 'Chiffres uniquement' : label} />
+          </label>)}
+        </div>
+        <button type="button" style={{ ...buttonStyle, marginTop: 12 }} disabled={manualBusy || busy} onClick={addManualProduct}>{manualBusy ? 'Ajout en cours…' : 'Ajouter au catalogue indépendant'}</button>
+      </div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, alignItems: 'center' }}>
         <input id="inventaire-csv-file" type="file" accept=".csv,text/csv" onChange={event => chooseFile(event.target.files?.[0])} style={{ ...fieldStyle, maxWidth: 480 }} />
         {file && <span className="ls-muted">{file.name} · {rows.length} lignes</span>}
