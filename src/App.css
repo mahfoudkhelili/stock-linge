@@ -182,3 +182,20 @@
     border-right-color: var(--border);
   }
 }
+
+
+/* Inventaire tables: keep identifiers and timestamps for desktop, simplify phone view. */
+@media (max-width: 767px) {
+  .inv-mobile-hide {
+    display: none !important;
+  }
+  .inventaire-records-table {
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  .inventaire-records-table th,
+  .inventaire-records-table td {
+    padding: 8px 6px !important;
+    font-size: 12px;
+  }
+}
