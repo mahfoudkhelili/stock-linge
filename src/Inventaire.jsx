@@ -468,6 +468,18 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     setPrintBusyKey(key);
     try {
+      const { count: previousPrintCount, error: previousPrintError } = await supabase
+        .from(ticketTable)
+        .select('id', { count: 'exact', head: true })
+        .eq('reference_1', String(product.reference_1).trim());
+      if (previousPrintError) throw previousPrintError;
+      if ((previousPrintCount || 0) > 0) {
+        const proceed = window.confirm(
+          'Attention : ce ticket a déjà été imprimé ' + previousPrintCount +
+          ' fois dans ce dépôt.\\n\\nVoulez-vous quand même le réimprimer ? Une nouvelle ligne sera ajoutée à Ticket Imprimé.'
+        );
+        if (!proceed) return;
+      }
       const configuredType = selectedWarehouseTicketType;
       const printStage = stage === 'ticket' && configuredType === 'ticket_price' ? 'ticket_price' : stage;
       if (printStage === 'ticket_price' && (product.retail_price === '' || product.retail_price == null || !Number.isFinite(Number(String(product.retail_price).replace(',', '.'))))) {
