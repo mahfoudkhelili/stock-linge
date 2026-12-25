@@ -348,18 +348,6 @@ export default function InventaireSettings({ user }) {
         <button type="button" style={activeStage === 'ticketPrice' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('ticketPrice')}>Ticket Prix détail</button>
         <button type="button" style={activeStage === 'final' ? buttonStyle : secondaryStyle} onClick={() => setActiveStage('final')}>Étape 2 · Tableau Inv Final</button>
       </div>
-      <div style={{ margin: '0 0 16px', padding: 14, border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10 }}>
-        <strong>Type de ticket par dépôt — Admin uniquement</strong>
-        <p className="ls-muted" style={{ fontSize: 12, margin: '5px 0 12px' }}>Le type choisi est appliqué automatiquement à toutes les impressions du dépôt. Les employés ne peuvent pas le modifier.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
-          {WAREHOUSES.map(item => <label key={item.id} style={{ fontWeight: 650, fontSize: 13 }}>{item.label}
-            <select value={(settings.warehouseTicketTypes || DEFAULT_SETTINGS.warehouseTicketTypes)[item.id] || 'ticket'} onChange={event => setWarehouseTicketType(item.id, event.target.value)} style={{ ...fieldStyle, marginTop: 5 }}>
-              <option value="ticket">Ticket Quantité</option>
-              <option value="ticket_price">Ticket Prix détail</option>
-            </select>
-          </label>)}
-        </div>
-      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 10 }}>
         {[
           ['paperWidth','Largeur papier (mm)',1,200],['paperHeight','Hauteur papier (mm)',1,200],['gap','Espace (mm)',0,20],
@@ -412,7 +400,27 @@ export default function InventaireSettings({ user }) {
     </details>
 
     <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>3. Exporter les données des six dépôts</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>3. TYPE DE TICKET</summary>
+      <p className="ls-muted">Définissez le type par défaut de chaque dépôt. Ce réglage s’applique automatiquement à toutes les impressions ; les employés ne peuvent pas le modifier.</p>
+      {user?.profile?.role === 'admin' ? <>
+      <div style={{ margin: '0 0 16px', padding: 14, border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10 }}>
+        <strong>Type de ticket par dépôt — Admin uniquement</strong>
+        <p className="ls-muted" style={{ fontSize: 12, margin: '5px 0 12px' }}>Le type choisi est appliqué automatiquement à toutes les impressions du dépôt. Les employés ne peuvent pas le modifier.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
+          {WAREHOUSES.map(item => <label key={item.id} style={{ fontWeight: 650, fontSize: 13 }}>{item.label}
+            <select value={(settings.warehouseTicketTypes || DEFAULT_SETTINGS.warehouseTicketTypes)[item.id] || 'ticket'} onChange={event => setWarehouseTicketType(item.id, event.target.value)} style={{ ...fieldStyle, marginTop: 5 }}>
+              <option value="ticket">Ticket Quantité</option>
+              <option value="ticket_price">Ticket Prix détail</option>
+            </select>
+          </label>)}
+        </div>
+      </div>
+      <button type="button" style={{ ...buttonStyle, marginTop: 4 }} disabled={busy} onClick={saveSettings}>{busy ? 'Enregistrement…' : 'Enregistrer les types de tickets'}</button>
+      </> : <p className="ls-muted">Seul l’administrateur peut consulter et modifier ces paramètres.</p>}
+    </details>
+
+    <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>4. Exporter les données des six dépôts</summary>
       <p className="ls-muted">Le catalogue Gemini est unique et partagé par les six dépôts. Les exports des étapes restent séparés par dépôt.</p>
       <label style={{ display: 'block', fontWeight: 700, marginBottom: 7 }}>Données des étapes</label>
       <select value={exportType} onChange={event => setExportType(event.target.value)} style={{ ...fieldStyle, maxWidth: 360, marginBottom: 12 }}>
