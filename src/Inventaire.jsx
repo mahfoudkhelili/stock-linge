@@ -438,7 +438,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       await printProduct(product, 'ticket', null);
       return;
     }
-    const rawQuantity = isAdmin ? String(ticketQuantities[productKey(product)] ?? '').trim() : '';
+    const rawQuantity = String(ticketQuantities[productKey(product)] ?? '').trim();
     if (!rawQuantity) {
       await printProduct(product, 'ticket', null);
       return;
@@ -718,14 +718,14 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {search.trim() && (
           <div className="ls-table-wrap" style={{ marginTop: 10 }}>
             <table className="ls-table" style={{ minWidth: 420 }}>
-              <thead><tr><th>Désignation</th>{isAdmin && selectedWarehouseTicketType !== 'ticket_price' && <th>Quantité (facultative)</th>}<th>Action</th></tr></thead>
+              <thead><tr><th>Désignation</th>{selectedWarehouseTicketType !== 'ticket_price' && <th>Quantité (facultative)</th>}<th>Action</th></tr></thead>
               <tbody>
                 {searchResults.map((product) => {
                   const key = productKey(product);
                   return (
                     <tr key={key}>
                       <td style={{ padding: 10 }}>{product.name}</td>
-                      {isAdmin && selectedWarehouseTicketType !== 'ticket_price' && <td style={{ padding: 10, minWidth: 130 }}>
+                      {selectedWarehouseTicketType !== 'ticket_price' && <td style={{ padding: 10, minWidth: 130 }}>
                         <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
                       </td>}
                       <td style={{ padding: 10 }}>
@@ -736,7 +736,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                     </tr>
                   );
                 })}
-                {!searchResults.length && <tr><td colSpan={isAdmin && selectedWarehouseTicketType !== 'ticket_price' ? 3 : 2} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
+                {!searchResults.length && <tr><td colSpan={selectedWarehouseTicketType !== 'ticket_price' ? 3 : 2} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
               </tbody>
             </table>
           </div>
