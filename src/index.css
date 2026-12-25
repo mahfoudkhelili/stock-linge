@@ -109,3 +109,19 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+/* Inventaire tables: hide identifiers and timestamps on phone screens only. */
+@media (max-width: 767px) {
+  .inv-mobile-hide {
+    display: none !important;
+  }
+  .inventaire-records-table {
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  .inventaire-records-table th,
+  .inventaire-records-table td {
+    padding: 8px 6px !important;
+    font-size: 12px;
+  }
+}
