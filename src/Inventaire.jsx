@@ -213,6 +213,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   const products = inventoryProducts;
   const isAdmin = user?.profile?.role === 'admin';
+  const selectedWarehouseTicketType = ticketSettings.warehouseTicketTypes?.[warehouse] || (warehouse === 'mag_rdc' || warehouse === 'mag_1er_etage' ? 'ticket_price' : 'ticket');
   const normalizeCode = value => String(value || '').trim().toLocaleUpperCase('fr');
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
   const ticketTable = `ticket_imprime_${warehouse}`;
@@ -434,6 +435,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function printSearchProduct(product) {
+    if (selectedWarehouseTicketType === 'ticket_price') {
+      await printProduct(product, 'ticket', null);
+      return;
+    }
     const rawQuantity = String(ticketQuantities[productKey(product)] ?? '').trim();
     if (!rawQuantity) {
       await printProduct(product, 'ticket', null);
@@ -463,7 +468,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     setPrintBusyKey(key);
     try {
-      const configuredType = ticketSettings.warehouseTicketTypes?.[warehouse] || (warehouse === 'mag_rdc' || warehouse === 'mag_1er_etage' ? 'ticket_price' : 'ticket');
+      const configuredType = selectedWarehouseTicketType;
       const printStage = stage === 'ticket' && configuredType === 'ticket_price' ? 'ticket_price' : stage;
       if (printStage === 'ticket_price' && (product.retail_price === '' || product.retail_price == null || !Number.isFinite(Number(String(product.retail_price).replace(',', '.'))))) {
         showMessage('Ce produit ne possède pas un RETAIL_PRICE valide : impression du ticket Prix détail impossible.', 'error');
@@ -725,16 +730,16 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {search.trim() && (
           <div className="ls-table-wrap" style={{ marginTop: 10 }}>
             <table className="ls-table" style={{ minWidth: 420 }}>
-              <thead><tr><th>Désignation</th><th>Quantité (facultative)</th><th>Action</th></tr></thead>
+              <thead><tr><th>Désignation</th>{selectedWarehouseTicketType !== 'ticket_price' && <th>Quantité (facultative)</th>}<th>Action</th></tr></thead>
               <tbody>
                 {searchResults.map((product) => {
                   const key = productKey(product);
                   return (
                     <tr key={key}>
                       <td style={{ padding: 10 }}>{product.name}</td>
-                      <td style={{ padding: 10, minWidth: 130 }}>
+                      {selectedWarehouseTicketType !== 'ticket_price' && <td style={{ padding: 10, minWidth: 130 }}>
                         <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
-                      </td>
+                      </td>}
                       <td style={{ padding: 10 }}>
                         <button type="button" style={buttonStyle} disabled={printBusyKey === key || !printerConnected} onClick={() => printSearchProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
@@ -743,7 +748,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                     </tr>
                   );
                 })}
-                {!searchResults.length && <tr><td colSpan={3} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
+                {!searchResults.length && <tr><td colSpan={selectedWarehouseTicketType === 'ticket_price' ? 2 : 3} style={{ padding: 12, textAlign: 'center' }}>Aucun produit trouvé.</td></tr>}
               </tbody>
             </table>
           </div>
