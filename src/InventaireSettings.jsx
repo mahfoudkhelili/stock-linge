@@ -104,8 +104,15 @@ export default function InventaireSettings({ user }) {
       if (!key) missing += 1;
       else counts.set(key, (counts.get(key) || 0) + 1);
     });
+    const missingReferences = validRows.filter(row => !String(row.reference_1 || '').trim()).length;
+    const invalidReferences = validRows.filter(row => {
+      const reference = String(row.reference_1 || '').trim();
+      return reference !== '' && !/^\\d{1,41}$/.test(reference);
+    }).map(row => ({ row_number: row.row_number, reference_1: row.reference_1 }));
     return {
       missing,
+      missingReferences,
+      invalidReferences,
       duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([code]) => code),
     };
   }, [validRows]);
@@ -168,7 +175,13 @@ export default function InventaireSettings({ user }) {
       setMessage('Import bloqué : PRODUCT_REF en double (' + productRefValidation.duplicates.slice(0, 8).join(', ') + '). Chaque produit doit apparaître une seule fois.');
       return;
     }
-    const missingRef = validRows.filter(row => !row.reference_1).length;
+    if (productRefValidation.missingReferences || productRefValidation.invalidReferences.length) {
+      setMessage('Import bloqué : REFERENCE 1 doit être renseignée et contenir uniquement 1 à 41 chiffres. Lignes concernées : ' +
+        [...validRows.filter(row => !String(row.reference_1 || '').trim()).map(row => row.row_number),
+          ...productRefValidation.invalidReferences.map(row => row.row_number)].slice(0, 12).join(', ') + '.');
+      return;
+    }
+    const missingRef = 0;
     if (!window.confirm('Cette opération va remplacer intégralement le catalogue central Gemini partagé par les six dépôts par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les données des inventaires en cours, les tickets, « Tous les produits » et les stocks réels ne seront pas modifiés. Continuer ?')) return;
     setBusy(true); setMessage('');
     try {
@@ -466,10 +479,10 @@ export default function InventaireSettings({ user }) {
             <tbody>{previewRows.map((row,index) => <tr key={index}><td>{index+2}</td><td>{mapping.reference_1 ? row[mapping.reference_1] || '—' : '—'}</td><td>{mapping.code ? row[mapping.code] || '—' : '—'}</td><td>{mapping.product_name ? row[mapping.product_name] || '—' : '—'}</td><td>{mapping.retail_price ? row[mapping.retail_price] || '—' : '—'}</td><td>{mapping.wholesale_price ? row[mapping.wholesale_price] || '—' : '—'}</td><td>{mapping.pmp ? row[mapping.pmp] || '—' : '—'}</td><td>{mapping.current_quantity ? row[mapping.current_quantity] || '—' : '—'}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="ls-muted">{validRows.length} ligne(s) valides · {validRows.filter(row => !row.reference_1).length} sans REFERENCE 1 · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.duplicates.length} CODE(s) dupliqué(s).</p>
+        <p className="ls-muted">{validRows.length} ligne(s) · {productRefValidation.missingReferences} sans REFERENCE 1 · {productRefValidation.invalidReferences.length} REFERENCE 1 non numérique · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.duplicates.length} CODE(s) dupliqué(s).</p>
         <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1.</p>
         {parseError && <p style={{ color: '#b45309' }}>{parseError}</p>}
-        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Construire / remplacer le catalogue central Gemini'}</button>
+        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.missingReferences > 0 || productRefValidation.invalidReferences.length > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Construire / remplacer le catalogue central Gemini'}</button>
         <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement met à jour une seule base catalogue centrale utilisée par les six dépôts. Les opérations d’inventaire, les tickets, « Tous les produits » et le stock réel restent séparés.</p>
       </div>}
     </details>
