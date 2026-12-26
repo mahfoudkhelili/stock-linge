@@ -74,6 +74,10 @@ export default function InventaireSettings({ user }) {
   const [closureRows, setClosureRows] = useState([]);
   const [closureBusy, setClosureBusy] = useState(false);
   const [closureError, setClosureError] = useState('');
+  const [closureFilter, setClosureFilter] = useState('all');
+  const [closureSearch, setClosureSearch] = useState('');
+  const [closurePage, setClosurePage] = useState(0);
+  const [closurePageSize, setClosurePageSize] = useState(50);
   const [finalClosureRows, setFinalClosureRows] = useState([]);
   const [finalClosureBusy, setFinalClosureBusy] = useState(false);
   const [finalClosureError, setFinalClosureError] = useState('');
@@ -323,7 +327,7 @@ export default function InventaireSettings({ user }) {
 
   async function runDepotClosure() {
     if (user?.profile?.role !== 'admin') return;
-    setClosureBusy(true); setClosureError(''); setClosureRows([]);
+    setClosureBusy(true); setClosureError(''); setClosureRows([]); setClosurePage(0);
     try {
       const [printed, scanned] = await Promise.all([
         fetchAll('ticket_imprime_' + closureWarehouse, closureWarehouse, false),
@@ -352,7 +356,7 @@ export default function InventaireSettings({ user }) {
           : 'SCAN EN DOUBLE : ' + Math.abs(difference);
         return { ...item, difference, status };
       }).sort((a,b) => a.reference_1.localeCompare(b.reference_1, 'fr', { numeric: true }));
-      setClosureRows(result);
+      setClosureRows(result); setClosurePage(0);
     } catch (error) {
       setClosureError('Comparaison impossible : ' + (error?.message || 'erreur inconnue'));
     } finally { setClosureBusy(false); }
@@ -416,8 +420,9 @@ export default function InventaireSettings({ user }) {
   }
 
   function exportDepotClosure() {
-    if (!closureRows.length) return;
-    downloadCsv(closureRows.map(row => ({
+    const rowsToExport = closureRows.filter(row => row.difference !== 0);
+    if (!rowsToExport.length) return;
+    downloadCsv(rowsToExport.map(row => ({
       'REFERENCE 1': row.reference_1, 'Désignation': row.product_name,
       'Tickets imprimés': row.printed_count, 'Scans enregistrés': row.scanned_count,
       'Différence (imprimés - scannés)': row.difference, 'Résultat': row.status,
@@ -441,6 +446,15 @@ export default function InventaireSettings({ user }) {
   const buttonStyle = { border: 0, borderRadius: 9, padding: '10px 14px', background: 'var(--ls-accent,#607A9B)', color: '#fff', fontWeight: 700, cursor: 'pointer' };
   const secondaryStyle = { border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 9, padding: '9px 12px', background: 'var(--ls-card,#fff)', color: 'var(--ls-text,#172b43)', fontWeight: 600, cursor: 'pointer' };
   const stage = settings[activeStage] || DEFAULT_STAGE;
+  const closureAnomalyRows = closureRows.filter(row => row.difference !== 0);
+  const closureFilteredRows = closureAnomalyRows.filter(row => {
+    const matchesType = closureFilter === 'all' || (closureFilter === 'missing' ? row.difference > 0 : row.difference < 0);
+    const query = closureSearch.trim().toLocaleLowerCase('fr');
+    const matchesSearch = !query || row.reference_1.toLocaleLowerCase('fr').includes(query) || row.product_name.toLocaleLowerCase('fr').includes(query);
+    return matchesType && matchesSearch;
+  });
+  const closurePageCount = Math.max(1, Math.ceil(closureFilteredRows.length / closurePageSize));
+  const closurePageRows = closureFilteredRows.slice(closurePage * closurePageSize, (closurePage + 1) * closurePageSize);
   const setWarehouseTicketType = (warehouseId, value) => setSettings(current => ({
     ...current,
     warehouseTicketTypes: { ...DEFAULT_SETTINGS.warehouseTicketTypes, ...(current.warehouseTicketTypes || {}), [warehouseId]: value },
@@ -599,16 +613,41 @@ export default function InventaireSettings({ user }) {
         </div>
         {closureError && <p role="alert" style={{ color: '#b42318' }}>{closureError}</p>}
         {closureRows.length > 0 && <>
-          <p className="ls-muted">{closureRows.length} référence(s) comparée(s) · {closureRows.filter(row => row.status === 'CONFORME').length} conforme(s) · {closureRows.filter(row => row.difference > 0).length} ticket(s) non scanné(s) · {closureRows.filter(row => row.difference < 0).length} scan(s) en trop/sans ticket.</p>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="ls-table" style={{ minWidth: 760 }}>
-              <thead><tr><th>REFERENCE 1</th><th>Désignation</th><th>Imprimés</th><th>Scannés</th><th>Écart</th><th>Résultat</th></tr></thead>
-              <tbody>{closureRows.map(row => <tr key={row.reference_1}>
-                <td>{row.reference_1}</td><td>{row.product_name}</td><td>{row.printed_count}</td><td>{row.scanned_count}</td><td>{row.difference > 0 ? '+' : ''}{row.difference}</td>
-                <td style={{ fontWeight: 700, color: row.status === 'CONFORME' ? '#176b45' : '#b45309' }}>{row.status}</td>
-              </tr>)}</tbody>
-            </table>
+          <p className="ls-muted">
+            {closureRows.length} référence(s) comparée(s) · {closureRows.filter(row => row.status === 'CONFORME').length} conforme(s) masquée(s) · {closureRows.filter(row => row.difference > 0).length} référence(s) avec ticket(s) non scanné(s) · {closureRows.filter(row => row.difference < 0).length} référence(s) avec scan(s) en trop/sans ticket.
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '12px 0' }}>
+            <button type="button" style={closureFilter === 'all' ? buttonStyle : secondaryStyle} onClick={() => { setClosureFilter('all'); setClosurePage(0); }}>Tous les écarts ({closureAnomalyRows.length})</button>
+            <button type="button" style={closureFilter === 'missing' ? buttonStyle : secondaryStyle} onClick={() => { setClosureFilter('missing'); setClosurePage(0); }}>Tickets non scannés ({closureRows.filter(row => row.difference > 0).length})</button>
+            <button type="button" style={closureFilter === 'extra' ? buttonStyle : secondaryStyle} onClick={() => { setClosureFilter('extra'); setClosurePage(0); }}>Scans en trop / sans ticket ({closureRows.filter(row => row.difference < 0).length})</button>
           </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end', marginBottom: 12 }}>
+            <label style={{ flex: '1 1 240px', fontWeight: 700 }}>Rechercher par REFERENCE 1 ou désignation
+              <input value={closureSearch} onChange={event => { setClosureSearch(event.target.value); setClosurePage(0); }} placeholder="Saisir une référence ou un nom…" style={{ ...fieldStyle, marginTop: 5 }} />
+            </label>
+            <label style={{ minWidth: 130, fontWeight: 700 }}>Lignes par page
+              <select value={closurePageSize} onChange={event => { setClosurePageSize(Number(event.target.value)); setClosurePage(0); }} style={{ ...fieldStyle, marginTop: 5 }}>
+                <option value={25}>25</option><option value={50}>50</option><option value={100}>100</option><option value={200}>200</option>
+              </select>
+            </label>
+          </div>
+          {closureFilteredRows.length > 0 ? <>
+            <p className="ls-muted">Affichage de {closurePage * closurePageSize + 1} à {Math.min((closurePage + 1) * closurePageSize, closureFilteredRows.length)} sur {closureFilteredRows.length} écart(s). Les lignes conformes ne sont pas affichées.</p>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="ls-table" style={{ minWidth: 760 }}>
+                <thead><tr><th>REFERENCE 1</th><th>Désignation</th><th>Imprimés</th><th>Scannés</th><th>Écart</th><th>Résultat</th></tr></thead>
+                <tbody>{closurePageRows.map(row => <tr key={row.reference_1}>
+                  <td>{row.reference_1}</td><td>{row.product_name}</td><td>{row.printed_count}</td><td>{row.scanned_count}</td><td>{row.difference > 0 ? '+' : ''}{row.difference}</td>
+                  <td style={{ fontWeight: 700, color: '#b45309' }}>{row.status}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+              <button type="button" style={secondaryStyle} disabled={closurePage === 0} onClick={() => setClosurePage(page => Math.max(0, page - 1))}>Précédent</button>
+              <span className="ls-muted">Page {closurePage + 1} / {closurePageCount}</span>
+              <button type="button" style={secondaryStyle} disabled={closurePage + 1 >= closurePageCount} onClick={() => setClosurePage(page => Math.min(closurePageCount - 1, page + 1))}>Suivant</button>
+            </div>
+          </> : <p className="ls-muted">Aucun écart dans ce filtre. Tous les tickets correspondants sont conformes.</p>}
         </>}
       </details>
 
