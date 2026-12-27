@@ -847,6 +847,8 @@ export default function App() {
   const [couloirPrintBusyKey, setCouloirPrintBusyKey] = useState('');
   const couloirPrinterDeviceRef = useRef(null);
   const couloirPrinterCharacteristicRef = useRef(null);
+  // Serialize every BLE print job: the printer accepts only one GATT operation at a time.
+  const couloirPrintQueueRef = useRef(Promise.resolve());
 
   useEffect(() => {
     try {
@@ -3515,23 +3517,30 @@ export default function App() {
       showToast('LARGEUR ou PRIX introuvable dans la désignation/DETAIL de : ' + product.name);
       return;
     }
-    setCouloirPrintBusyKey(key);
-    showToast('Préparation et envoi Bluetooth de l’étiquette…');
-    let successMessage = '';
-    try {
-      const characteristic = couloirPrinterCharacteristicRef.current;
-      if (!characteristic || !characteristic.service?.device?.gatt?.connected) {
-        throw new Error('Connexion Bluetooth interrompue. Reconnectez l’imprimante.');
+
+    // Capture the current settings and printer, then append this job to one shared FIFO.
+    const characteristic = couloirPrinterCharacteristicRef.current;
+    const job = async () => {
+      setCouloirPrintBusyKey(key);
+      showToast('Impression en cours : ' + product.name);
+      try {
+        if (!characteristic || !characteristic.service?.device?.gatt?.connected ||
+            characteristic !== couloirPrinterCharacteristicRef.current) {
+          throw new Error('Connexion Bluetooth interrompue. Reconnectez l’imprimante.');
+        }
+        const bytes = makeCouloirTspl(product, width, height, quantity);
+        await sendCouloirToPrinter(characteristic, bytes);
+        showToast('Données transmises à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
+      } catch (error) {
+        showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
+      } finally {
+        setCouloirPrintBusyKey('');
       }
-      const bytes = makeCouloirTspl(product, width, height, quantity);
-      await sendCouloirToPrinter(characteristic, bytes);
-      successMessage = 'Données transmises à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).';
-    } catch (error) {
-      showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
-    } finally {
-      setCouloirPrintBusyKey('');
-    }
-    if (successMessage) showToast(successMessage);
+    };
+
+    const queuedJob = couloirPrintQueueRef.current.catch(() => {}).then(job);
+    couloirPrintQueueRef.current = queuedJob.catch(() => {});
+    await queuedJob;
   }
 
   function addCouloirLine(product, requestedQuantity = 1) {
