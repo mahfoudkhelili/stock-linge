@@ -3422,35 +3422,27 @@ export default function App() {
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
-    // The P441B accepts the Inventaire-style BLE write characteristic.
-    // Prefer write-without-response for raster data to avoid waiting for an
-    // acknowledgement on every tiny packet; keep packets conservative for BLE MTU.
-    const canWriteWithoutResponse =
-      characteristic.properties.writeWithoutResponse &&
-      typeof characteristic.writeValueWithoutResponse === 'function';
+    // Match the proven P441B Inventaire BLE transport: ATT-safe 20-byte packets.
+    // Prefer acknowledged writes so the phone does not report completion while
+    // large raster chunks are silently dropped by the printer's BLE buffer.
     const canWriteWithResponse =
       characteristic.properties.write &&
       typeof characteristic.writeValueWithResponse === 'function';
-    if (!canWriteWithoutResponse && !canWriteWithResponse) {
+    const canWriteWithoutResponse =
+      characteristic.properties.writeWithoutResponse &&
+      typeof characteristic.writeValueWithoutResponse === 'function';
+    if (!canWriteWithResponse && !canWriteWithoutResponse) {
       throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
     }
 
-    const chunkSize = canWriteWithoutResponse ? 180 : 20;
+    const chunkSize = 20;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.slice(offset, offset + chunkSize);
-      if (canWriteWithoutResponse) {
-        try {
-          await characteristic.writeValueWithoutResponse(chunk);
-        } catch (error) {
-          // Some BLE stacks keep the default 20-byte ATT payload.
-          if (chunk.byteLength <= 20 || !canWriteWithResponse) throw error;
-          for (let inner = 0; inner < chunk.byteLength; inner += 20) {
-            await characteristic.writeValueWithResponse(chunk.slice(inner, inner + 20));
-          }
-        }
-        await new Promise(resolve => setTimeout(resolve, 8));
-      } else {
+      if (canWriteWithResponse) {
         await characteristic.writeValueWithResponse(chunk);
+      } else {
+        await characteristic.writeValueWithoutResponse(chunk);
+        await new Promise(resolve => setTimeout(resolve, 35));
       }
     }
   }
@@ -3514,15 +3506,21 @@ export default function App() {
     }
     setCouloirPrintBusyKey(key);
     showToast('Préparation et envoi Bluetooth de l’étiquette…');
+    let successMessage = '';
     try {
+      const characteristic = couloirPrinterCharacteristicRef.current;
+      if (!characteristic || !characteristic.service?.device?.gatt?.connected) {
+        throw new Error('Connexion Bluetooth interrompue. Reconnectez l’imprimante.');
+      }
       const bytes = makeCouloirTspl(product, width, height, quantity);
-      await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
-      showToast('Données envoyées à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
+      await sendCouloirToPrinter(characteristic, bytes);
+      successMessage = 'Données transmises à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).';
     } catch (error) {
       showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
     } finally {
       setCouloirPrintBusyKey('');
     }
+    if (successMessage) showToast(successMessage);
   }
 
   function addCouloirLine(product, requestedQuantity = 1) {
@@ -8179,7 +8177,7 @@ export default function App() {
                   <ClearableSearchInput style={{...styles.field,marginTop:4}} value={couloirSearch} onChange={(e)=>setCouloirSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,couloirSearch));if(first)addCouloirLine(first,1);}}} placeholder="Rechercher un produit couloir…"/>
                   {couloirSearch.trim() && <div className="ls-table-wrap ls-force-table" style={{marginTop:10}}><table className="ls-table"><colgroup><col style={{width:'48%'}}/><col style={{width:'32%'}}/><col style={{width:'20%'}}/></colgroup><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Quantité</th><th style={styles.th}>Action</th></tr></thead><tbody>
                     {/* Prix couloir search table: Désignation, Quantité, Action */}
-                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} disabled={couloirPrintBusyKey===`${p.catalog_source}:${p.id}`} onClick={()=>printCouloirProduct(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>{couloirPrintBusyKey===`${p.catalog_source}:${p.id}`?'Impression…':'Imprimer'}</button></td></tr>)}
+                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} disabled={couloirPrintBusyKey===`${p.catalog_source || 'products'}:${p.id}`} onClick={()=>printCouloirProduct(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>{couloirPrintBusyKey===`${p.catalog_source || 'products'}:${p.id}`?'Impression…':'Imprimer'}</button></td></tr>)}
                     {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
                   </tbody></table></div>}
                   {couloirLines.length>0 && <div className="ls-table-wrap" style={{marginTop:14}}><table className="ls-table"><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>LARGEUR</th><th style={styles.th}>PRIX</th><th style={styles.th}>Nombre</th><th style={styles.th}>Action</th></tr></thead><tbody>
