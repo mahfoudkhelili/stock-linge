@@ -840,6 +840,37 @@ export default function App() {
   const [couloirSearch, setCouloirSearch] = useState('');
   const [couloirLines, setCouloirLines] = useState([]);
   const [couloirAddQuantities, setCouloirAddQuantities] = useState({});
+  const [couloirPaperWidth, setCouloirPaperWidth] = useState('100');
+  const [couloirPaperHeight, setCouloirPaperHeight] = useState('60');
+  const [couloirPrinterConnected, setCouloirPrinterConnected] = useState(false);
+  const [couloirPrinterBusy, setCouloirPrinterBusy] = useState(false);
+  const [couloirPrintBusyKey, setCouloirPrintBusyKey] = useState('');
+  const couloirPrinterDeviceRef = useRef(null);
+  const couloirPrinterCharacteristicRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('africha_couloir_printer_settings') || '{}');
+      if (saved.width != null) setCouloirPaperWidth(String(saved.width));
+      if (saved.height != null) setCouloirPaperHeight(String(saved.height));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('africha_couloir_printer_settings', JSON.stringify({
+        width: couloirPaperWidth,
+        height: couloirPaperHeight,
+      }));
+    } catch {}
+  }, [couloirPaperWidth, couloirPaperHeight]);
+
+  useEffect(() => () => {
+    try {
+      if (couloirPrinterDeviceRef.current?.gatt?.connected) couloirPrinterDeviceRef.current.gatt.disconnect();
+    } catch {}
+  }, []);
+
   const [moquetteSearch, setMoquetteSearch] = useState('');
   const [moquetteLines, setMoquetteLines] = useState([]);
   const [moquetteAddQuantities, setMoquetteAddQuantities] = useState({});
@@ -3296,6 +3327,150 @@ export default function App() {
     } catch (error) { window.alert('Erreur création PDF QR : ' + (error?.message || error)); }
     finally { setPdfBusy(false); }
   }
+
+  function couloirTsplText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^\\x20-\\x7E]/g, ' ')
+      .replace(/"/g, "'")
+      .replace(/\\s+/g, ' ')
+      .trim();
+  }
+
+  function wrapCouloirTsplText(value, maxLength, maxLines = 2) {
+    const words = couloirTsplText(value).split(' ').filter(Boolean);
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const next = current ? current + ' ' + word : word;
+      if (next.length > maxLength && current) {
+        lines.push(current);
+        current = word;
+      } else current = next;
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, maxLines);
+  }
+
+  function makeCouloirTspl(product, widthMm, heightMm, copies = 1) {
+    const width = Math.round(widthMm * 8);
+    const height = Math.round(heightMm * 8);
+    const data = getCouloirLabelData(product);
+    const priceText = 'PRIX : ' + data.price + ' DA / m';
+    const maxNameChars = Math.max(10, Math.floor((width - 48) / 32));
+    const nameLines = wrapCouloirTsplText(product.name, maxNameChars, 2);
+    const commands = [
+      `SIZE ${widthMm} mm,${heightMm} mm`,
+      'GAP 2 mm,0 mm',
+      'DIRECTION 1',
+      'CODEPAGE 850',
+      'CLS',
+    ];
+    const centerText = (text, y, font, charWidth) => {
+      const x = Math.max(12, Math.round((width - couloirTsplText(text).length * charWidth) / 2));
+      commands.push(`TEXT ${x},${y}," ${font} ".trim(),0,1,1,"${couloirTsplText(text)}"`.replace(/" (\\d) "/, '"$1"'));
+    };
+    centerText('Africha Shop Hamiz', Math.max(12, Math.round(height * 0.07)), '2', 16);
+    let nameY = Math.round(height * 0.20);
+    nameLines.forEach(line => {
+      centerText(line, nameY, '4', 32);
+      nameY += 54;
+    });
+    commands.push(`TEXT 24,${Math.round(height * 0.53)},"2",0,1,1,"LARGEUR : ${couloirTsplText(data.width)} mm"`);
+    const priceFont = priceText.length > Math.floor((width - 24) / 32) ? '3' : '4';
+    const priceCharWidth = priceFont === '4' ? 32 : 24;
+    const priceX = Math.max(12, Math.round((width - couloirTsplText(priceText).length * priceCharWidth) / 2));
+    commands.push(`TEXT ${priceX},${Math.round(height * 0.68)},"${priceFont}",0,1,1,"${couloirTsplText(priceText)}"`);
+    const footer = 'FB/ INSTA : AFRICHA SHOP';
+    const footerX = Math.max(12, Math.round((width - footer.length * 16) / 2));
+    commands.push(`TEXT ${footerX},${height - 48},"2",0,1,1,"${footer}"`);
+    commands.push(`PRINT ${copies},1`);
+    return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
+  }
+
+  async function sendCouloirToPrinter(characteristic, bytes) {
+    const chunkSize = 20;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const chunk = bytes.slice(offset, offset + chunkSize);
+      if (characteristic.properties.write && characteristic.writeValueWithResponse) {
+        await characteristic.writeValueWithResponse(chunk);
+      } else if (characteristic.properties.writeWithoutResponse && characteristic.writeValueWithoutResponse) {
+        await characteristic.writeValueWithoutResponse(chunk);
+        await new Promise(resolve => setTimeout(resolve, 35));
+      } else throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
+    }
+  }
+
+  async function connectCouloirPrinter() {
+    if (!navigator.bluetooth) {
+      showToast('Web Bluetooth indisponible. Ouvrez le site HTTPS avec Chrome sur Android.');
+      return;
+    }
+    setCouloirPrinterBusy(true);
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: '4B-2044PA' }],
+        optionalServices: ['0000fff0-0000-1000-8000-00805f9b34fb'],
+      });
+      couloirPrinterDeviceRef.current = device;
+      device.addEventListener('gattserverdisconnected', () => {
+        couloirPrinterCharacteristicRef.current = null;
+        setCouloirPrinterConnected(false);
+        showToast('Imprimante Bluetooth déconnectée.');
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService('0000fff0-0000-1000-8000-00805f9b34fb');
+      const characteristic = await service.getCharacteristic('0000fff2-0000-1000-8000-00805f9b34fb');
+      if (!characteristic.properties.write && !characteristic.properties.writeWithoutResponse) {
+        throw new Error('La caractéristique FFF2 ne permet pas l’écriture.');
+      }
+      couloirPrinterCharacteristicRef.current = characteristic;
+      setCouloirPrinterConnected(true);
+      showToast('Imprimante connectée : ' + (device.name || '4B-2044PA'));
+    } catch (error) {
+      couloirPrinterCharacteristicRef.current = null;
+      setCouloirPrinterConnected(false);
+      showToast('Connexion imprimante impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setCouloirPrinterBusy(false);
+    }
+  }
+
+  async function printCouloirProduct(product, requestedQuantity = 1) {
+    const key = `${product.catalog_source || 'products'}:${product.id}`;
+    const quantity = Math.floor(Number(requestedQuantity));
+    const width = Number(couloirPaperWidth);
+    const height = Number(couloirPaperHeight);
+    if (!couloirPrinterCharacteristicRef.current) {
+      showToast('Connectez d’abord l’imprimante Bluetooth.');
+      return;
+    }
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 20 || height < 20 || width > 200 || height > 200) {
+      showToast('Les dimensions du papier doivent être comprises entre 20 et 200 mm.');
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
+      showToast('Indiquez un nombre d’étiquettes entre 1 et 500.');
+      return;
+    }
+    const data = getCouloirLabelData(product);
+    if (!data.width || !data.price) {
+      showToast('LARGEUR ou PRIX introuvable dans la désignation/DETAIL de : ' + product.name);
+      return;
+    }
+    setCouloirPrintBusyKey(key);
+    try {
+      const bytes = makeCouloirTspl(product, width, height, quantity);
+      await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
+      showToast('Étiquette Prix couloir imprimée : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
+    } catch (error) {
+      showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setCouloirPrintBusyKey('');
+    }
+  }
+
   function addCouloirLine(product, requestedQuantity = 1) {
     if (!product) return;
     const quantity = Math.floor(Number(requestedQuantity));
@@ -7939,11 +8114,18 @@ export default function App() {
                 </div>
                 </div>}{labelTab==='couloir' && <div className="label-tab-content"><div style={{marginTop:30,paddingTop:20,borderTop:'1px solid #dbe3ec'}}>
                   <h2>Prix couloir</h2>
-                  
+                  <div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'end',margin:'10px 0 14px'}}>
+                    <button type="button" style={{...styles.button,background:couloirPrinterConnected?'#176b45':styles.button.background}} onClick={connectCouloirPrinter} disabled={couloirPrinterBusy}>
+                      {couloirPrinterBusy?'Connexion…':couloirPrinterConnected?'Reconnecter imprimante':'Connecter imprimante Bluetooth'}
+                    </button>
+                    <span style={{fontSize:13,fontWeight:700,color:couloirPrinterConnected?'#176b45':'#64748b'}}>{couloirPrinterConnected?'Connectée':'Non connectée'}</span>
+                    <label style={{fontSize:13,fontWeight:600}}>Largeur papier (mm)<input type="number" min="20" max="200" value={couloirPaperWidth} onChange={e=>setCouloirPaperWidth(e.target.value)} style={{...styles.field,width:110,display:'block',marginTop:4}}/></label>
+                    <label style={{fontSize:13,fontWeight:600}}>Hauteur papier (mm)<input type="number" min="20" max="200" value={couloirPaperHeight} onChange={e=>setCouloirPaperHeight(e.target.value)} style={{...styles.field,width:110,display:'block',marginTop:4}}/></label>
+                  </div>
                   <ClearableSearchInput style={{...styles.field,marginTop:4}} value={couloirSearch} onChange={(e)=>setCouloirSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,couloirSearch));if(first)addCouloirLine(first,1);}}} placeholder="Rechercher un produit couloir…"/>
                   {couloirSearch.trim() && <div className="ls-table-wrap ls-force-table" style={{marginTop:10}}><table className="ls-table"><colgroup><col style={{width:'48%'}}/><col style={{width:'32%'}}/><col style={{width:'20%'}}/></colgroup><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Quantité</th><th style={styles.th}>Action</th></tr></thead><tbody>
                     {/* Prix couloir search table: Désignation, Quantité, Action */}
-                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} onClick={()=>addCouloirLine(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>Ajouter</button></td></tr>)}
+                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} disabled={couloirPrintBusyKey===`${p.catalog_source}:${p.id}`} onClick={()=>printCouloirProduct(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>{couloirPrintBusyKey===`${p.catalog_source}:${p.id}`?'Impression…':'Imprimer'}</button></td></tr>)}
                     {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
                   </tbody></table></div>}
                   {couloirLines.length>0 && <div className="ls-table-wrap" style={{marginTop:14}}><table className="ls-table"><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>LARGEUR</th><th style={styles.th}>PRIX</th><th style={styles.th}>Nombre</th><th style={styles.th}>Action</th></tr></thead><tbody>
