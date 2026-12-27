@@ -3411,9 +3411,9 @@ export default function App() {
 
     const encoder = new TextEncoder();
     const header = encoder.encode(
-      `SIZE ${widthMm} mm,${heightMm} mm\\r\\nGAP 2 mm,0 mm\\r\\nDIRECTION 1\\r\\nCLS\\r\\nBITMAP 0,0,${rowBytes},${height},0,`
+      `SIZE ${widthMm} mm,${heightMm} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,${rowBytes},${height},0,`
     );
-    const footer = encoder.encode(`\\r\\nPRINT ${copies},1\\r\\n`);
+    const footer = encoder.encode(`\r\nPRINT ${copies},1\r\n`);
     const output = new Uint8Array(header.length + bitmap.length + footer.length);
     output.set(header, 0);
     output.set(bitmap, header.length);
@@ -3492,6 +3492,7 @@ export default function App() {
       return;
     }
     setCouloirPrintBusyKey(key);
+    showToast('Préparation de l’étiquette Prix couloir…');
     try {
       const bytes = makeCouloirTspl(product, width, height, quantity);
       await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
