@@ -3331,10 +3331,10 @@ export default function App() {
   function couloirTsplText(value) {
     return String(value || '')
       .normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '')
-      .replace(/[^\\x20-\\x7E]/g, ' ')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7E]/g, ' ')
       .replace(/"/g, "'")
-      .replace(/\\s+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -3369,7 +3369,7 @@ export default function App() {
     ];
     const centerText = (text, y, font, charWidth) => {
       const x = Math.max(12, Math.round((width - couloirTsplText(text).length * charWidth) / 2));
-      commands.push(`TEXT ${x},${y}," ${font} ".trim(),0,1,1,"${couloirTsplText(text)}"`.replace(/" (\\d) "/, '"$1"'));
+      commands.push(`TEXT ${x},${y},"${font}",0,1,1,"${couloirTsplText(text)}"`);
     };
     centerText('Africha Shop Hamiz', Math.max(12, Math.round(height * 0.07)), '2', 16);
     let nameY = Math.round(height * 0.20);
@@ -3386,7 +3386,7 @@ export default function App() {
     const footerX = Math.max(12, Math.round((width - footer.length * 16) / 2));
     commands.push(`TEXT ${footerX},${height - 48},"2",0,1,1,"${footer}"`);
     commands.push(`PRINT ${copies},1`);
-    return new TextEncoder().encode(commands.join('\\r\\n') + '\\r\\n');
+    return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
