@@ -3422,15 +3422,36 @@ export default function App() {
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
-    const chunkSize = 20;
+    // The P441B accepts the Inventaire-style BLE write characteristic.
+    // Prefer write-without-response for raster data to avoid waiting for an
+    // acknowledgement on every tiny packet; keep packets conservative for BLE MTU.
+    const canWriteWithoutResponse =
+      characteristic.properties.writeWithoutResponse &&
+      typeof characteristic.writeValueWithoutResponse === 'function';
+    const canWriteWithResponse =
+      characteristic.properties.write &&
+      typeof characteristic.writeValueWithResponse === 'function';
+    if (!canWriteWithoutResponse && !canWriteWithResponse) {
+      throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
+    }
+
+    const chunkSize = canWriteWithoutResponse ? 180 : 20;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.slice(offset, offset + chunkSize);
-      if (characteristic.properties.write && characteristic.writeValueWithResponse) {
+      if (canWriteWithoutResponse) {
+        try {
+          await characteristic.writeValueWithoutResponse(chunk);
+        } catch (error) {
+          // Some BLE stacks keep the default 20-byte ATT payload.
+          if (chunk.byteLength <= 20 || !canWriteWithResponse) throw error;
+          for (let inner = 0; inner < chunk.byteLength; inner += 20) {
+            await characteristic.writeValueWithResponse(chunk.slice(inner, inner + 20));
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 8));
+      } else {
         await characteristic.writeValueWithResponse(chunk);
-      } else if (characteristic.properties.writeWithoutResponse && characteristic.writeValueWithoutResponse) {
-        await characteristic.writeValueWithoutResponse(chunk);
-        await new Promise(resolve => setTimeout(resolve, 35));
-      } else throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
+      }
     }
   }
 
@@ -3492,11 +3513,11 @@ export default function App() {
       return;
     }
     setCouloirPrintBusyKey(key);
-    showToast('Préparation de l’étiquette Prix couloir…');
+    showToast('Préparation et envoi Bluetooth de l’étiquette…');
     try {
       const bytes = makeCouloirTspl(product, width, height, quantity);
       await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
-      showToast('Étiquette Prix couloir imprimée : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
+      showToast('Données envoyées à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
     } catch (error) {
       showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
     } finally {
