@@ -847,8 +847,6 @@ export default function App() {
   const [couloirPrintBusyKey, setCouloirPrintBusyKey] = useState('');
   const couloirPrinterDeviceRef = useRef(null);
   const couloirPrinterCharacteristicRef = useRef(null);
-  // Serialize every BLE print job: the printer accepts only one GATT operation at a time.
-  const couloirPrintQueueRef = useRef(Promise.resolve());
 
   useEffect(() => {
     try {
@@ -3331,135 +3329,79 @@ export default function App() {
   }
 
   function couloirTsplText(value) {
-    return String(value || '').replace(/\\s+/g, ' ').trim();
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/"/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function wrapCouloirTsplText(value, maxLength, maxLines = 2) {
+    const words = couloirTsplText(value).split(' ').filter(Boolean);
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const next = current ? current + ' ' + word : word;
+      if (next.length > maxLength && current) {
+        lines.push(current);
+        current = word;
+      } else current = next;
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, maxLines);
   }
 
   function makeCouloirTspl(product, widthMm, heightMm, copies = 1) {
-    // Render the same Helvetica styles and point sizes as the existing Prix couloir PDF.
-    // Raster output preserves bold/italic, which the printer's built-in bitmap fonts cannot.
-    const dpiScale = 203 / 25.4;
-    const width = Math.round(widthMm * dpiScale);
-    const height = Math.round(heightMm * dpiScale);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Impossible de préparer le texte pour l’imprimante.');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#000';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-
-    const mm = value => value * dpiScale;
+    const width = Math.round(widthMm * 8);
+    const height = Math.round(heightMm * 8);
     const data = getCouloirLabelData(product);
-    const center = width / 2;
-
-    // Boutique: Helvetica normal, 12 pt (same as the PDF).
-    ctx.font = 'normal 12pt Helvetica, Arial, sans-serif';
-    ctx.fillText('Africha Shop Hamiz', center, mm(5.2), width - mm(4));
-
-    // Product designation: Helvetica bold, 25 pt, maximum two lines (same as the PDF).
-    ctx.font = 'bold 25pt Helvetica, Arial, sans-serif';
-    const nameLines = [];
-    const words = couloirTsplText(product.name).split(' ').filter(Boolean);
-    let line = '';
-    for (const word of words) {
-      const candidate = line ? line + ' ' + word : word;
-      if (line && ctx.measureText(candidate).width > width - mm(12)) {
-        nameLines.push(line);
-        line = word;
-      } else line = candidate;
-    }
-    if (line) nameLines.push(line);
-    const visibleNameLines = nameLines.slice(0, 2);
-    const nameStartY = visibleNameLines.length > 1 ? mm(15) : mm(19);
-    visibleNameLines.forEach((value, index) => {
-      ctx.fillText(value, center, nameStartY + index * mm(8.5), width - mm(10));
-    });
-
-    // Width: Helvetica normal, 14 pt (same as the PDF).
-    ctx.font = 'normal 14pt Helvetica, Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('LARGEUR : ' + data.width + ' mm', mm(8), mm(34), width - mm(12));
-
-    // Price: Helvetica bold italic, starts at 60 pt and shrinks only if needed,
-    // using the same 92 mm maximum width as the original PDF.
     const priceText = 'PRIX : ' + data.price + ' DA / m';
-    let priceFontSize = 60;
-    ctx.textAlign = 'center';
-    while (priceFontSize > 30) {
-      ctx.font = 'italic bold ' + priceFontSize + 'pt Helvetica, Arial, sans-serif';
-      if (ctx.measureText(priceText).width <= mm(92)) break;
-      priceFontSize -= 1;
-    }
-    ctx.font = 'italic bold ' + priceFontSize + 'pt Helvetica, Arial, sans-serif';
-    ctx.fillText(priceText, center, mm(49), width - mm(8));
-
-    // Social footer: Helvetica normal, 12 pt (same as the PDF).
-    ctx.font = 'normal 12pt Helvetica, Arial, sans-serif';
-    ctx.fillText('FB/ INSTA : AFRICHA SHOP', center, mm(58), width - mm(4));
-
-    const image = ctx.getImageData(0, 0, width, height).data;
-    const rowBytes = Math.ceil(width / 8);
-    const bitmap = new Uint8Array(rowBytes * height);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const offset = (y * width + x) * 4;
-        const luminance = image[offset] * 0.299 + image[offset + 1] * 0.587 + image[offset + 2] * 0.114;
-        if (luminance < 160) bitmap[y * rowBytes + Math.floor(x / 8)] |= (0x80 >> (x % 8));
-      }
-    }
-
-    const encoder = new TextEncoder();
-    const header = encoder.encode(
-      `SIZE ${widthMm} mm,${heightMm} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,${rowBytes},${height},0,`
-    );
-    const footer = encoder.encode(`\r\nPRINT ${copies},1\r\n`);
-    const output = new Uint8Array(header.length + bitmap.length + footer.length);
-    output.set(header, 0);
-    output.set(bitmap, header.length);
-    output.set(footer, header.length + bitmap.length);
-    return output;
+    const maxNameChars = Math.max(10, Math.floor((width - 48) / 32));
+    const nameLines = wrapCouloirTsplText(product.name, maxNameChars, 2);
+    const commands = [
+      `SIZE ${widthMm} mm,${heightMm} mm`,
+      'GAP 2 mm,0 mm',
+      'DIRECTION 1',
+      'CODEPAGE 850',
+      'CLS',
+    ];
+    const centerText = (text, y, font, charWidth) => {
+      const x = Math.max(12, Math.round((width - couloirTsplText(text).length * charWidth) / 2));
+      commands.push(`TEXT ${x},${y},"${font}",0,1,1,"${couloirTsplText(text)}"`);
+    };
+    centerText('Africha Shop Hamiz', Math.max(12, Math.round(height * 0.07)), '2', 16);
+    let nameY = Math.round(height * 0.20);
+    nameLines.forEach(line => {
+      centerText(line, nameY, '4', 32);
+      nameY += 54;
+    });
+    commands.push(`TEXT 24,${Math.round(height * 0.53)},"2",0,1,1,"LARGEUR : ${couloirTsplText(data.width)} mm"`);
+    const priceFont = priceText.length > Math.floor((width - 24) / 32) ? '3' : '4';
+    const priceCharWidth = priceFont === '4' ? 32 : 24;
+    const priceX = Math.max(12, Math.round((width - couloirTsplText(priceText).length * priceCharWidth) / 2));
+    commands.push(`TEXT ${priceX},${Math.round(height * 0.68)},"${priceFont}",0,1,1,"${couloirTsplText(priceText)}"`);
+    const footer = 'FB/ INSTA : AFRICHA SHOP';
+    const footerX = Math.max(12, Math.round((width - footer.length * 16) / 2));
+    commands.push(`TEXT ${footerX},${height - 48},"2",0,1,1,"${footer}"`);
+    commands.push(`PRINT ${copies},1`);
+    return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
-    // Match the proven Inventaire BLE protocol: ATT-safe 20-byte packets.
-    // Acknowledged writes ensure the raster reaches the printer before PRINT.
-    const canWriteWithResponse =
-      characteristic.properties.write &&
-      typeof characteristic.writeValueWithResponse === 'function';
-    const canWriteWithoutResponse =
-      characteristic.properties.writeWithoutResponse &&
-      typeof characteristic.writeValueWithoutResponse === 'function';
-    if (!canWriteWithResponse && !canWriteWithoutResponse) {
-      throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
-    }
-
     const chunkSize = 20;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.slice(offset, offset + chunkSize);
-      if (canWriteWithResponse) {
-        let timeoutId;
-        try {
-          await Promise.race([
-            characteristic.writeValueWithResponse(chunk),
-            new Promise((_, reject) => {
-              timeoutId = window.setTimeout(
-                () => reject(new Error('Délai Bluetooth dépassé. Déconnectez puis reconnectez l’imprimante.')),
-                12000
-              );
-            }),
-          ]);
-        } finally {
-          if (timeoutId) window.clearTimeout(timeoutId);
-        }
-      } else {
+      if (characteristic.properties.write && characteristic.writeValueWithResponse) {
+        await characteristic.writeValueWithResponse(chunk);
+      } else if (characteristic.properties.writeWithoutResponse && characteristic.writeValueWithoutResponse) {
         await characteristic.writeValueWithoutResponse(chunk);
-        await new Promise(resolve => window.setTimeout(resolve, 8));
-      }
+        await new Promise(resolve => setTimeout(resolve, 35));
+      } else throw new Error('Le canal Bluetooth ne permet pas l’écriture TSPL.');
     }
   }
+
   async function connectCouloirPrinter() {
     if (!navigator.bluetooth) {
       showToast('Web Bluetooth indisponible. Ouvrez le site HTTPS avec Chrome sur Android.');
@@ -3517,30 +3459,16 @@ export default function App() {
       showToast('LARGEUR ou PRIX introuvable dans la désignation/DETAIL de : ' + product.name);
       return;
     }
-
-    // Capture the current settings and printer, then append this job to one shared FIFO.
-    const characteristic = couloirPrinterCharacteristicRef.current;
-    const job = async () => {
-      setCouloirPrintBusyKey(key);
-      showToast('Impression en cours : ' + product.name);
-      try {
-        if (!characteristic || !characteristic.service?.device?.gatt?.connected ||
-            characteristic !== couloirPrinterCharacteristicRef.current) {
-          throw new Error('Connexion Bluetooth interrompue. Reconnectez l’imprimante.');
-        }
-        const bytes = makeCouloirTspl(product, width, height, quantity);
-        await sendCouloirToPrinter(characteristic, bytes);
-        showToast('Données transmises à l’imprimante : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
-      } catch (error) {
-        showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
-      } finally {
-        setCouloirPrintBusyKey('');
-      }
-    };
-
-    const queuedJob = couloirPrintQueueRef.current.catch(() => {}).then(job);
-    couloirPrintQueueRef.current = queuedJob.catch(() => {});
-    await queuedJob;
+    setCouloirPrintBusyKey(key);
+    try {
+      const bytes = makeCouloirTspl(product, width, height, quantity);
+      await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
+      showToast('Étiquette Prix couloir imprimée : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
+    } catch (error) {
+      showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setCouloirPrintBusyKey('');
+    }
   }
 
   function addCouloirLine(product, requestedQuantity = 1) {
@@ -8197,7 +8125,7 @@ export default function App() {
                   <ClearableSearchInput style={{...styles.field,marginTop:4}} value={couloirSearch} onChange={(e)=>setCouloirSearch(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter'){e.preventDefault();const first=catalogProducts.find(p=>productMatchesSearch(p,couloirSearch));if(first)addCouloirLine(first,1);}}} placeholder="Rechercher un produit couloir…"/>
                   {couloirSearch.trim() && <div className="ls-table-wrap ls-force-table" style={{marginTop:10}}><table className="ls-table"><colgroup><col style={{width:'48%'}}/><col style={{width:'32%'}}/><col style={{width:'20%'}}/></colgroup><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>Quantité</th><th style={styles.th}>Action</th></tr></thead><tbody>
                     {/* Prix couloir search table: Désignation, Quantité, Action */}
-                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} disabled={couloirPrintBusyKey===`${p.catalog_source || 'products'}:${p.id}`} onClick={()=>printCouloirProduct(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>{couloirPrintBusyKey===`${p.catalog_source || 'products'}:${p.id}`?'Impression…':'Imprimer'}</button></td></tr>)}
+                  {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).slice(0,30).map(p=><tr key={`${p.catalog_source}:${p.id}`}><td style={styles.td}><strong>{p.name}{p.catalog_source==='tapis_products'?<small style={{marginInlineStart:7,color:'#64748b'}}>Tapis</small>:null}</strong></td><td style={styles.td}><div className="label-qty-control"><input type="number" min="1" max="500" step="1" aria-label={`Quantité à ajouter pour ${p.name}`} style={{...styles.field,width:90}} value={couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? '1'} onChange={e=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:e.target.value}))}/><button type="button" className="label-qty-plus" aria-label={`Augmenter la quantité pour ${p.name}`} onClick={()=>setCouloirAddQuantities(current=>({...current,[`${p.catalog_source}:${p.id}`]:String(Math.min(500,Math.max(1,Number(current[`${p.catalog_source}:${p.id}`]||1))+1))}))}>+</button></div></td><td style={styles.td}><button type="button" style={styles.button} disabled={couloirPrintBusyKey===`${p.catalog_source}:${p.id}`} onClick={()=>printCouloirProduct(p,couloirAddQuantities[`${p.catalog_source}:${p.id}`] ?? 1)}>{couloirPrintBusyKey===`${p.catalog_source}:${p.id}`?'Impression…':'Imprimer'}</button></td></tr>)}
                     {catalogProducts.filter(p=>productMatchesSearch(p,couloirSearch)).length===0 && <tr><td style={styles.td} colSpan={3}>Aucun produit trouvé.</td></tr>}
                   </tbody></table></div>}
                   {couloirLines.length>0 && <div className="ls-table-wrap" style={{marginTop:14}}><table className="ls-table"><thead><tr><th style={styles.th}>Désignation</th><th style={styles.th}>LARGEUR</th><th style={styles.th}>PRIX</th><th style={styles.th}>Nombre</th><th style={styles.th}>Action</th></tr></thead><tbody>
