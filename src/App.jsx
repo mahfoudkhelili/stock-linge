@@ -3422,9 +3422,8 @@ export default function App() {
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
-    // Match the proven P441B Inventaire BLE transport: ATT-safe 20-byte packets.
-    // Prefer acknowledged writes so the phone does not report completion while
-    // large raster chunks are silently dropped by the printer's BLE buffer.
+    // Match the proven Inventaire BLE protocol: ATT-safe 20-byte packets.
+    // Acknowledged writes ensure the raster reaches the printer before PRINT.
     const canWriteWithResponse =
       characteristic.properties.write &&
       typeof characteristic.writeValueWithResponse === 'function';
@@ -3439,14 +3438,26 @@ export default function App() {
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.slice(offset, offset + chunkSize);
       if (canWriteWithResponse) {
-        await characteristic.writeValueWithResponse(chunk);
+        let timeoutId;
+        try {
+          await Promise.race([
+            characteristic.writeValueWithResponse(chunk),
+            new Promise((_, reject) => {
+              timeoutId = window.setTimeout(
+                () => reject(new Error('Délai Bluetooth dépassé. Déconnectez puis reconnectez l’imprimante.')),
+                12000
+              );
+            }),
+          ]);
+        } finally {
+          if (timeoutId) window.clearTimeout(timeoutId);
+        }
       } else {
         await characteristic.writeValueWithoutResponse(chunk);
-        await new Promise(resolve => setTimeout(resolve, 35));
+        await new Promise(resolve => window.setTimeout(resolve, 8));
       }
     }
   }
-
   async function connectCouloirPrinter() {
     if (!navigator.bluetooth) {
       showToast('Web Bluetooth indisponible. Ouvrez le site HTTPS avec Chrome sur Android.');
