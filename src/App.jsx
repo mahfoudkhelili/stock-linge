@@ -3331,96 +3331,64 @@ export default function App() {
   }
 
   function couloirTsplText(value) {
-    return String(value || '').replace(/\s+/g, ' ').trim();
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/"/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function wrapCouloirTsplText(value, maxLength, maxLines = 2) {
+    const words = couloirTsplText(value).split(' ').filter(Boolean);
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const next = current ? current + ' ' + word : word;
+      if (next.length > maxLength && current) {
+        lines.push(current);
+        current = word;
+      } else current = next;
+    }
+    if (current) lines.push(current);
+    return lines.slice(0, maxLines);
   }
 
   function makeCouloirTspl(product, widthMm, heightMm, copies = 1) {
-    // Render the same Helvetica styles and point sizes as the existing Prix couloir PDF.
-    // Raster output preserves bold/italic, which the printer's built-in bitmap fonts cannot.
-    const dpiScale = 203 / 25.4;
-    const width = Math.round(widthMm * dpiScale);
-    const height = Math.round(heightMm * dpiScale);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Impossible de préparer le texte pour l’imprimante.');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#000';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-
-    const mm = value => value * dpiScale;
+    const width = Math.round(widthMm * 8);
+    const height = Math.round(heightMm * 8);
     const data = getCouloirLabelData(product);
-    const center = width / 2;
-
-    // Boutique: Helvetica normal, 12 pt (same as the PDF).
-    ctx.font = 'normal 12pt Helvetica, Arial, sans-serif';
-    ctx.fillText('Africha Shop Hamiz', center, mm(5.2), width - mm(4));
-
-    // Product designation: Helvetica bold, 25 pt, maximum two lines (same as the PDF).
-    ctx.font = 'bold 25pt Helvetica, Arial, sans-serif';
-    const nameLines = [];
-    const words = couloirTsplText(product.name).split(' ').filter(Boolean);
-    let line = '';
-    for (const word of words) {
-      const candidate = line ? line + ' ' + word : word;
-      if (line && ctx.measureText(candidate).width > width - mm(12)) {
-        nameLines.push(line);
-        line = word;
-      } else line = candidate;
-    }
-    if (line) nameLines.push(line);
-    const visibleNameLines = nameLines.slice(0, 2);
-    const nameStartY = visibleNameLines.length > 1 ? mm(15) : mm(19);
-    visibleNameLines.forEach((value, index) => {
-      ctx.fillText(value, center, nameStartY + index * mm(8.5), width - mm(10));
-    });
-
-    // Width: Helvetica normal, 14 pt (same as the PDF).
-    ctx.font = 'normal 14pt Helvetica, Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('LARGEUR : ' + data.width + ' mm', mm(8), mm(34), width - mm(12));
-
-    // Price: Helvetica bold italic, starts at 60 pt and shrinks only if needed,
-    // using the same 92 mm maximum width as the original PDF.
     const priceText = 'PRIX : ' + data.price + ' DA / m';
-    let priceFontSize = 60;
-    ctx.textAlign = 'center';
-    while (priceFontSize > 30) {
-      ctx.font = 'italic bold ' + priceFontSize + 'pt Helvetica, Arial, sans-serif';
-      if (ctx.measureText(priceText).width <= mm(92)) break;
-      priceFontSize -= 1;
-    }
-    ctx.font = 'italic bold ' + priceFontSize + 'pt Helvetica, Arial, sans-serif';
-    ctx.fillText(priceText, center, mm(49), width - mm(8));
-
-    // Social footer: Helvetica normal, 12 pt (same as the PDF).
-    ctx.font = 'normal 12pt Helvetica, Arial, sans-serif';
-    ctx.fillText('FB/ INSTA : AFRICHA SHOP', center, mm(58), width - mm(4));
-
-    const image = ctx.getImageData(0, 0, width, height).data;
-    const rowBytes = Math.ceil(width / 8);
-    const bitmap = new Uint8Array(rowBytes * height);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const offset = (y * width + x) * 4;
-        const luminance = image[offset] * 0.299 + image[offset + 1] * 0.587 + image[offset + 2] * 0.114;
-        if (luminance < 160) bitmap[y * rowBytes + Math.floor(x / 8)] |= (0x80 >> (x % 8));
-      }
-    }
-
-    const encoder = new TextEncoder();
-    const header = encoder.encode(
-      `SIZE ${widthMm} mm,${heightMm} mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,${rowBytes},${height},0,`
-    );
-    const footer = encoder.encode(`\r\nPRINT ${copies},1\r\n`);
-    const output = new Uint8Array(header.length + bitmap.length + footer.length);
-    output.set(header, 0);
-    output.set(bitmap, header.length);
-    output.set(footer, header.length + bitmap.length);
-    return output;
+    const maxNameChars = Math.max(10, Math.floor((width - 48) / 32));
+    const nameLines = wrapCouloirTsplText(product.name, maxNameChars, 2);
+    const commands = [
+      `SIZE ${widthMm} mm,${heightMm} mm`,
+      'GAP 2 mm,0 mm',
+      'DIRECTION 1',
+      'CODEPAGE 850',
+      'CLS',
+    ];
+    const centerText = (text, y, font, charWidth) => {
+      const x = Math.max(12, Math.round((width - couloirTsplText(text).length * charWidth) / 2));
+      commands.push(`TEXT ${x},${y},"${font}",0,1,1,"${couloirTsplText(text)}"`);
+    };
+    centerText('Africha Shop Hamiz', Math.max(12, Math.round(height * 0.07)), '2', 16);
+    let nameY = Math.round(height * 0.20);
+    nameLines.forEach(line => {
+      centerText(line, nameY, '4', 32);
+      nameY += 54;
+    });
+    commands.push(`TEXT 24,${Math.round(height * 0.53)},"2",0,1,1,"LARGEUR : ${couloirTsplText(data.width)} mm"`);
+    const priceFont = priceText.length > Math.floor((width - 24) / 32) ? '3' : '4';
+    const priceCharWidth = priceFont === '4' ? 32 : 24;
+    const priceX = Math.max(12, Math.round((width - couloirTsplText(priceText).length * priceCharWidth) / 2));
+    commands.push(`TEXT ${priceX},${Math.round(height * 0.68)},"${priceFont}",0,1,1,"${couloirTsplText(priceText)}"`);
+    const footer = 'FB/ INSTA : AFRICHA SHOP';
+    const footerX = Math.max(12, Math.round((width - footer.length * 16) / 2));
+    commands.push(`TEXT ${footerX},${height - 48},"2",0,1,1,"${footer}"`);
+    commands.push(`PRINT ${copies},1`);
+    return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
   }
 
   async function sendCouloirToPrinter(characteristic, bytes) {
