@@ -25,8 +25,8 @@ const FIELD_ALIASES = {
   code: ['product ref', 'product_ref', 'code', 'reference', 'ref', 'code produit'],
   reference_1: ['reference 1', 'reference_1', 'référence 1', 'ref1', 'ref 1'],
   product_name: ['name', 'designation', 'désignation', 'product name', 'nom', 'libelle', 'libellé'],
-  retail_price: ['retail price', 'retail_price', 'prix detail', 'prix de detail', 'prix détail'],
-  wholesale_price: ['wholesale price', 'wholesale_price', 'prix gros', 'prix de gros'],
+  retail_price: ['retail price', 'retail_price', 'prix detail', 'prix de detail', 'prix détail', 'detail'],
+  wholesale_price: ['wholesale price', 'wholesale_price', 'prix gros', 'prix de gros', 'gros'],
   pmp: ['pmp'],
   current_quantity: ['current quantity', 'current_quantity', 'quantite actuelle', 'quantité actuelle', 'quantity', 'quantite', 'quantité'],
 };
@@ -151,7 +151,7 @@ export default function InventaireSettings({ user }) {
     setFile(nextFile || null); setHeaders([]); setRows([]); setParseError(''); setMessage(''); setSyncPreview(null);
     if (!nextFile) return;
     Papa.parse(nextFile, {
-      header: true, skipEmptyLines: 'greedy', dynamicTyping: false, delimiter: '',
+      header: true, skipEmptyLines: 'greedy', dynamicTyping: false, delimiter: '', encoding: 'windows-1252',
       transformHeader: value => String(value || '').replace(/^\uFEFF/, '').trim(),
       complete: result => {
         const data = (result.data || []).filter(row => Object.values(row || {}).some(value => String(value ?? '').trim() !== ''));
