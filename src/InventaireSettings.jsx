@@ -61,6 +61,8 @@ export default function InventaireSettings({ user }) {
   const [rows, setRows] = useState([]);
   const [mapping, setMapping] = useState({ code: '', reference_1: '', product_name: '', retail_price: '', wholesale_price: '', pmp: '', current_quantity: '' });
   const [parseError, setParseError] = useState('');
+  const [syncPreview, setSyncPreview] = useState(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [catalogueCount, setCatalogueCount] = useState(0);
@@ -99,13 +101,15 @@ export default function InventaireSettings({ user }) {
       current_quantity: mapping.current_quantity ? String(row[mapping.current_quantity] ?? '').trim() : '',
     },
     row_number: index + 2,
-  })).filter(row => row.product_name), [rows, mapping]);
+  })), [rows, mapping]);
   const productRefValidation = useMemo(() => {
     const counts = new Map();
     let missing = 0;
+    let missingNames = 0;
     validRows.forEach(row => {
       const code = String(row.code || '').trim();
       if (!code) missing += 1;
+      if (!String(row.product_name || '').trim()) missingNames += 1;
       const key = String(row.reference_1 || '').trim();
       if (key) counts.set(key, (counts.get(key) || 0) + 1);
     });
@@ -116,6 +120,7 @@ export default function InventaireSettings({ user }) {
     }).map(row => ({ row_number: row.row_number, reference_1: row.reference_1 }));
     return {
       missing,
+      missingNames,
       missingReferences,
       invalidReferences,
       duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([reference]) => reference),
@@ -143,7 +148,7 @@ export default function InventaireSettings({ user }) {
   }, []);
 
   function chooseFile(nextFile) {
-    setFile(nextFile || null); setHeaders([]); setRows([]); setParseError(''); setMessage('');
+    setFile(nextFile || null); setHeaders([]); setRows([]); setParseError(''); setMessage(''); setSyncPreview(null);
     if (!nextFile) return;
     Papa.parse(nextFile, {
       header: true, skipEmptyLines: 'greedy', dynamicTyping: false, delimiter: '',
@@ -164,12 +169,85 @@ export default function InventaireSettings({ user }) {
     });
   }
 
+  async function buildSyncPreview() {
+    if (!file || !validRows.length) {
+      setMessage('Choisissez un fichier CSV valide avant de calculer la prévisualisation.');
+      return;
+    }
+    const requiredFields = ['reference_1', 'code', 'product_name', 'retail_price', 'wholesale_price', 'pmp', 'current_quantity'];
+    const missingFields = requiredFields.filter(field => !mapping[field]);
+    if (missingFields.length) {
+      setMessage('Associez les 7 colonnes obligatoires avant de continuer : ' + missingFields.join(', ') + '.');
+      return;
+    }
+    if (productRefValidation.missingNames || productRefValidation.missing || productRefValidation.duplicates.length ||
+        productRefValidation.missingReferences || productRefValidation.invalidReferences.length) {
+      setMessage('Prévisualisation impossible : corrigez les lignes sans NAME (' + productRefValidation.missingNames +
+        '), sans PRODUCT_REF (' + productRefValidation.missing + '), sans REFERENCE 1 (' + productRefValidation.missingReferences +
+        '), les références non numériques (' + productRefValidation.invalidReferences.length + ') et les doublons (' +
+        productRefValidation.duplicates.length + ').');
+      return;
+    }
+    setPreviewBusy(true);
+    setSyncPreview(null);
+    setMessage('');
+    try {
+      const existingReferences = new Set();
+      const pageSize = 1000;
+      let from = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from('inventaire_catalogue')
+          .select('reference_1')
+          .eq('warehouse_id', 'global')
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        (data || []).forEach(item => {
+          const reference = String(item.reference_1 ?? '').trim();
+          if (reference) existingReferences.add(reference);
+        });
+        if (!data || data.length < pageSize) break;
+        from += pageSize;
+      }
+      const fileReferences = new Set(validRows.map(row => String(row.reference_1).trim()));
+      let toUpdate = 0;
+      let toInsert = 0;
+      fileReferences.forEach(reference => {
+        if (existingReferences.has(reference)) toUpdate += 1;
+        else toInsert += 1;
+      });
+      let toPreserve = 0;
+      existingReferences.forEach(reference => {
+        if (!fileReferences.has(reference)) toPreserve += 1;
+      });
+      const fingerprint = JSON.stringify({ fileName: file?.name, rows: validRows });
+      setSyncPreview({
+        fingerprint,
+        fileRows: validRows.length,
+        existingCount: existingReferences.size,
+        toUpdate,
+        toInsert,
+        toPreserve,
+        deletions: 0,
+      });
+    } catch (error) {
+      setMessage('Impossible de calculer la prévisualisation : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
   async function importCsv() {
     if (!validRows.length) { setMessage('Aucune ligne valide : vérifiez les données du fichier CSV.'); return; }
     const requiredFields = ['reference_1', 'code', 'product_name', 'retail_price', 'wholesale_price', 'pmp', 'current_quantity'];
     const missingFields = requiredFields.filter(field => !mapping[field]);
     if (missingFields.length) {
       setMessage('Associez les 7 colonnes obligatoires du fichier Gemini avant de continuer : ' + missingFields.join(', ') + '.');
+      return;
+    }
+    if (productRefValidation.missingNames) {
+      setMessage('Fichier refusé : ' + productRefValidation.missingNames + ' ligne(s) sans NAME / désignation. Aucune ligne ne sera ignorée silencieusement.');
       return;
     }
     if (productRefValidation.missing) {
@@ -186,7 +264,12 @@ export default function InventaireSettings({ user }) {
           ...productRefValidation.invalidReferences.map(row => row.row_number)].slice(0, 12).join(', ') + '.');
       return;
     }
-    if (!window.confirm('Synchroniser le catalogue central Gemini avec ' + validRows.length + ' lignes du fichier « ' + file.name + ' » ? Les produits ayant une REFERENCE 1 déjà connue seront mis à jour. Les nouvelles REFERENCE 1 seront ajoutées. Les produits absents du fichier seront conservés. Les inventaires en cours, les tickets, « Tous les produits » et les stocks réels ne seront pas modifiés. Continuer ?')) return;
+    const fingerprint = JSON.stringify({ fileName: file?.name, rows: validRows });
+    if (!syncPreview || syncPreview.fingerprint !== fingerprint) {
+      setMessage('Calculez d’abord la prévisualisation de synchronisation, puis confirmez l’import.');
+      return;
+    }
+    if (!window.confirm('Confirmer la synchronisation ?\\n\\nLignes du fichier : ' + syncPreview.fileRows + '\\nProduits existants à mettre à jour : ' + syncPreview.toUpdate + '\\nNouveaux produits à ajouter : ' + syncPreview.toInsert + '\\nProduits absents du fichier conservés : ' + syncPreview.toPreserve + '\\nProduits supprimés : 0\\n\\nAucune suppression ne sera effectuée. Continuer ?')) return;
     setBusy(true); setMessage('');
     try {
       const { data, error } = await supabase.rpc('replace_inventaire_catalogue', {
@@ -202,7 +285,7 @@ export default function InventaireSettings({ user }) {
       if (countError) throw countError;
       setCatalogueCount(refreshedCount ?? catalogueCount);
       setMessage('Synchronisation terminée : ' + data + ' ligne(s) traitée(s) par REFERENCE 1. Les produits existants ont été actualisés, les nouveaux ajoutés et les produits absents du fichier conservés. Total du catalogue : ' + (refreshedCount ?? catalogueCount) + '.');
-      setFile(null); setHeaders([]); setRows([]);
+      setFile(null); setHeaders([]); setRows([]); setSyncPreview(null);
       const input = document.getElementById('inventaire-csv-file'); if (input) input.value = '';
     } catch (error) {
       setMessage('Échec de l’import : ' + (error.message || 'erreur inconnue'));
@@ -498,11 +581,23 @@ export default function InventaireSettings({ user }) {
             <tbody>{previewRows.map((row,index) => <tr key={index}><td>{index+2}</td><td>{mapping.reference_1 ? row[mapping.reference_1] || '—' : '—'}</td><td>{mapping.code ? row[mapping.code] || '—' : '—'}</td><td>{mapping.product_name ? row[mapping.product_name] || '—' : '—'}</td><td>{mapping.retail_price ? row[mapping.retail_price] || '—' : '—'}</td><td>{mapping.wholesale_price ? row[mapping.wholesale_price] || '—' : '—'}</td><td>{mapping.pmp ? row[mapping.pmp] || '—' : '—'}</td><td>{mapping.current_quantity ? row[mapping.current_quantity] || '—' : '—'}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="ls-muted">{validRows.length} ligne(s) · {productRefValidation.missingReferences} sans REFERENCE 1 · {productRefValidation.invalidReferences.length} REFERENCE 1 non numérique · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.duplicates.length} CODE(s) dupliqué(s).</p>
-        <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1.</p>
+        <p className="ls-muted">{validRows.length} ligne(s) · {productRefValidation.missingReferences} sans REFERENCE 1 · {productRefValidation.invalidReferences.length} REFERENCE 1 non numérique · {productRefValidation.missing} sans PRODUCT_REF · {productRefValidation.missingNames} sans NAME · {productRefValidation.duplicates.length} REFERENCE 1 en double.</p>
+        <p className="ls-muted" style={{ fontSize: 12 }}>Les 7 champs Gemini sont conservés : REFERENCE 1, PRODUCT_REF, NAME, RETAIL_PRICE, WHOLESALE_PRICE, PMP et CURRENT_QUANTITY. PRODUCT_REF reste distinct de REFERENCE 1. Aucune ligne incomplète ne sera ignorée automatiquement.</p>
         {parseError && <p style={{ color: '#b45309' }}>{parseError}</p>}
-        <button type="button" style={buttonStyle} disabled={busy || !validRows.length || productRefValidation.missing > 0 || productRefValidation.missingReferences > 0 || productRefValidation.invalidReferences.length > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Import en cours…' : 'Construire / remplacer le catalogue central Gemini'}</button>
-        <p className="ls-muted" style={{ fontSize: 12 }}>Le remplacement met à jour une seule base catalogue centrale utilisée par les six dépôts. Les opérations d’inventaire, les tickets, « Tous les produits » et le stock réel restent séparés.</p>
+        <button type="button" style={secondaryStyle} disabled={previewBusy || busy || !validRows.length || productRefValidation.missingNames > 0 || productRefValidation.missing > 0 || productRefValidation.missingReferences > 0 || productRefValidation.invalidReferences.length > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={buildSyncPreview}>{previewBusy ? 'Analyse du catalogue…' : 'Calculer la prévisualisation de synchronisation'}</button>
+        {syncPreview && syncPreview.fingerprint === JSON.stringify({ fileName: file?.name, rows: validRows }) && <div style={{ marginTop: 12, padding: 14, border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10 }}>
+          <strong>Prévisualisation de synchronisation — sans modification de la base</strong>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(155px,1fr))', gap: 10, marginTop: 12 }}>
+            <div><strong>{syncPreview.fileRows}</strong><div className="ls-muted">Lignes du fichier</div></div>
+            <div><strong>{syncPreview.toUpdate}</strong><div className="ls-muted">Produits existants à mettre à jour</div></div>
+            <div><strong>{syncPreview.toInsert}</strong><div className="ls-muted">Nouveaux produits à ajouter</div></div>
+            <div><strong>{syncPreview.toPreserve}</strong><div className="ls-muted">Produits absents du fichier à conserver</div></div>
+            <div><strong>0</strong><div className="ls-muted">Produits supprimés</div></div>
+          </div>
+          <p className="ls-muted" style={{ marginBottom: 0 }}>Catalogue actuel : {syncPreview.existingCount} références distinctes. Le calcul est en lecture seule ; rien ne sera modifié avant votre confirmation.</p>
+        </div>}
+        <button type="button" style={buttonStyle} disabled={busy || previewBusy || !syncPreview || syncPreview.fingerprint !== JSON.stringify({ fileName: file?.name, rows: validRows }) || !validRows.length || productRefValidation.missingNames > 0 || productRefValidation.missing > 0 || productRefValidation.missingReferences > 0 || productRefValidation.invalidReferences.length > 0 || productRefValidation.duplicates.length > 0 || ['reference_1','code','product_name','retail_price','wholesale_price','pmp','current_quantity'].some(field => !mapping[field])} onClick={importCsv}>{busy ? 'Synchronisation…' : 'Confirmer la synchronisation du catalogue'}</button>
+        <p className="ls-muted" style={{ fontSize: 12 }}>La synchronisation met à jour les références existantes et ajoute les nouvelles. Les produits absents du fichier restent dans le catalogue. Aucune suppression. Les opérations d’inventaire, les tickets, « Tous les produits » et le stock réel restent séparés.</p>
       </div>}
     </details>
 
