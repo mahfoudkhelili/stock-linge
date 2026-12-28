@@ -839,13 +839,18 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               </div>
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}<th style={recordsModal === 'final' ? { width: 86 } : undefined}>Quantité</th><th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th>Action</th></tr></thead>
+                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th>Action</th></tr></thead>
                   <tbody>
                     {visibleRecordsRows.map((row, index) => {
                       return <tr key={row.id || index}>
                         <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
                         {recordsModal === 'final' && <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{row.wholesale_price ?? '—'}</td>}
-                        <td style={{ padding: '8px 6px', width: 86, maxWidth: 86, textAlign: 'right', whiteSpace: 'nowrap' }}>{row.quantity ?? '—'}</td>
+                        {recordsModal === 'final' && <td style={{ padding: '6px 4px', width: 86, maxWidth: 86, textAlign: 'right' }}>
+                          {isAdmin ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
+                            <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? (row.quantity ?? '')} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 0, width: 76, padding: '6px 4px', textAlign: 'right' }} aria-label={'Modifier quantité finale ' + row.product_name} />
+                            <button type="button" style={{ ...secondaryStyle, padding: '5px 4px', fontSize: 11 }} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
+                          </div> : (row.quantity ?? '—')}
+                        </td>
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
                         <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>
                       </tr>;
