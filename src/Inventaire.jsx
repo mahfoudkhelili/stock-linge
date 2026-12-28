@@ -196,6 +196,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [recordsRows, setRecordsRows] = useState([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState('');
+  const [recordsSearch, setRecordsSearch] = useState('');
+  const [recordsPageSize, setRecordsPageSize] = useState(20);
+  const [recordsPage, setRecordsPage] = useState(1);
   const [scanInput, setScanInput] = useState('');
   const [scanMessage, setScanMessage] = useState('');
   const [scanCandidates, setScanCandidates] = useState([]);
@@ -343,6 +346,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     if (!warehouse || (stage === 'final' && !isAdmin)) return;
     setRecordsModal(stage);
     setRecordsRows([]);
+    setRecordsSearch('');
+    setRecordsPage(1);
     setRecordsError('');
     setRecordsLoading(true);
     const tableName = stage === 'ticket' ? ticketTable : finalTable;
@@ -503,10 +508,29 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
-  function matchScannedReference(rawValue) {
+  async function matchScannedReference(rawValue) {
     if (!isAdmin) return;
     const reference = String(rawValue || '').trim();
     if (!reference) return;
+    const { data: printedTicket, error: ticketLookupError } = await supabase
+      .from(ticketTable)
+      .select('id,reference_1,printed_at')
+      .eq('reference_1', reference)
+      .not('printed_at', 'is', null)
+      .limit(1)
+      .maybeSingle();
+    if (ticketLookupError) {
+      setSelectedFinalProduct(null);
+      setScanCandidates([]);
+      setScanMessage('Vérification du ticket impossible : ' + ticketLookupError.message);
+      return;
+    }
+    if (!printedTicket) {
+      setSelectedFinalProduct(null);
+      setScanCandidates([]);
+      setScanMessage('Refusé : ce ticket n’a pas été imprimé dans le dépôt sélectionné (' + (WAREHOUSES.find(item => item.id === warehouse)?.label || warehouse) + ').');
+      return;
+    }
     const matches = products.filter((product) => String(product.reference_1 || '').trim() === reference);
     if (!matches.length) {
       setSelectedFinalProduct(null);
@@ -547,6 +571,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       product_name: product.name,
       quantity: enteredQuantity,
       pmp: product.pmp === '' || product.pmp == null ? null : String(product.pmp),
+      wholesale_price: product.wholesale_price === '' || product.wholesale_price == null ? null : String(product.wholesale_price),
       created_by: user?.id || null,
       created_by_name: user?.profile?.full_name || user?.email || null,
     });
@@ -581,32 +606,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       showMessage('تم حذف السجل من ' + label + ' فقط.', 'success');
     } catch (error) {
       setRecordsError('Suppression impossible : ' + (error?.message || 'erreur inconnue'));
-    } finally {
-      setRowBusyId('');
-    }
-  }
-
-  async function updateTicketRecordQuantity(row) {
-    if (!isAdmin || !row?.id || !warehouse) return;
-    const raw = String(ticketQuantityEdits[row.id] ?? '').trim();
-    let nextQuantity = null;
-    if (raw !== '') {
-      nextQuantity = Number(raw);
-      if (!Number.isFinite(nextQuantity) || nextQuantity <= 0) {
-        setRecordsError('La quantité doit être vide ou un nombre supérieur à zéro.');
-        return;
-      }
-    }
-    setRowBusyId(row.id);
-    setRecordsError('');
-    try {
-      const { error } = await supabase.from(ticketTable).update({ quantity: nextQuantity }).eq('id', row.id);
-      if (error) throw error;
-      setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
-      setTicketQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
-      showMessage('Quantité du ticket mise à jour.', 'success');
-    } catch (error) {
-      setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
     } finally {
       setRowBusyId('');
     }
@@ -663,6 +662,13 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     color: '#102b46',
     font: 'inherit',
   };
+  const filteredRecordsRows = recordsRows.filter(row => {
+    const q = recordsSearch.trim().toLocaleLowerCase('fr');
+    if (!q) return true;
+    return [row.product_name, row.reference_1, row.product_ref].some(value => String(value || '').toLocaleLowerCase('fr').includes(q));
+  });
+  const recordsPageCount = Math.max(1, Math.ceil(filteredRecordsRows.length / recordsPageSize));
+  const visibleRecordsRows = filteredRecordsRows.slice((recordsPage - 1) * recordsPageSize, recordsPage * recordsPageSize);
   const sectionStyle = {
     background: 'var(--ls-card, #fff)',
     border: '1px solid var(--ls-border, #e2e8f0)',
@@ -822,37 +828,41 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {recordsError && <p role="alert" style={{ color: '#b42318', fontWeight: 600 }}>{recordsError}</p>}
             {!recordsLoading && !recordsError && recordsRows.length === 0 && <p style={{ color: '#64748b', textAlign: 'center', padding: 24 }}>Aucune donnée enregistrée pour ce dépôt.</p>}
             {!recordsLoading && !recordsError && recordsRows.length > 0 && (
+              <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 12px' }}>
+                <input value={recordsSearch} onChange={event => { setRecordsSearch(event.target.value); setRecordsPage(1); }} placeholder="Rechercher par nom ou scanner la REFERENCE 1 / CODE…" style={{ ...fieldStyle, flex: '1 1 260px' }} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 13 }}>Afficher
+                  <select value={recordsPageSize} onChange={event => { setRecordsPageSize(Number(event.target.value)); setRecordsPage(1); }} style={{ ...fieldStyle, width: 88, padding: '8px 9px' }}>
+                    <option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
+                  </select> lignes
+                </label>
+              </div>
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th><th className="inv-mobile-hide">REFERENCE 1</th><th className="inv-mobile-hide">CODE</th>{recordsModal === 'final' && <th>PMP</th>}<th>Quantité</th><th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th className="inv-mobile-hide">{recordsModal === 'ticket' ? 'Date d’impression' : 'Date de saisie'}</th>{isAdmin && <th>Action</th>}</tr></thead>
+                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}<th style={recordsModal === 'final' ? { width: 86 } : undefined}>Quantité</th><th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th>Action</th></tr></thead>
                   <tbody>
-                    {recordsRows.map((row, index) => {
-                      const dateValue = recordsModal === 'ticket' ? (row.printed_at || row.created_at) : (row.scanned_at || row.created_at);
-                      const dateLabel = dateValue ? new Date(dateValue).toLocaleString('fr-FR') : '—';
+                    {visibleRecordsRows.map((row, index) => {
                       return <tr key={row.id || index}>
                         <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
-                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.reference_1 || '—'}</td>
-                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{row.product_ref || '—'}</td>
-                        {recordsModal === 'final' && <td style={{ padding: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>{row.pmp ?? '—'}</td>}
-                        <td style={{ padding: 10, textAlign: isAdmin ? 'left' : 'right' }}>
-                          {isAdmin && recordsModal === 'ticket' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <input type="number" min="0.001" step="any" value={ticketQuantityEdits[row.id] ?? (row.quantity ?? '')} placeholder="Vide" onChange={event => setTicketQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité ' + row.product_name} />
-                            <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(ticketQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateTicketRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : isAdmin && recordsModal === 'final' ? <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? (row.quantity ?? '')} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 90, maxWidth: 120, padding: '7px 8px' }} aria-label={'Modifier quantité finale ' + row.product_name} />
-                            <button type="button" style={secondaryStyle} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : (row.quantity ?? '—')}
-                        </td>
+                        {recordsModal === 'final' && <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{row.wholesale_price ?? '—'}</td>}
+                        <td style={{ padding: '8px 6px', width: 86, maxWidth: 86, textAlign: 'right', whiteSpace: 'nowrap' }}>{row.quantity ?? '—'}</td>
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
-                        <td className="inv-mobile-hide" style={{ padding: 10, whiteSpace: 'nowrap' }}>{dateLabel}</td>
-                        {isAdmin && <td style={{ padding: 10 }}><button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button></td>}
+                        <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>
                       </tr>;
                     })}
                   </tbody>
                 </table>
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+                <span style={{ color: '#64748b', fontSize: 12 }}>{filteredRecordsRows.length} résultat(s) · Page {Math.min(recordsPage, recordsPageCount)} / {recordsPageCount}</span>
+                <div style={{ display: 'flex', gap: 7 }}>
+                  <button type="button" style={secondaryStyle} disabled={recordsPage <= 1} onClick={() => setRecordsPage(page => Math.max(1, page - 1))}>Précédent</button>
+                  <button type="button" style={secondaryStyle} disabled={recordsPage >= recordsPageCount} onClick={() => setRecordsPage(page => Math.min(recordsPageCount, page + 1))}>Suivant</button>
+                </div>
+              </div>
+              </>
             )}
-            {recordsModal === 'final' && <p style={{ color: '#64748b', fontSize: 12, marginBottom: 0, marginTop: 10 }}>Le fichier Excel respecte le modèle : Article, Référence*, Quantité*, Prix (PMP).</p>}
+            {recordsModal === 'final' && <p style={{ color: '#64748b', fontSize: 12, marginBottom: 0, marginTop: 10 }}>Le fichier Excel conserve le modèle d’export actuel.</p>}
           </div>
         </div>
       )}
