@@ -104,9 +104,10 @@ export default function InventaireSettings({ user }) {
     const counts = new Map();
     let missing = 0;
     validRows.forEach(row => {
-      const key = String(row.code || '').trim().toLocaleUpperCase('fr');
-      if (!key) missing += 1;
-      else counts.set(key, (counts.get(key) || 0) + 1);
+      const code = String(row.code || '').trim();
+      if (!code) missing += 1;
+      const key = String(row.reference_1 || '').trim();
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
     });
     const missingReferences = validRows.filter(row => !String(row.reference_1 || '').trim()).length;
     const invalidReferences = validRows.filter(row => {
@@ -117,7 +118,7 @@ export default function InventaireSettings({ user }) {
       missing,
       missingReferences,
       invalidReferences,
-      duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([code]) => code),
+      duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([reference]) => reference),
     };
   }, [validRows]);
 
@@ -176,7 +177,7 @@ export default function InventaireSettings({ user }) {
       return;
     }
     if (productRefValidation.duplicates.length) {
-      setMessage('Import bloqué : PRODUCT_REF en double (' + productRefValidation.duplicates.slice(0, 8).join(', ') + '). Chaque produit doit apparaître une seule fois.');
+      setMessage('Import bloqué : REFERENCE 1 en double (' + productRefValidation.duplicates.slice(0, 8).join(', ') + '). Chaque REFERENCE 1 doit identifier un seul produit.');
       return;
     }
     if (productRefValidation.missingReferences || productRefValidation.invalidReferences.length) {
@@ -185,8 +186,7 @@ export default function InventaireSettings({ user }) {
           ...productRefValidation.invalidReferences.map(row => row.row_number)].slice(0, 12).join(', ') + '.');
       return;
     }
-    const missingRef = 0;
-    if (!window.confirm('Cette opération va remplacer intégralement le catalogue central Gemini partagé par les six dépôts par ' + validRows.length + ' lignes du fichier « ' + file.name + ' ». Les données des inventaires en cours, les tickets, « Tous les produits » et les stocks réels ne seront pas modifiés. Continuer ?')) return;
+    if (!window.confirm('Synchroniser le catalogue central Gemini avec ' + validRows.length + ' lignes du fichier « ' + file.name + ' » ? Les produits ayant une REFERENCE 1 déjà connue seront mis à jour. Les nouvelles REFERENCE 1 seront ajoutées. Les produits absents du fichier seront conservés. Les inventaires en cours, les tickets, « Tous les produits » et les stocks réels ne seront pas modifiés. Continuer ?')) return;
     setBusy(true); setMessage('');
     try {
       const { data, error } = await supabase.rpc('replace_inventaire_catalogue', {
@@ -195,8 +195,13 @@ export default function InventaireSettings({ user }) {
         p_rows: validRows,
       });
       if (error) throw error;
-      setCatalogueCount(Number(data) || validRows.length);
-      setMessage('Import central terminé : ' + data + ' produits maintenant disponibles dans les six dépôts. ' + missingRef + ' ligne(s) sans REFERENCE 1. CODE et REFERENCE 1 restent séparés.');
+      const { count: refreshedCount, error: countError } = await supabase
+        .from('inventaire_catalogue')
+        .select('id', { count: 'exact', head: true })
+        .eq('warehouse_id', 'global');
+      if (countError) throw countError;
+      setCatalogueCount(refreshedCount ?? catalogueCount);
+      setMessage('Synchronisation terminée : ' + data + ' ligne(s) traitée(s) par REFERENCE 1. Les produits existants ont été actualisés, les nouveaux ajoutés et les produits absents du fichier conservés. Total du catalogue : ' + (refreshedCount ?? catalogueCount) + '.');
       setFile(null); setHeaders([]); setRows([]);
       const input = document.getElementById('inventaire-csv-file'); if (input) input.value = '';
     } catch (error) {
