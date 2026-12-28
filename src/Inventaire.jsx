@@ -850,7 +850,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                             <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? (row.quantity ?? '')} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 0, width: 76, padding: '6px 4px', textAlign: 'right' }} aria-label={'Modifier quantité finale ' + row.product_name} />
                             <button type="button" style={{ ...secondaryStyle, padding: '5px 4px', fontSize: 11 }} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
                           </div> : (row.quantity ?? '—')}
-                        </td>
+                        </td>}
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
                         <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>
                       </tr>;
