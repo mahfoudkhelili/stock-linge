@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { createInventoryWorkbookBlob } from './inventoryXlsxExport';
 
 const WAREHOUSES = [
   { id: 'salle_de_bain', label: 'Salle de bain' },
@@ -366,31 +367,22 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
-  function exportFinalCsv() {
+  function exportFinalXlsx() {
     if (!recordsRows.length || recordsModal !== 'final') return;
-    const headers = ['Désignation', 'REFERENCE 1', 'CODE', 'PMP', 'Quantité', 'Scanné par', 'Date de saisie'];
-    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
-    const lines = [
-      headers.map(csvCell).join(';'),
-      ...recordsRows.map(row => [
-        row.product_name,
-        row.reference_1,
-        row.product_ref,
-        row.pmp,
-        row.quantity,
-        row.created_by_name,
-        row.scanned_at || row.created_at,
-      ].map(csvCell).join(';')),
-    ];
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'Inventaire_final_' + warehouse + '.csv';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    try {
+      const blob = createInventoryWorkbookBlob(recordsRows);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Inventaire_final_' + warehouse + '.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setRecordsError('');
+    } catch (error) {
+      setRecordsError('Export Excel impossible : ' + (error?.message || 'erreur inconnue'));
+    }
   }
 
   function showMessage(text, type = 'info') {
@@ -798,7 +790,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                 <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>{WAREHOUSES.find(item => item.id === warehouse)?.label || warehouse} · {recordsLoading ? 'Chargement…' : recordsRows.length + ' ligne(s)'}</div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {recordsModal === 'final' && <button type="button" style={buttonStyle} onClick={exportFinalCsv} disabled={recordsLoading || !recordsRows.length}>Exporter vers Excel (.csv)</button>}
+                {recordsModal === 'final' && <button type="button" style={buttonStyle} onClick={exportFinalXlsx} disabled={recordsLoading || !recordsRows.length}>Exporter vers Excel (.xlsx)</button>}
                 <button type="button" style={secondaryStyle} onClick={() => setRecordsModal('')}>Fermer</button>
               </div>
             </div>
@@ -833,7 +825,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                 </table>
               </div>
             )}
-            {recordsModal === 'final' && <p style={{ color: '#64748b', fontSize: 12, marginBottom: 0, marginTop: 10 }}>Le fichier CSV est encodé en UTF-8 avec séparateur « ; » et s’ouvre dans Excel.</p>}
+            {recordsModal === 'final' && <p style={{ color: '#64748b', fontSize: 12, marginBottom: 0, marginTop: 10 }}>Le fichier Excel respecte le modèle : Article, Référence*, Quantité*, Prix (PMP).</p>}
           </div>
         </div>
       )}
