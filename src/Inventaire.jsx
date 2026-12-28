@@ -197,6 +197,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState('');
   const [recordsSearch, setRecordsSearch] = useState('');
+  const [recordsCameraOpen, setRecordsCameraOpen] = useState(false);
+  const [recordsCameraError, setRecordsCameraError] = useState('');
   const [recordsPageSize, setRecordsPageSize] = useState(20);
   const [recordsPage, setRecordsPage] = useState(1);
   const [scanInput, setScanInput] = useState('');
@@ -212,6 +214,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const videoRef = useRef(null);
+  const recordsVideoRef = useRef(null);
   const printerDeviceRef = useRef(null);
   const printerCharacteristicRef = useRef(null);
 
@@ -341,6 +344,55 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
     return stopCamera;
   }, [cameraOpen, products]);
+
+  useEffect(() => {
+    if (!recordsCameraOpen || !recordsModal) return undefined;
+    let stream = null;
+    let timeoutId = null;
+    let stopped = false;
+    const stopCamera = () => {
+      stopped = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      if (recordsVideoRef.current) recordsVideoRef.current.srcObject = null;
+    };
+    const runCamera = async () => {
+      if (!('BarcodeDetector' in window)) {
+        setRecordsCameraError('La lecture QR par caméra n’est pas prise en charge par ce navigateur. Utilisez un lecteur QR ou saisissez la référence.');
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setRecordsCameraError('La caméra n’est pas accessible. Vérifiez les autorisations du navigateur.');
+        return;
+      }
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (stopped || !recordsVideoRef.current) return;
+      recordsVideoRef.current.srcObject = stream;
+      await recordsVideoRef.current.play();
+      const detectLoop = async () => {
+        if (stopped || !recordsVideoRef.current) return;
+        try {
+          const results = await detector.detect(recordsVideoRef.current);
+          if (results?.length && results[0]?.rawValue) {
+            const scannedValue = String(results[0].rawValue).trim();
+            stopCamera();
+            setRecordsSearch(scannedValue);
+            setRecordsPage(1);
+            setRecordsCameraOpen(false);
+            setRecordsCameraError('');
+            return;
+          }
+        } catch (error) {
+          setRecordsCameraError('Erreur pendant la lecture QR : ' + (error?.message || 'lecture impossible'));
+        }
+        timeoutId = setTimeout(detectLoop, 250);
+      };
+      detectLoop();
+    };
+    runCamera().catch(error => setRecordsCameraError('Impossible d’ouvrir la caméra : ' + (error?.message || 'autorisation refusée')));
+    return stopCamera;
+  }, [recordsCameraOpen, recordsModal]);
 
   async function openRecords(stage) {
     if (!warehouse || (stage === 'final' && !isAdmin)) return;
@@ -830,13 +882,24 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {!recordsLoading && !recordsError && recordsRows.length > 0 && (
               <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 12px' }}>
-                <input value={recordsSearch} onChange={event => { setRecordsSearch(event.target.value); setRecordsPage(1); }} placeholder="Rechercher par nom ou scanner la REFERENCE 1 / CODE…" style={{ ...fieldStyle, flex: '1 1 260px' }} />
+                <input value={recordsSearch} onChange={event => { setRecordsSearch(event.target.value); setRecordsPage(1); }} placeholder="Rechercher par nom ou référence…" style={{ ...fieldStyle, flex: '1 1 260px' }} />
+                <button type="button" style={{ ...buttonStyle, whiteSpace: 'nowrap' }} onClick={() => { setRecordsCameraError(''); setRecordsCameraOpen(value => !value); }}>
+                  {recordsCameraOpen ? 'Fermer scanner' : 'Scanner Référence'}
+                </button>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 13 }}>Afficher
                   <select value={recordsPageSize} onChange={event => { setRecordsPageSize(Number(event.target.value)); setRecordsPage(1); }} style={{ ...fieldStyle, width: 88, padding: '8px 9px' }}>
                     <option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
                   </select> lignes
                 </label>
               </div>
+              {recordsCameraOpen && (
+                <div style={{ margin: '0 0 12px', padding: 10, border: '1px solid #d5dfeb', borderRadius: 10 }}>
+                  <video ref={recordsVideoRef} playsInline muted style={{ display: 'block', width: '100%', maxWidth: 440, maxHeight: 300, objectFit: 'cover', background: '#111827', borderRadius: 10 }} />
+                  <div style={{ color: '#64748b', fontSize: 12, marginTop: 6 }}>Dirigez la caméra vers le QR code du ticket.</div>
+                  {recordsCameraError && <p role="alert" style={{ color: '#b42318', marginBottom: 0 }}>{recordsCameraError}</p>}
+                </div>
+              )}
+              {recordsCameraError && !recordsCameraOpen && <p role="alert" style={{ color: '#b42318', margin: '0 0 10px' }}>{recordsCameraError}</p>}
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
                   <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th>Action</th></tr></thead>
