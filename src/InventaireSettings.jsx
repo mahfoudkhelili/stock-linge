@@ -240,7 +240,13 @@ export default function InventaireSettings({ user }) {
     if (user?.profile?.role !== 'admin' || printQueueBusy) return;
     if (!window.confirm('حذف هذا الطلب من طابور الطباعة؟ لا يمكن التراجع عن الحذف.')) return;
     setPrintQueueBusy(jobId);
-    const { data, error } = await supabase.rpc('admin_delete_inventaire_print_job', { p_job_id: jobId });
+    const { data, error } = await supabase
+      .from('inventaire_print_queue')
+      .delete()
+      .eq('id', jobId)
+      .in('status', ['queued', 'error'])
+      .select('id')
+      .maybeSingle();
     if (error) setMessage('تعذر حذف الطلب: ' + error.message);
     else if (!data) setMessage('لم يُحذف الطلب لأنه قيد الطباعة أو لم يعد موجوداً.');
     else {
@@ -254,10 +260,14 @@ export default function InventaireSettings({ user }) {
     if (user?.profile?.role !== 'admin' || printQueueBusy) return;
     if (!window.confirm('تأكيد تفريغ طابور الطباعة؟ سيتم حذف الطلبات المعلّقة والفاشلة فقط، ولن يتم حذف الطلبات قيد الطباعة أو سجل الطباعة المكتمل.')) return;
     setPrintQueueBusy('clear');
-    const { data, error } = await supabase.rpc('admin_clear_inventaire_print_queue');
+    const { data, error } = await supabase
+      .from('inventaire_print_queue')
+      .delete()
+      .in('status', ['queued', 'error'])
+      .select('id');
     if (error) setMessage('تعذر تفريغ الطابور: ' + error.message);
     else {
-      setMessage('تم حذف ' + Number(data || 0) + ' طلب(ات) من الطابور.');
+      setMessage('تم حذف ' + (data?.length || 0) + ' طلب(ات) من الطابور.');
       await refreshPrintQueue();
     }
     setPrintQueueBusy('');
