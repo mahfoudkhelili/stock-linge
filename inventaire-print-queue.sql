@@ -80,12 +80,8 @@ begin
      or exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'viewer') then
     raise exception 'Only active non-admin inventory users may enqueue tickets' using errcode = '42501';
   end if;
-  if not coalesce(
-    (select (p.page_permissions ->> 'inventaire')::boolean
-     from public.profiles p where p.id = (select auth.uid())),
-    true
-  ) then
-    raise exception 'Inventaire access is not enabled for this account' using errcode = '42501';
+  if not public.has_inventaire_permission('inventaire_print_ticket') then
+    raise exception 'Ticket printing permission is not enabled for this account' using errcode = '42501';
   end if;
   if p_warehouse_id not in ('salle_de_bain','ortum','fouad','tapis','mag_1er_etage','mag_rdc') then
     raise exception 'Invalid warehouse' using errcode = '22023';
@@ -142,12 +138,8 @@ begin
      or exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'viewer') then
     raise exception 'Only active non-admin inventory users may claim tickets' using errcode = '42501';
   end if;
-  if not coalesce(
-    (select (p.page_permissions ->> 'inventaire')::boolean
-     from public.profiles p where p.id = (select auth.uid())),
-    true
-  ) then
-    raise exception 'Inventaire access is not enabled for this account' using errcode = '42501';
+  if not public.has_inventaire_permission('inventaire_print_ticket') then
+    raise exception 'Ticket printing permission is not enabled for this account' using errcode = '42501';
   end if;
   if (p_warehouse_id is not null and p_warehouse_id not in ('salle_de_bain','ortum','fouad','tapis','mag_1er_etage','mag_rdc'))
      or coalesce(length(trim(p_device_id)), 0) = 0 then
@@ -194,6 +186,9 @@ begin
      or public.is_admin()
      or exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'viewer') then
     raise exception 'Only the active non-admin device that claimed this ticket may complete it' using errcode = '42501';
+  end if;
+  if not public.has_inventaire_permission('inventaire_print_ticket') then
+    raise exception 'Ticket printing permission is not enabled for this account' using errcode = '42501';
   end if;
 
   select * into v_job
