@@ -366,7 +366,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, []);
 
   useEffect(() => {
-    if (!warehouse || isAdmin || !canPrintTickets || !printerConnected || !printerCharacteristicRef.current) return undefined;
+    if (!warehouse || !canPrintTickets || !printerConnected || !printerCharacteristicRef.current) return undefined;
     let stopped = false;
     let polling = false;
     let lastQueueError = '';
@@ -779,9 +779,13 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     try {
       const ticketProduct = { ...product, ticket_quantity: ticketQuantity };
 
-      // Workers create a shared queue request. Any non-admin phone currently
-      // connected to Bluetooth in the selected warehouse can claim and print it.
-      if (!isAdmin) {
+      // Workers always use the shared queue. Admin prints directly when a
+      // printer is already connected; otherwise the request joins the same queue
+      // and the first connected phone (including an Admin phone) will claim it.
+      const adminPrinterReady = printerMode === 'usb'
+        ? (usbPrinterConnected && Boolean(usbPrinterName) && qz.websocket.isActive())
+        : Boolean(printerCharacteristicRef.current);
+      if (!isAdmin || !adminPrinterReady) {
         const normalizedRetailPrice = product.retail_price === '' || product.retail_price == null
           ? null
           : Number(String(product.retail_price).replace(',', '.'));
@@ -1123,7 +1127,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                         <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
                       </td>}
                       <td style={{ padding: 10 }}>
-                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || (isAdmin && !activePrinterReady)} onClick={() => printSearchProduct(product)}>
+                        <button type="button" style={buttonStyle} disabled={printBusyKey === key} onClick={() => printSearchProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
                         </button>
                       </td>
