@@ -45,6 +45,7 @@ using (
   public.is_admin()
   or (
     public.is_active_user()
+    and (requested_by = (select auth.uid()) or claimed_by = (select auth.uid()))
     and coalesce(
       (select (p.page_permissions ->> 'inventaire')::boolean
        from public.profiles p where p.id = (select auth.uid())),
