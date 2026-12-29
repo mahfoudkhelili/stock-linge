@@ -276,6 +276,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const recordsVideoRef = useRef(null);
   const printerDeviceRef = useRef(null);
   const printerCharacteristicRef = useRef(null);
+  const printerSessionIdRef = useRef(null);
 
   const products = inventoryProducts;
   const isAdmin = user?.profile?.role === 'admin';
@@ -348,6 +349,94 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       if (printerDeviceRef.current?.gatt?.connected) printerDeviceRef.current.gatt.disconnect();
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (!warehouse || isAdmin || !printerConnected || !printerCharacteristicRef.current) return undefined;
+    let stopped = false;
+    let polling = false;
+    let intervalId = null;
+    if (!printerSessionIdRef.current) {
+      printerSessionIdRef.current = window.crypto?.randomUUID?.()
+        || ('ble-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+    }
+    const deviceId = printerSessionIdRef.current;
+
+    const pollPrintQueue = async () => {
+      if (stopped || polling || !printerCharacteristicRef.current) return;
+      polling = true;
+      let job = null;
+      try {
+        const { data, error } = await supabase.rpc('claim_next_inventaire_print', {
+          p_warehouse_id: warehouse,
+          p_device_id: deviceId,
+        });
+        if (error) throw error;
+        job = Array.isArray(data) ? data[0] : data;
+        if (!job) return;
+
+        setPrintBusyKey('queue:' + job.id);
+        try {
+          const printStage = job.ticket_stage === 'ticket_price' ? 'ticket_price' : 'ticket';
+          const settings = ticketSettings[printStage] || ticketSettings.ticket || {};
+          const queuedProduct = {
+            id: job.product_id,
+            product_ref: job.product_ref || null,
+            reference_1: job.reference_1,
+            name: job.product_name,
+            retail_price: job.retail_price,
+            ticket_quantity: job.quantity,
+          };
+          const bytes = makeTicketTspl(queuedProduct, settings, printStage);
+          const activeCharacteristic = printerCharacteristicRef.current;
+          if (!activeCharacteristic) throw new Error('La connexion Bluetooth a été interrompue.');
+          await sendToPrinter(activeCharacteristic, bytes);
+
+          const { error: completeError } = await supabase.rpc('complete_inventaire_print', {
+            p_job_id: job.id,
+            p_success: true,
+            p_error_message: null,
+          });
+          if (completeError) {
+            const { data: currentJob, error: lookupError } = await supabase
+              .from('inventaire_print_queue')
+              .select('status')
+              .eq('id', job.id)
+              .maybeSingle();
+            if (lookupError || currentJob?.status !== 'printed') {
+              throw new Error('Le ticket est sorti de l’imprimante, mais la confirmation Supabase est en attente. Ne relancez pas ce ticket.');
+            }
+          }
+          setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+          showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+        } catch (printError) {
+          const reason = printError?.message || 'Erreur inconnue';
+          const { error: statusError } = await supabase.rpc('complete_inventaire_print', {
+            p_job_id: job.id,
+            p_success: false,
+            p_error_message: reason,
+          });
+          showMessage(
+            'Échec impression de ' + job.product_name + ' : ' + reason
+              + (statusError ? ' — statut à vérifier dans la file.' : ''),
+            'error'
+          );
+        } finally {
+          setPrintBusyKey('');
+        }
+      } catch (error) {
+        if (!stopped) showMessage('File de tickets indisponible : ' + (error?.message || 'erreur inconnue'), 'error');
+      } finally {
+        polling = false;
+      }
+    };
+
+    pollPrintQueue();
+    intervalId = window.setInterval(pollPrintQueue, 2500);
+    return () => {
+      stopped = true;
+      if (intervalId) window.clearInterval(intervalId);
+    };
+  }, [warehouse, isAdmin, printerConnected, ticketSettings]);
 
   useEffect(() => {
     if (!cameraOpen) return undefined;
@@ -601,17 +690,57 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       return;
     }
     const key = productKey(product);
-    const useUsb = printerMode === 'usb';
-    if (useUsb ? (!usbPrinterConnected || !usbPrinterName || !qz.websocket.isActive()) : !printerCharacteristicRef.current) {
-      showMessage(useUsb ? 'Connectez QZ Tray et sélectionnez la XP-350B.' : 'Connectez d’abord l’imprimante Bluetooth.', 'error');
-      return;
-    }
     if (!/^\d{1,41}$/.test(String(product.reference_1 || '').trim())) {
       showMessage('Ce produit ne possède pas une REFERENCE 1 numérique valide : impossible de créer son QR.', 'error');
       return;
     }
+
+    const configuredType = selectedWarehouseTicketType;
+    const printStage = stage === 'ticket' && configuredType === 'ticket_price' ? 'ticket_price' : stage;
+    if (printStage === 'ticket_price' && (product.retail_price === '' || product.retail_price == null || !Number.isFinite(Number(String(product.retail_price).replace(',', '.'))))) {
+      showMessage('Ce produit ne possède pas un RETAIL_PRICE valide : impression du ticket Prix détail impossible.', 'error');
+      return;
+    }
+
     setPrintBusyKey(key);
     try {
+      const ticketProduct = { ...product, ticket_quantity: ticketQuantity };
+
+      // Workers create a shared queue request. Any non-admin phone currently
+      // connected to Bluetooth in the selected warehouse can claim and print it.
+      if (!isAdmin) {
+        const normalizedRetailPrice = product.retail_price === '' || product.retail_price == null
+          ? null
+          : Number(String(product.retail_price).replace(',', '.'));
+        const { data: jobId, error } = await supabase.rpc('enqueue_inventaire_print', {
+          p_warehouse_id: warehouse,
+          p_product_id: product.id,
+          p_product_ref: product.product_ref || null,
+          p_reference_1: String(product.reference_1).trim(),
+          p_product_name: product.name,
+          p_quantity: ticketQuantity == null || ticketQuantity === '' ? null : Number(ticketQuantity),
+          p_retail_price: normalizedRetailPrice,
+          p_ticket_stage: printStage,
+        });
+        if (error) {
+          if (String(error.message || '').includes('DUPLICATE_PENDING_REFERENCE') || error.code === '23505') {
+            showMessage('ممنوع: هذا التيكي موجود بالفعل في طابور الطباعة أو قيد الطباعة في نفس المستودع.', 'error');
+          } else {
+            showMessage('تعذر إضافة طلب الطباعة: ' + (error.message || 'erreur inconnue'), 'error');
+          }
+          return;
+        }
+        showMessage('Demande ajoutée à la file commune. Elle sera imprimée par le premier téléphone connecté à Bluetooth.', 'success');
+        return;
+      }
+
+      // Admin keeps the direct USB/Bluetooth path; no worker queue is involved.
+      const useUsb = printerMode === 'usb';
+      if (useUsb ? (!usbPrinterConnected || !usbPrinterName || !qz.websocket.isActive()) : !printerCharacteristicRef.current) {
+        showMessage(useUsb ? 'Connectez QZ Tray et sélectionnez la XP-350B.' : 'Connectez d’abord l’imprimante Bluetooth.', 'error');
+        return;
+      }
+
       const { count: previousPrintCount, error: previousPrintError } = await supabase
         .from(ticketTable)
         .select('id', { count: 'exact', head: true })
@@ -624,13 +753,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         );
         if (!proceed) return;
       }
-      const configuredType = selectedWarehouseTicketType;
-      const printStage = stage === 'ticket' && configuredType === 'ticket_price' ? 'ticket_price' : stage;
-      if (printStage === 'ticket_price' && (product.retail_price === '' || product.retail_price == null || !Number.isFinite(Number(String(product.retail_price).replace(',', '.'))))) {
-        showMessage('Ce produit ne possède pas un RETAIL_PRICE valide : impression du ticket Prix détail impossible.', 'error');
-        return;
-      }
-      const ticketProduct = { ...product, ticket_quantity: ticketQuantity };
+
       const settings = ticketSettings[printStage] || ticketSettings.ticket || {};
       if (useUsb) {
         const bytes = makeUsbTicketTspl(ticketProduct, settings, printStage);
