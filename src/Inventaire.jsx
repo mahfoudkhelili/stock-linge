@@ -280,7 +280,16 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   const products = inventoryProducts;
   const isAdmin = user?.profile?.role === 'admin';
-  const isReadOnlyViewer = user?.profile?.role === 'viewer';
+  const pagePermissions = user?.profile?.page_permissions || {};
+  const hasInventairePermission = permission => isAdmin || (
+    pagePermissions.inventaire !== false && pagePermissions[permission] === true
+  );
+  const canViewTickets = hasInventairePermission('inventaire_view_tickets');
+  const canScanTicketLookup = hasInventairePermission('inventaire_scan_ticket_lookup');
+  const canPrintTickets = hasInventairePermission('inventaire_print_ticket');
+  const canScanInventory = hasInventairePermission('inventaire_scan_inventory');
+  const canRecordQuantity = hasInventairePermission('inventaire_record_quantity');
+  const canViewFinalRecords = isAdmin || canScanInventory || canRecordQuantity;
   const selectedWarehouseTicketType = ticketSettings.warehouseTicketTypes?.[warehouse] || (warehouse === 'mag_rdc' || warehouse === 'mag_1er_etage' ? 'ticket_price' : 'ticket');
   const normalizeCode = value => String(value || '').trim().toLocaleUpperCase('fr');
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
@@ -295,7 +304,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   useEffect(() => {
     let cancelled = false;
-    if (!warehouse || isReadOnlyViewer) {
+    if (!warehouse || !(canPrintTickets || canScanInventory || canRecordQuantity)) {
       setInventoryProducts([]);
       setCatalogLoading(false);
       setCounts({ ticket: null, final: null });
@@ -324,7 +333,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     loadCatalogueAndSettings();
     return () => { cancelled = true; };
-  }, [warehouse, isReadOnlyViewer]);
+  }, [warehouse, canPrintTickets, canScanInventory, canRecordQuantity]);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,17 +342,17 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       return () => { cancelled = true; };
     }
     async function loadCounts() {
-      const ticketResult = await supabase.from(ticketTable).select('id', { count: 'exact', head: true });
-      const finalResult = isAdmin ? await supabase.from(finalTable).select('id', { count: 'exact', head: true }) : null;
+      const ticketResult = canViewTickets ? await supabase.from(ticketTable).select('id', { count: 'exact', head: true }) : null;
+      const finalResult = canViewFinalRecords ? await supabase.from(finalTable).select('id', { count: 'exact', head: true }) : null;
       if (cancelled) return;
       setCounts({
-        ticket: ticketResult.error ? null : ticketResult.count,
-        final: !isAdmin || finalResult?.error ? null : finalResult?.count,
+        ticket: !canViewTickets || ticketResult?.error ? null : ticketResult?.count,
+        final: !canViewFinalRecords || finalResult?.error ? null : finalResult?.count,
       });
     }
     loadCounts();
     return () => { cancelled = true; };
-  }, [ticketTable, finalTable]);
+  }, [ticketTable, finalTable, canViewTickets, canViewFinalRecords]);
 
   useEffect(() => () => {
     try {
@@ -352,7 +361,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, []);
 
   useEffect(() => {
-    if (!warehouse || isAdmin || isReadOnlyViewer || !printerConnected || !printerCharacteristicRef.current) return undefined;
+    if (!warehouse || isAdmin || !canPrintTickets || !printerConnected || !printerCharacteristicRef.current) return undefined;
     let stopped = false;
     let polling = false;
     let lastQueueError = '';
@@ -450,7 +459,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       stopped = true;
       if (intervalId) window.clearInterval(intervalId);
     };
-  }, [warehouse, isAdmin, isReadOnlyViewer, printerConnected, ticketSettings]);
+  }, [warehouse, isAdmin, canPrintTickets, printerConnected, ticketSettings]);
 
   useEffect(() => {
     if (!cameraOpen) return undefined;
@@ -557,7 +566,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, [recordsCameraOpen, recordsModal]);
 
   async function openRecords(stage) {
-    if (!warehouse || (stage === 'final' && !isAdmin) || (isReadOnlyViewer && stage !== 'ticket')) return;
+    if (!warehouse || (stage === 'ticket' && !canViewTickets) || (stage === 'final' && !canViewFinalRecords)) return;
     setRecordsModal(stage);
     setRecordsRows([]);
     setRecordsSearch('');
@@ -699,10 +708,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function printProduct(product, stage = 'ticket', ticketQuantity = null) {
-    if (isReadOnlyViewer) {
-      showMessage('Ce compte dispose uniquement du droit de consultation des tickets imprimés.', 'error');
-      return;
-    }
+    if (stage === 'ticket' && !canPrintTickets) { showMessage('La permission Imprimer Ticket n’est pas activée pour ce compte.', 'error'); return; }
     if (stage !== 'ticket' && !isAdmin) {
       showMessage('Seul l’administrateur peut imprimer un ticket final.', 'error');
       return;
@@ -806,16 +812,13 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function matchScannedReference(rawValue) {
-    if (!isAdmin) return;
+    if (!canScanInventory && !canRecordQuantity) return;
     const reference = String(rawValue || '').trim();
     if (!reference) return;
-    const { data: printedTicket, error: ticketLookupError } = await supabase
-      .from(ticketTable)
-      .select('id,reference_1,printed_at')
-      .eq('reference_1', reference)
-      .not('printed_at', 'is', null)
-      .limit(1)
-      .maybeSingle();
+    const { data: printedTicket, error: ticketLookupError } = await supabase.rpc('lookup_inventaire_printed_ticket', {
+      p_warehouse_id: warehouse,
+      p_reference_1: reference,
+    });
     if (ticketLookupError) {
       setSelectedFinalProduct(null);
       setScanCandidates([]);
@@ -848,7 +851,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function saveFinalRow(printAfterSave = false) {
-    if (!isAdmin) return;
+    if (!canRecordQuantity) return;
     if (!selectedFinalProduct) {
       setScanMessage('Scannez une REF et choisissez le produit.');
       return;
@@ -1009,12 +1012,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           </div>
         )}
         {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
-          <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
+          {canViewTickets && <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
             <strong style={{ fontSize: 20 }}>{counts.ticket == null ? '—' : counts.ticket}</strong>
             <div style={{ fontSize: 11, marginTop: 3 }}>Voir les tickets ›</div>
-          </button>
-          {isAdmin && <button type="button" onClick={() => openRecords('final')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
+          </button>}
+          {canViewFinalRecords && <button type="button" onClick={() => openRecords('final')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Tableau Inv Final</div>
             <strong style={{ fontSize: 20 }}>{counts.final == null ? '—' : counts.final}</strong>
             <div style={{ fontSize: 11, marginTop: 3 }}>Voir le tableau ›</div>
@@ -1025,7 +1028,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       {!warehouse ? (
         <p style={{ color: '#64748b', textAlign: 'center', padding: 18 }}>Sélectionnez d’abord un dépôt pour accéder à la recherche et à l’impression.</p>
       ) : <>
-      {!isReadOnlyViewer && <section style={sectionStyle}>
+      {canPrintTickets && <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
           <button type="button" style={printerMode === 'bluetooth' && printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
@@ -1081,12 +1084,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {message && <p role="status" style={{ color: messageType === 'error' ? '#b42318' : messageType === 'success' ? '#176b45' : '#526477', fontWeight: 600, marginBottom: 0 }}>{message}</p>}
       </section>}
 
-      {isAdmin && <section style={sectionStyle}>
+      {(canScanInventory || canRecordQuantity) && <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>3. Scanner et saisir la quantité — Tableau Inv Final</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 10 }}>
-          <button type="button" style={buttonStyle} onClick={() => { setCameraError(''); setCameraOpen((value) => !value); }}>
+          {canScanInventory && <button type="button" style={buttonStyle} onClick={() => { setCameraError(''); setCameraOpen((value) => !value); }}>
             {cameraOpen ? 'Fermer la caméra' : 'Ouvrir le scanner QR'}
-          </button>
+          </button>}
         </div>
         {cameraOpen && (
           <div style={{ marginBottom: 12 }}>
@@ -1094,11 +1097,11 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             {cameraError && <p style={{ color: '#b42318' }}>{cameraError}</p>}
           </div>
         )}
-        <label style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>REF scannée</label>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {(canScanInventory || canRecordQuantity) && <label style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>REFERENCE 1 — scanner ou saisie manuelle</label>}
+        {(canScanInventory || canRecordQuantity) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input value={scanInput} onChange={(event) => setScanInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); matchScannedReference(scanInput); } }} placeholder="Scannez ou saisissez la REFERENCE 1…" style={{ ...fieldStyle, flex: '1 1 240px' }} />
           <button type="button" style={secondaryStyle} onClick={() => matchScannedReference(scanInput)}>Valider REF</button>
-        </div>
+        </div>}
         {scanCandidates.length > 0 && (
           <div style={{ border: '1px solid #dbe3ec', borderRadius: 10, marginTop: 10, padding: 10 }}>
             <strong>Choisir le produit correspondant</strong>
@@ -1113,12 +1116,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           <div style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: 12, marginTop: 12 }}>
             <strong>{selectedFinalProduct.name}</strong>
             <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>REF : {selectedFinalProduct.reference_1} · {selectedFinalProduct.catalog_source === 'tapis_products' ? 'Tapis' : 'Linge'}</div>
-            <label style={{ display: 'block', fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Quantité</label>
-            <input type="number" min="0.001" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} style={{ ...fieldStyle, maxWidth: 220 }} />
+            {canRecordQuantity && <><label style={{ display: 'block', fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Quantité</label>
+            <input type="number" min="0.001" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} style={{ ...fieldStyle, maxWidth: 220 }} /></>}
             <div style={{ marginTop: 10 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" style={buttonStyle} disabled={finalBusy} onClick={() => saveFinalRow(false)}>{finalBusy ? 'Enregistrement…' : 'Enregistrer'}</button>
-                <button type="button" style={secondaryStyle} disabled={finalBusy || !activePrinterReady} onClick={() => saveFinalRow(true)}>Enregistrer + imprimer ticket final</button>
+                {canRecordQuantity && <button type="button" style={buttonStyle} disabled={finalBusy} onClick={() => saveFinalRow(false)}>{finalBusy ? 'Enregistrement…' : 'Enregistrer'}</button>}
+                {isAdmin && <button type="button" style={secondaryStyle} disabled={finalBusy || !activePrinterReady} onClick={() => saveFinalRow(true)}>Enregistrer + imprimer ticket final</button>}
               </div>
             </div>
           </div>
@@ -1146,9 +1149,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 12px' }}>
                 <input value={recordsSearch} onChange={event => { setRecordsSearch(event.target.value); setRecordsPage(1); }} placeholder="Rechercher par nom ou référence…" style={{ ...fieldStyle, flex: '1 1 260px' }} />
-                <button type="button" style={{ ...buttonStyle, whiteSpace: 'nowrap' }} onClick={() => { setRecordsCameraError(''); setRecordsCameraOpen(value => !value); }}>
+                {canScanTicketLookup && recordsModal === 'ticket' && <button type="button" style={{ ...buttonStyle, whiteSpace: 'nowrap' }} onClick={() => { setRecordsCameraError(''); setRecordsCameraOpen(value => !value); }}>
                   {recordsCameraOpen ? 'Fermer scanner' : 'Scanner Référence'}
-                </button>
+                </button>}
                 <label style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 13 }}>Afficher
                   <select value={recordsPageSize} onChange={event => { setRecordsPageSize(Number(event.target.value)); setRecordsPage(1); }} style={{ ...fieldStyle, width: 88, padding: '8px 9px' }}>
                     <option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
@@ -1165,20 +1168,17 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               {recordsCameraError && !recordsCameraOpen && <p role="alert" style={{ color: '#b42318', margin: '0 0 10px' }}>{recordsCameraError}</p>}
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th>{!isReadOnlyViewer && <th>Action</th>}</tr></thead>
+                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th>{isAdmin && <th>Action</th>}</tr></thead>
                   <tbody>
                     {visibleRecordsRows.map((row, index) => {
                       return <tr key={row.id || index}>
                         <td style={{ padding: 10 }}>{row.product_name || '—'}</td>
                         {recordsModal === 'final' && <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{row.wholesale_price ?? '—'}</td>}
                         {recordsModal === 'final' && <td style={{ padding: '6px 4px', width: 86, maxWidth: 86, textAlign: 'right' }}>
-                          {isAdmin ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
-                            <input type="number" min="0.001" step="any" value={finalQuantityEdits[row.id] ?? (row.quantity ?? '')} onChange={event => setFinalQuantityEdits(current => ({ ...current, [row.id]: event.target.value }))} style={{ ...fieldStyle, minWidth: 0, width: 76, padding: '6px 4px', textAlign: 'right' }} aria-label={'Modifier quantité finale ' + row.product_name} />
-                            <button type="button" style={{ ...secondaryStyle, padding: '5px 4px', fontSize: 11 }} disabled={rowBusyId === row.id || String(finalQuantityEdits[row.id] ?? (row.quantity ?? '')) === String(row.quantity ?? '')} onClick={() => updateFinalRecordQuantity(row)}>{rowBusyId === row.id ? '…' : 'Enregistrer'}</button>
-                          </div> : (row.quantity ?? '—')}
+                          {row.quantity ?? '—'}
                         </td>}
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
-                        {!isReadOnlyViewer && <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>}
+                        {isAdmin && <td style={{ padding: 10 }}><button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button></td>}
                       </tr>;
                     })}
                   </tbody>
