@@ -607,29 +607,6 @@ export default function InventaireSettings({ user }) {
   }));
 
   return <div style={{ display: 'grid', gap: 18 }}>
-    {user?.profile?.role === 'admin' && <details className="ls-panel" open style={{ padding: 18, borderRadius: 12 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>0. صلاحيات حسابات العمال — Inventaire</summary>
-      <p className="ls-muted">كل صلاحية مستقلة لكل حساب. الأدمن يحتفظ دائماً بجميع الصلاحيات. يجب أيضاً أن يكون دخول صفحة Inventaire مفعّلاً للحساب من إعدادات الصفحات العامة.</p>
-      {workerPermissionsLoading ? <p className="ls-muted">Chargement des comptes…</p> : workerProfiles.length === 0
-        ? <p className="ls-muted">لا توجد حسابات غير إدارية لعرضها.</p>
-        : workerProfiles.map(profile => {
-          const permissions = profile.page_permissions || {};
-          const saving = workerPermissionBusy === profile.id;
-          return <div key={profile.id} style={{ border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 13, marginTop: 10, opacity: profile.is_active ? 1 : 0.6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <strong>{profile.full_name || 'Compte sans nom'}</strong>
-              <span className="ls-muted" style={{ fontSize: 12 }}>{profile.is_active ? 'Compte actif' : 'Compte désactivé'} · {profile.role || 'user'}</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 9, marginTop: 11 }}>
-              {INVENTAIRE_WORKER_PERMISSIONS.map(permission => <label key={permission.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, cursor: saving || !profile.is_active ? 'not-allowed' : 'pointer' }}>
-                <input type="checkbox" checked={permissions[permission.key] === true} disabled={saving || !profile.is_active} onChange={event => setWorkerPermission(profile.id, permission.key, event.target.checked)} />
-                <span>{permission.label}</span>
-              </label>)}
-            </div>
-            {saving && <p className="ls-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>Enregistrement…</p>}
-          </div>;
-        })}
-    </details>}
 
     <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
       <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>1. Base de données indépendante — CSV</summary>
@@ -856,6 +833,30 @@ export default function InventaireSettings({ user }) {
         </>}
       </details>
     </>}
+    {user?.profile?.role === 'admin' && <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>Dernier onglet · صلاحيات حسابات العمال</summary>
+      <p className="ls-muted">كل صلاحية مستقلة لكل حساب. الأدمن يحتفظ دائماً بجميع الصلاحيات. يجب أيضاً أن يكون دخول صفحة Inventaire مفعّلاً للحساب من إعدادات الصفحات العامة.</p>
+      {workerPermissionsLoading ? <p className="ls-muted">Chargement des comptes…</p> : workerProfiles.length === 0
+        ? <p className="ls-muted">لا توجد حسابات غير إدارية لعرضها.</p>
+        : workerProfiles.map(profile => {
+          const permissions = profile.page_permissions || {};
+          const saving = workerPermissionBusy === profile.id;
+          return <div key={profile.id} style={{ border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 13, marginTop: 10, opacity: profile.is_active ? 1 : 0.6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong>{profile.full_name || 'Compte sans nom'}</strong>
+              <span className="ls-muted" style={{ fontSize: 12 }}>{profile.is_active ? 'Compte actif' : 'Compte désactivé'} · {profile.role || 'user'}</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 9, marginTop: 11 }}>
+              {INVENTAIRE_WORKER_PERMISSIONS.map(permission => <label key={permission.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, cursor: saving || !profile.is_active ? 'not-allowed' : 'pointer' }}>
+                <input type="checkbox" checked={permissions[permission.key] === true} disabled={saving || !profile.is_active} onChange={event => setWorkerPermission(profile.id, permission.key, event.target.checked)} />
+                <span>{permission.label}</span>
+              </label>)}
+            </div>
+            {saving && <p className="ls-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>Enregistrement…</p>}
+          </div>;
+        })}
+    </details>}
+
     {message && <div role="status" className="ls-panel" style={{ padding: 12, borderColor: 'var(--ls-accent,#607A9B)' }}>{message}</div>}
   </div>;
 }
