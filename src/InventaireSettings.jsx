@@ -10,6 +10,13 @@ const WAREHOUSES = [
   { id: 'mag_1er_etage', label: 'Mag 1er étage' },
   { id: 'mag_rdc', label: 'Mag rdc' },
 ];
+const INVENTAIRE_WORKER_PERMISSIONS = [
+  { key: 'inventaire_view_tickets', label: 'Consulter et rechercher Ticket Imprimé' },
+  { key: 'inventaire_scan_ticket_lookup', label: 'Scanner un QR pour retrouver un ticket' },
+  { key: 'inventaire_print_ticket', label: 'Imprimer des tickets (file commune Bluetooth)' },
+  { key: 'inventaire_scan_inventory', label: 'Scanner les QR dans Tableau Inv Final' },
+  { key: 'inventaire_record_quantity', label: 'Enregistrer les quantités dans Tableau Inv Final' },
+];
 const SETTINGS_KEY = 'inventaire_ticket_settings';
 const DEFAULT_STAGE = { paperWidth: 100, paperHeight: 100, gap: 2, qrX: 280, qrY: 65, qrScale: 8, textX: 65, textY: 390, fontSize: 2, lineSpacing: 48, maxLines: 3, showReference: true, showDesignation: true, showQuantity: true };
 // Étape 1 uses the agreed default ticket format (100 × 60 mm).
@@ -83,6 +90,10 @@ export default function InventaireSettings({ user }) {
   const [finalClosureRows, setFinalClosureRows] = useState([]);
   const [finalClosureBusy, setFinalClosureBusy] = useState(false);
   const [finalClosureError, setFinalClosureError] = useState('');
+  const [workerProfiles, setWorkerProfiles] = useState([]);
+  const [workerPermissionsLoading, setWorkerPermissionsLoading] = useState(false);
+  const [workerPermissionBusy, setWorkerPermissionBusy] = useState('');
+
 
   const previewRows = rows.slice(0, 8);
   const validRows = useMemo(() => rows.map((row, index) => ({
@@ -146,6 +157,53 @@ export default function InventaireSettings({ user }) {
     load();
     return () => { active = false; };
   }, []);
+
+
+  useEffect(() => {
+    let active = true;
+    if (user?.profile?.role !== 'admin') return undefined;
+    async function loadWorkerPermissions() {
+      setWorkerPermissionsLoading(true);
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id,full_name,role,is_active,page_permissions')
+        .neq('role', 'admin')
+        .order('full_name', { ascending: true });
+      if (!active) return;
+      if (error) setMessage('Chargement des comptes impossible : ' + error.message);
+      else setWorkerProfiles(data || []);
+      setWorkerPermissionsLoading(false);
+    }
+    loadWorkerPermissions();
+    return () => { active = false; };
+  }, [user?.profile?.role]);
+
+  async function setWorkerPermission(profileId, permissionKey, enabled) {
+    if (user?.profile?.role !== 'admin' || workerPermissionBusy) return;
+    const profile = workerProfiles.find(item => item.id === profileId);
+    if (!profile) return;
+    const nextPermissions = {
+      ...(profile.page_permissions || {}),
+      [permissionKey]: Boolean(enabled),
+    };
+    setWorkerPermissionBusy(profileId);
+    setWorkerProfiles(current => current.map(item => item.id === profileId
+      ? { ...item, page_permissions: nextPermissions }
+      : item));
+    const { error } = await supabase
+      .from('profiles')
+      .update({ page_permissions: nextPermissions })
+      .eq('id', profileId);
+    if (error) {
+      setWorkerProfiles(current => current.map(item => item.id === profileId
+        ? { ...item, page_permissions: profile.page_permissions || {} }
+        : item));
+      setMessage('تعذر حفظ صلاحية الحساب: ' + error.message);
+    } else {
+      setMessage('تم تحديث صلاحيات ' + (profile.full_name || 'الحساب') + ' بنجاح.');
+    }
+    setWorkerPermissionBusy('');
+  }
 
   function chooseFile(nextFile) {
     setFile(nextFile || null); setHeaders([]); setRows([]); setParseError(''); setMessage(''); setSyncPreview(null);
@@ -549,6 +607,7 @@ export default function InventaireSettings({ user }) {
   }));
 
   return <div style={{ display: 'grid', gap: 18 }}>
+
     <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
       <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>1. Base de données indépendante — CSV</summary>
       <p className="ls-muted">Le catalogue Inventaire est séparé de « Tous les produits » et du stock réel. Chaque dépôt possède son propre jeu de données.</p>
@@ -774,6 +833,30 @@ export default function InventaireSettings({ user }) {
         </>}
       </details>
     </>}
+    {user?.profile?.role === 'admin' && <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>7. Autorisation</summary>
+      <p className="ls-muted">كل صلاحية مستقلة لكل حساب. الأدمن يحتفظ دائماً بجميع الصلاحيات. يجب أيضاً أن يكون دخول صفحة Inventaire مفعّلاً للحساب من إعدادات الصفحات العامة.</p>
+      {workerPermissionsLoading ? <p className="ls-muted">Chargement des comptes…</p> : workerProfiles.length === 0
+        ? <p className="ls-muted">لا توجد حسابات غير إدارية لعرضها.</p>
+        : workerProfiles.map(profile => {
+          const permissions = profile.page_permissions || {};
+          const saving = workerPermissionBusy === profile.id;
+          return <div key={profile.id} style={{ border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 13, marginTop: 10, opacity: profile.is_active ? 1 : 0.6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong>{profile.full_name || 'Compte sans nom'}</strong>
+              <span className="ls-muted" style={{ fontSize: 12 }}>{profile.is_active ? 'Compte actif' : 'Compte désactivé'} · {profile.role || 'user'}</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 9, marginTop: 11 }}>
+              {INVENTAIRE_WORKER_PERMISSIONS.map(permission => <label key={permission.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, cursor: saving || !profile.is_active ? 'not-allowed' : 'pointer' }}>
+                <input type="checkbox" checked={permissions[permission.key] === true} disabled={saving || !profile.is_active} onChange={event => setWorkerPermission(profile.id, permission.key, event.target.checked)} />
+                <span>{permission.label}</span>
+              </label>)}
+            </div>
+            {saving && <p className="ls-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>Enregistrement…</p>}
+          </div>;
+        })}
+    </details>}
+
     {message && <div role="status" className="ls-panel" style={{ padding: 12, borderColor: 'var(--ls-accent,#607A9B)' }}>{message}</div>}
   </div>;
 }
