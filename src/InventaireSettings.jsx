@@ -834,7 +834,7 @@ export default function InventaireSettings({ user }) {
       </details>
     </>}
     {user?.profile?.role === 'admin' && <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>Dernier onglet · صلاحيات حسابات العمال</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>7. Autorisation</summary>
       <p className="ls-muted">كل صلاحية مستقلة لكل حساب. الأدمن يحتفظ دائماً بجميع الصلاحيات. يجب أيضاً أن يكون دخول صفحة Inventaire مفعّلاً للحساب من إعدادات الصفحات العامة.</p>
       {workerPermissionsLoading ? <p className="ls-muted">Chargement des comptes…</p> : workerProfiles.length === 0
         ? <p className="ls-muted">لا توجد حسابات غير إدارية لعرضها.</p>
