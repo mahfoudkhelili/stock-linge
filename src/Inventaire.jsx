@@ -375,6 +375,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         if (!job) return;
 
         setPrintBusyKey('queue:' + job.id);
+        let hardwarePrinted = false;
         try {
           const printStage = job.ticket_stage === 'ticket_price' ? 'ticket_price' : 'ticket';
           const settings = ticketSettings[printStage] || ticketSettings.ticket || {};
@@ -390,24 +391,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           const activeCharacteristic = printerCharacteristicRef.current;
           if (!activeCharacteristic) throw new Error('La connexion Bluetooth a été interrompue.');
           await sendToPrinter(activeCharacteristic, bytes);
-
-          const { error: completeError } = await supabase.rpc('complete_inventaire_print', {
-            p_job_id: job.id,
-            p_success: true,
-            p_error_message: null,
-          });
-          if (completeError) {
-            const { data: currentJob, error: lookupError } = await supabase
-              .from('inventaire_print_queue')
-              .select('status')
-              .eq('id', job.id)
-              .maybeSingle();
-            if (lookupError || currentJob?.status !== 'printed') {
-              throw new Error('Le ticket est sorti de l’imprimante, mais la confirmation Supabase est en attente. Ne relancez pas ce ticket.');
-            }
-          }
-          setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
-          showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+          hardwarePrinted = true;
         } catch (printError) {
           const reason = printError?.message || 'Erreur inconnue';
           const { error: statusError } = await supabase.rpc('complete_inventaire_print', {
@@ -420,9 +404,34 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               + (statusError ? ' — statut à vérifier dans la file.' : ''),
             'error'
           );
-        } finally {
-          setPrintBusyKey('');
         }
+
+        if (hardwarePrinted) {
+          const { error: completeError } = await supabase.rpc('complete_inventaire_print', {
+            p_job_id: job.id,
+            p_success: true,
+            p_error_message: null,
+          });
+          if (completeError) {
+            const { data: currentJob, error: lookupError } = await supabase
+              .from('inventaire_print_queue')
+              .select('status')
+              .eq('id', job.id)
+              .maybeSingle();
+            if (lookupError || currentJob?.status !== 'printed') {
+              // Keep the job in "printing": never release the duplicate lock
+              // after the printer may already have produced the label.
+              showMessage('Le ticket a été envoyé à l’imprimante, mais la confirmation Supabase est en attente. Ne relancez pas ce ticket.', 'error');
+            } else {
+              setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+              showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+            }
+          } else {
+            setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+            showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+          }
+        }
+        setPrintBusyKey('');
       } catch (error) {
         if (!stopped) showMessage('File de tickets indisponible : ' + (error?.message || 'erreur inconnue'), 'error');
       } finally {
