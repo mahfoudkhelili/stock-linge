@@ -779,13 +779,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     try {
       const ticketProduct = { ...product, ticket_quantity: ticketQuantity };
 
-      // Workers always use the shared queue. Admin prints directly when a
-      // printer is already connected; otherwise the request joins the same queue
-      // and the first connected phone (including an Admin phone) will claim it.
-      const adminPrinterReady = printerMode === 'usb'
-        ? (usbPrinterConnected && Boolean(usbPrinterName) && qz.websocket.isActive())
-        : Boolean(printerCharacteristicRef.current);
-      if (!isAdmin || !adminPrinterReady) {
+      // Workers use the shared queue. Admin keeps the direct USB/Bluetooth
+      // path and must connect the printer before printing; Admin never enqueues.
+      if (!isAdmin) {
         const normalizedRetailPrice = product.retail_price === '' || product.retail_price == null
           ? null
           : Number(String(product.retail_price).replace(',', '.'));
