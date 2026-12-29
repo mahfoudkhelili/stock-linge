@@ -354,6 +354,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     if (!warehouse || isAdmin || !printerConnected || !printerCharacteristicRef.current) return undefined;
     let stopped = false;
     let polling = false;
+    let lastQueueError = '';
     let intervalId = null;
     if (!printerSessionIdRef.current) {
       printerSessionIdRef.current = window.crypto?.randomUUID?.()
@@ -371,6 +372,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           p_device_id: deviceId,
         });
         if (error) throw error;
+        lastQueueError = '';
         job = Array.isArray(data) ? data[0] : data;
         if (!job) return;
 
@@ -433,7 +435,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         }
         setPrintBusyKey('');
       } catch (error) {
-        if (!stopped) showMessage('File de tickets indisponible : ' + (error?.message || 'erreur inconnue'), 'error');
+        const message = error?.message || 'erreur inconnue';
+        if (!stopped && message !== lastQueueError) showMessage('File de tickets indisponible : ' + message, 'error');
+        lastQueueError = message;
       } finally {
         polling = false;
       }
