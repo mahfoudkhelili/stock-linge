@@ -93,6 +93,11 @@ export default function InventaireSettings({ user }) {
   const [workerProfiles, setWorkerProfiles] = useState([]);
   const [workerPermissionsLoading, setWorkerPermissionsLoading] = useState(false);
   const [workerPermissionBusy, setWorkerPermissionBusy] = useState('');
+  const [printQueueEnabled, setPrintQueueEnabled] = useState(true);
+  const [printQueueJobs, setPrintQueueJobs] = useState([]);
+  const [printQueueLoading, setPrintQueueLoading] = useState(false);
+  const [printQueueBusy, setPrintQueueBusy] = useState('');
+  const [printQueueError, setPrintQueueError] = useState('');
 
 
   const previewRows = rows.slice(0, 8);
@@ -177,6 +182,86 @@ export default function InventaireSettings({ user }) {
     loadWorkerPermissions();
     return () => { active = false; };
   }, [user?.profile?.role]);
+
+  async function refreshPrintQueue() {
+    if (user?.profile?.role !== 'admin') return;
+    setPrintQueueLoading(true);
+    const { data, error } = await supabase
+      .from('inventaire_print_queue')
+      .select('id,warehouse_id,product_name,reference_1,requested_by_name,status,created_at,error_message')
+      .in('status', ['queued', 'printing', 'error'])
+      .order('created_at', { ascending: true })
+      .limit(100);
+    if (error) setPrintQueueError(error.message);
+    else {
+      setPrintQueueJobs(data || []);
+      setPrintQueueError('');
+    }
+    setPrintQueueLoading(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+    if (user?.profile?.role !== 'admin') return undefined;
+    async function loadQueueControl() {
+      const { data, error } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'inventaire_print_queue_control')
+        .maybeSingle();
+      if (!active) return;
+      if (error) setPrintQueueError(error.message);
+      else setPrintQueueEnabled(data?.value?.enabled !== false);
+      await refreshPrintQueue();
+    }
+    loadQueueControl();
+    const timer = window.setInterval(() => { if (active) refreshPrintQueue(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.profile?.role]);
+
+  async function updatePrintQueueEnabled(enabled) {
+    if (user?.profile?.role !== 'admin' || printQueueBusy) return;
+    setPrintQueueBusy('toggle');
+    const { error } = await supabase.from('app_settings').upsert({
+      key: 'inventaire_print_queue_control',
+      value: { enabled: Boolean(enabled) },
+    });
+    if (error) setMessage('تعذر تغيير حالة طابور الطباعة: ' + error.message);
+    else {
+      setPrintQueueEnabled(Boolean(enabled));
+      setMessage(enabled
+        ? 'تم السماح بالطباعة عبر الطابور المشترك. الهاتف المتصل يستأنف الطلبات المعلّقة.'
+        : 'تم إيقاف الطابور المشترك. الطباعة المباشرة من الهاتف المتصل تبقى متاحة.');
+    }
+    setPrintQueueBusy('');
+  }
+
+  async function deletePrintQueueJob(jobId) {
+    if (user?.profile?.role !== 'admin' || printQueueBusy) return;
+    if (!window.confirm('حذف هذا الطلب من طابور الطباعة؟ لا يمكن التراجع عن الحذف.')) return;
+    setPrintQueueBusy(jobId);
+    const { data, error } = await supabase.rpc('admin_delete_inventaire_print_job', { p_job_id: jobId });
+    if (error) setMessage('تعذر حذف الطلب: ' + error.message);
+    else if (!data) setMessage('لم يُحذف الطلب لأنه قيد الطباعة أو لم يعد موجوداً.');
+    else {
+      setMessage('تم حذف الطلب من الطابور.');
+      await refreshPrintQueue();
+    }
+    setPrintQueueBusy('');
+  }
+
+  async function clearPrintQueue() {
+    if (user?.profile?.role !== 'admin' || printQueueBusy) return;
+    if (!window.confirm('تأكيد تفريغ طابور الطباعة؟ سيتم حذف الطلبات المعلّقة والفاشلة فقط، ولن يتم حذف الطلبات قيد الطباعة أو سجل الطباعة المكتمل.')) return;
+    setPrintQueueBusy('clear');
+    const { data, error } = await supabase.rpc('admin_clear_inventaire_print_queue');
+    if (error) setMessage('تعذر تفريغ الطابور: ' + error.message);
+    else {
+      setMessage('تم حذف ' + Number(data || 0) + ' طلب(ات) من الطابور.');
+      await refreshPrintQueue();
+    }
+    setPrintQueueBusy('');
+  }
 
   async function setWorkerPermission(profileId, permissionKey, enabled) {
     if (user?.profile?.role !== 'admin' || workerPermissionBusy) return;
@@ -855,6 +940,42 @@ export default function InventaireSettings({ user }) {
             {saving && <p className="ls-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>Enregistrement…</p>}
           </div>;
         })}
+    </details>}
+
+    {user?.profile?.role === 'admin' && <details className="ls-panel" style={{ padding: 18, borderRadius: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 18 }}>8. CONTRÔLE DE LA FILE D’IMPRESSION</summary>
+      <p className="ls-muted">هذا التحكم يخص الطلبات المرسلة عبر الطابور المشترك فقط. عند المنع، الحسابات الموجودة في هواتف أخرى لا تستطيع إضافة طلبات جديدة ولا تتم معالجة الطلبات المعلّقة. الطباعة المباشرة من الهاتف المتصل تبقى متاحة للأدمن.</p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', border: '1px solid var(--ls-border,#d7e0ea)', borderRadius: 10, padding: 14, marginTop: 12 }}>
+        <div>
+          <strong>{printQueueEnabled ? 'الطابور المشترك مفعّل' : 'الطابور المشترك متوقف'}</strong>
+          <div className="ls-muted" style={{ fontSize: 12, marginTop: 4 }}>{printQueueEnabled ? 'الطلبات الجديدة تُقبل ويمكن للهاتف المتصل طباعتها.' : 'لا تُقبل طلبات جديدة ولا تُطبع الطلبات المعلّقة.'}</div>
+        </div>
+        <button type="button" style={printQueueEnabled ? secondaryStyle : buttonStyle} disabled={printQueueBusy === 'toggle'} onClick={() => updatePrintQueueEnabled(!printQueueEnabled)}>
+          {printQueueBusy === 'toggle' ? 'Enregistrement…' : printQueueEnabled ? 'Désactiver le partage' : 'Activer le partage'}
+        </button>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+        <strong>Demandes en attente · {printQueueJobs.length}</strong>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" style={secondaryStyle} disabled={printQueueLoading || !!printQueueBusy} onClick={refreshPrintQueue}>Actualiser</button>
+          <button type="button" style={{ ...secondaryStyle, borderColor: '#b42318', color: '#b42318' }} disabled={!printQueueJobs.some(job => job.status === 'queued' || job.status === 'error') || !!printQueueBusy} onClick={clearPrintQueue}>{printQueueBusy === 'clear' ? 'Suppression…' : 'Vider la file'}</button>
+        </div>
+      </div>
+      {printQueueError && <p role="alert" style={{ color: '#b42318' }}>Erreur de lecture du الطابور: {printQueueError}</p>}
+      {printQueueLoading && printQueueJobs.length === 0 ? <p className="ls-muted">Chargement de la file…</p> : printQueueJobs.length === 0 ? <p className="ls-muted">لا توجد طلبات معلّقة حالياً.</p> : <div style={{ overflowX: 'auto', marginTop: 10 }}>
+        <table className="ls-table" style={{ minWidth: 720 }}>
+          <thead><tr><th>Dépôt</th><th>Désignation</th><th>REFERENCE 1</th><th>Demandé par</th><th>État</th><th>Action</th></tr></thead>
+          <tbody>{printQueueJobs.map(job => <tr key={job.id}>
+            <td>{WAREHOUSES.find(item => item.id === job.warehouse_id)?.label || job.warehouse_id}</td>
+            <td>{job.product_name}</td>
+            <td>{job.reference_1}</td>
+            <td>{job.requested_by_name || '—'}</td>
+            <td>{job.status === 'queued' ? 'En attente' : job.status === 'printing' ? 'En cours' : 'Échec'}</td>
+            <td>{job.status === 'printing' ? <span className="ls-muted">Impression en cours</span> : <button type="button" style={{ ...secondaryStyle, borderColor: '#b42318', color: '#b42318' }} disabled={!!printQueueBusy} onClick={() => deletePrintQueueJob(job.id)}>{printQueueBusy === job.id ? 'Suppression…' : 'Supprimer'}</button>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+      <p className="ls-muted" style={{ fontSize: 12, marginTop: 10 }}>ملاحظة: الطلب الذي دخل فعلياً في حالة «En cours» لا يمكن حذفه حتى لا نقطع تأكيد طباعة ربما بدأت على الطابعة. السجل المكتمل «Imprimé» لا يظهر هنا ولا يُحذف.</p>
     </details>}
 
     {message && <div role="status" className="ls-panel" style={{ padding: 12, borderColor: 'var(--ls-accent,#607A9B)' }}>{message}</div>}
