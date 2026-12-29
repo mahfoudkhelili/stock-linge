@@ -280,6 +280,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   const products = inventoryProducts;
   const isAdmin = user?.profile?.role === 'admin';
+  const isReadOnlyViewer = user?.profile?.role === 'viewer';
   const selectedWarehouseTicketType = ticketSettings.warehouseTicketTypes?.[warehouse] || (warehouse === 'mag_rdc' || warehouse === 'mag_1er_etage' ? 'ticket_price' : 'ticket');
   const normalizeCode = value => String(value || '').trim().toLocaleUpperCase('fr');
   const requiredCsvColumns = ['reference_1','product_ref','name','retail_price','wholesale_price','pmp','current_quantity'];
@@ -294,7 +295,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
 
   useEffect(() => {
     let cancelled = false;
-    if (!warehouse) {
+    if (!warehouse || isReadOnlyViewer) {
       setInventoryProducts([]);
       setCatalogLoading(false);
       setCounts({ ticket: null, final: null });
@@ -323,7 +324,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
     loadCatalogueAndSettings();
     return () => { cancelled = true; };
-  }, [warehouse]);
+  }, [warehouse, isReadOnlyViewer]);
 
   useEffect(() => {
     let cancelled = false;
@@ -351,7 +352,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, []);
 
   useEffect(() => {
-    if (!warehouse || isAdmin || !printerConnected || !printerCharacteristicRef.current) return undefined;
+    if (!warehouse || isAdmin || isReadOnlyViewer || !printerConnected || !printerCharacteristicRef.current) return undefined;
     let stopped = false;
     let polling = false;
     let lastQueueError = '';
@@ -449,7 +450,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       stopped = true;
       if (intervalId) window.clearInterval(intervalId);
     };
-  }, [warehouse, isAdmin, printerConnected, ticketSettings]);
+  }, [warehouse, isAdmin, isReadOnlyViewer, printerConnected, ticketSettings]);
 
   useEffect(() => {
     if (!cameraOpen) return undefined;
@@ -556,7 +557,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }, [recordsCameraOpen, recordsModal]);
 
   async function openRecords(stage) {
-    if (!warehouse || (stage === 'final' && !isAdmin)) return;
+    if (!warehouse || (stage === 'final' && !isAdmin) || (isReadOnlyViewer && stage !== 'ticket')) return;
     setRecordsModal(stage);
     setRecordsRows([]);
     setRecordsSearch('');
@@ -698,6 +699,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   }
 
   async function printProduct(product, stage = 'ticket', ticketQuantity = null) {
+    if (isReadOnlyViewer) {
+      showMessage('Ce compte dispose uniquement du droit de consultation des tickets imprimés.', 'error');
+      return;
+    }
     if (stage !== 'ticket' && !isAdmin) {
       showMessage('Seul l’administrateur peut imprimer un ticket final.', 'error');
       return;
@@ -1020,7 +1025,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       {!warehouse ? (
         <p style={{ color: '#64748b', textAlign: 'center', padding: 18 }}>Sélectionnez d’abord un dépôt pour accéder à la recherche et à l’impression.</p>
       ) : <>
-      <section style={sectionStyle}>
+      {!isReadOnlyViewer && <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
           <button type="button" style={printerMode === 'bluetooth' && printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
@@ -1074,7 +1079,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
           </div>
         )}
         {message && <p role="status" style={{ color: messageType === 'error' ? '#b42318' : messageType === 'success' ? '#176b45' : '#526477', fontWeight: 600, marginBottom: 0 }}>{message}</p>}
-      </section>
+      </section>}
 
       {isAdmin && <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>3. Scanner et saisir la quantité — Tableau Inv Final</h2>
@@ -1160,7 +1165,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               {recordsCameraError && !recordsCameraOpen && <p role="alert" style={{ color: '#b42318', margin: '0 0 10px' }}>{recordsCameraError}</p>}
               <div className="ls-table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
                 <table className="ls-table inventaire-records-table" style={{ minWidth: 680, width: '100%' }}>
-                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th><th>Action</th></tr></thead>
+                  <thead><tr><th>Désignation</th>{recordsModal === 'final' && <th>Prix gros</th>}{recordsModal === 'final' && <th style={{ width: 86 }}>Quantité</th>}<th>{recordsModal === 'ticket' ? 'Imprimé par' : 'Scanné par'}</th>{!isReadOnlyViewer && <th>Action</th>}</tr></thead>
                   <tbody>
                     {visibleRecordsRows.map((row, index) => {
                       return <tr key={row.id || index}>
@@ -1173,7 +1178,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                           </div> : (row.quantity ?? '—')}
                         </td>}
                         <td style={{ padding: 10 }}>{row.created_by_name || '—'}</td>
-                        <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>
+                        {!isReadOnlyViewer && <td style={{ padding: 10 }}>{isAdmin ? <button type="button" style={{ ...secondaryStyle, color: '#b42318', borderColor: '#f0b8b8' }} disabled={rowBusyId === row.id} onClick={() => deleteInventoryRecord(row)}>{rowBusyId === row.id ? '…' : 'Supprimer'}</button> : '—'}</td>}
                       </tr>;
                     })}
                   </tbody>
