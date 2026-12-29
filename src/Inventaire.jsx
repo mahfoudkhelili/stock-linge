@@ -367,7 +367,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       let job = null;
       try {
         const { data, error } = await supabase.rpc('claim_next_inventaire_print', {
-          p_warehouse_id: warehouse,
+          p_warehouse_id: null,
           p_device_id: deviceId,
         });
         if (error) throw error;
@@ -423,12 +423,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
               // after the printer may already have produced the label.
               showMessage('Le ticket a été envoyé à l’imprimante, mais la confirmation Supabase est en attente. Ne relancez pas ce ticket.', 'error');
             } else {
-              setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
-              showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+              if (warehouse === job.warehouse_id) setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+              showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name + ' — ' + (WAREHOUSES.find(item => item.id === job.warehouse_id)?.label || job.warehouse_id), 'success');
             }
           } else {
-            setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
-            showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name, 'success');
+            if (warehouse === job.warehouse_id) setCounts(current => ({ ...current, ticket: current.ticket == null ? null : current.ticket + 1 }));
+            showMessage('Ticket de ' + (job.requested_by_name || 'un collègue') + ' imprimé : ' + job.product_name + ' — ' + (WAREHOUSES.find(item => item.id === job.warehouse_id)?.label || job.warehouse_id), 'success');
           }
         }
         setPrintBusyKey('');
