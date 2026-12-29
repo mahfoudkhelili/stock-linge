@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import qz from 'qz-tray';
 import { supabase } from './supabase';
 import { createInventoryWorkbookBlob } from './inventoryXlsxExport';
 
@@ -161,6 +162,59 @@ function makeTicketTspl(product, settings = {}, stage = 'ticket') {
   commands.push('PRINT 1,1');
   return new TextEncoder().encode(commands.join('\r\n') + '\r\n');
 }
+function makeUsbTicketTspl(product, settings = {}, stage = 'ticket') {
+  // USB uses a separate fixed 50 × 100 mm label. Build the existing 100 × 60
+  // ticket first, then rotate the complete layout clockwise and scale it to fit.
+  const baseBytes = makeTicketTspl(product, {
+    ...settings,
+    paperWidth: 100,
+    paperHeight: 60,
+  }, stage);
+  const lines = new TextDecoder().decode(baseBytes).split(/\r?\n/);
+  const sourceHeight = 480; // 60 mm at 8 dots/mm
+  const scale = 400 / sourceHeight; // 50 mm print width
+  const verticalOffset = (800 - (800 * scale)) / 2;
+  const scaled = value => Math.round(Number(value) * scale);
+  const point = (x, y) => ({
+    x: scaled(sourceHeight - Number(y)),
+    y: scaled(Number(x)) + verticalOffset,
+  });
+
+  const rotated = lines.map(line => {
+    if (!line) return line;
+    if (line.startsWith('SIZE ')) return 'SIZE 50 mm,100 mm';
+    if (line.startsWith('DIRECTION ')) return 'DIRECTION 0';
+
+    let match = line.match(/^BOX (\d+),(\d+),(\d+),(\d+),(\d+)$/);
+    if (match) {
+      const [, x1, y1, x2, y2, thickness] = match;
+      const topLeft = point(x1, y2);
+      const bottomRight = point(x2, y1);
+      return `BOX ${topLeft.x},${topLeft.y},${bottomRight.x},${bottomRight.y},${Math.max(1, scaled(thickness))}`;
+    }
+
+    match = line.match(/^QRCODE (\d+),(\d+),([^,]+),(\d+),([^,]+),(\d+),([^,]+),([^,]+),(".*")$/);
+    if (match) {
+      const [, x, y, ecc, moduleSize, mode, , model, mask, data] = match;
+      const nextModuleSize = Math.max(1, scaled(moduleSize));
+      const qrSize = 29 * Number(moduleSize);
+      const topLeft = point(x, Number(y) + qrSize);
+      return `QRCODE ${topLeft.x},${topLeft.y},${ecc},${nextModuleSize},${mode},90,${model},${mask},${data}`;
+    }
+
+    match = line.match(/^TEXT (\d+),(\d+),("[^"]+"|\d+),(\d+),(\d+),(\d+),(".*")$/);
+    if (match) {
+      const [, x, y, font, , xmul, ymul, data] = match;
+      const fontName = font.replace(/"/g, '');
+      const fontHeight = ({ '1': 12, '2': 16, '3': 24, '4': 32, '5': 48 })[fontName] || 24;
+      const topLeft = point(x, Number(y) + fontHeight * Number(ymul));
+      return `TEXT ${topLeft.x},${topLeft.y},${font},90,${xmul},${ymul},${data}`;
+    }
+    return line;
+  });
+  return new TextEncoder().encode(rotated.join('\r\n'));
+}
+
 async function sendToPrinter(characteristic, bytes) {
   const chunkSize = 20;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
@@ -188,6 +242,11 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [ticketSettings, setTicketSettings] = useState({ ticket: {}, final: {} });
   const [printerConnected, setPrinterConnected] = useState(false);
   const [printerBusy, setPrinterBusy] = useState(false);
+  const [printerMode, setPrinterMode] = useState('bluetooth');
+  const [usbPrinterConnected, setUsbPrinterConnected] = useState(false);
+  const [usbPrinterBusy, setUsbPrinterBusy] = useState(false);
+  const [usbPrinters, setUsbPrinters] = useState([]);
+  const [usbPrinterName, setUsbPrinterName] = useState('');
   const [printBusyKey, setPrintBusyKey] = useState('');
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('info');
@@ -473,13 +532,48 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       }
       printerCharacteristicRef.current = characteristic;
       setPrinterConnected(true);
-      showMessage('Imprimante connectée : ' + (device.name || '4B-2044PA'), 'success');
+      setPrinterMode('bluetooth');
+      showMessage('Imprimante Bluetooth connectée : ' + (device.name || '4B-2044PA'), 'success');
     } catch (error) {
       printerCharacteristicRef.current = null;
       setPrinterConnected(false);
       showMessage('Connexion imprimante impossible : ' + (error?.message || 'erreur inconnue'), 'error');
     } finally {
       setPrinterBusy(false);
+    }
+  }
+
+  async function connectUsbPrinter() {
+    setUsbPrinterBusy(true);
+    try {
+      if (!qz.websocket.isActive()) {
+        await qz.websocket.connect({ retries: 2, delay: 1 });
+      }
+      const printers = await qz.printers.find();
+      const available = Array.isArray(printers) ? printers : [];
+      setUsbPrinters(available);
+      if (!available.length) {
+        setUsbPrinterConnected(false);
+        setUsbPrinterName('');
+        showMessage('QZ Tray est connecté, mais aucune imprimante Windows n’est détectée. Vérifiez le câble USB et le pilote XP-350B.', 'error');
+        return;
+      }
+      const preferred = available.find(name => /XP[\s-]?350B/i.test(name))
+        || available.find(name => /Xprinter/i.test(name));
+      const selected = preferred || (available.length === 1 ? available[0] : '');
+      setUsbPrinterName(selected);
+      setUsbPrinterConnected(true);
+      if (selected) {
+        setPrinterMode('usb');
+        showMessage('Connexion USB prête : ' + selected, 'success');
+      } else {
+        showMessage('QZ Tray connecté. Sélectionnez la XP-350B dans la liste des imprimantes.', 'info');
+      }
+    } catch (error) {
+      setUsbPrinterConnected(false);
+      showMessage('Connexion QZ Tray impossible : ' + (error?.message || 'vérifiez que QZ Tray est installé et démarré sur Windows.'), 'error');
+    } finally {
+      setUsbPrinterBusy(false);
     }
   }
 
@@ -507,8 +601,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       return;
     }
     const key = productKey(product);
-    if (!printerCharacteristicRef.current) {
-      showMessage('Connectez d’abord l’imprimante Bluetooth.', 'error');
+    const useUsb = printerMode === 'usb';
+    if (useUsb ? (!usbPrinterConnected || !usbPrinterName || !qz.websocket.isActive()) : !printerCharacteristicRef.current) {
+      showMessage(useUsb ? 'Connectez QZ Tray et sélectionnez la XP-350B.' : 'Connectez d’abord l’imprimante Bluetooth.', 'error');
       return;
     }
     if (!/^\d{1,41}$/.test(String(product.reference_1 || '').trim())) {
@@ -535,8 +630,17 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         showMessage('Ce produit ne possède pas un RETAIL_PRICE valide : impression du ticket Prix détail impossible.', 'error');
         return;
       }
-      const bytes = makeTicketTspl({ ...product, ticket_quantity: ticketQuantity }, ticketSettings[printStage] || ticketSettings.ticket || {}, printStage);
-      await sendToPrinter(printerCharacteristicRef.current, bytes);
+      const ticketProduct = { ...product, ticket_quantity: ticketQuantity };
+      const settings = ticketSettings[printStage] || ticketSettings.ticket || {};
+      if (useUsb) {
+        const bytes = makeUsbTicketTspl(ticketProduct, settings, printStage);
+        const rawTspl = new TextDecoder().decode(bytes);
+        const config = qz.configs.create(usbPrinterName, { encoding: 'UTF-8', copies: 1 });
+        await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'plain', data: rawTspl }]);
+      } else {
+        const bytes = makeTicketTspl(ticketProduct, settings, printStage);
+        await sendToPrinter(printerCharacteristicRef.current, bytes);
+      }
       const { error } = await supabase.from(ticketTable).insert({
         product_id: product.id,
         catalog_source: 'inventaire_catalogue',
@@ -721,6 +825,9 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   });
   const recordsPageCount = Math.max(1, Math.ceil(filteredRecordsRows.length / recordsPageSize));
   const visibleRecordsRows = filteredRecordsRows.slice((recordsPage - 1) * recordsPageSize, recordsPage * recordsPageSize);
+  const activePrinterReady = printerMode === 'usb'
+    ? usbPrinterConnected && Boolean(usbPrinterName) && qz.websocket.isActive()
+    : printerConnected;
   const sectionStyle = {
     background: 'var(--ls-card, #fff)',
     border: '1px solid var(--ls-border, #e2e8f0)',
@@ -780,12 +887,27 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       <section style={sectionStyle}>
         <h2 style={{ marginTop: 0 }}>2. Recherche et impression — Ticket Imprimé</h2>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-          <button type="button" style={printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
-            {printerBusy ? 'Connexion…' : printerConnected ? 'Reconnecter l’imprimante' : 'Connecter imprimante Bluetooth'}
+          <button type="button" style={printerMode === 'bluetooth' && printerConnected ? { ...buttonStyle, background: '#176b45' } : buttonStyle} onClick={connectPrinter} disabled={printerBusy}>
+            {printerBusy ? 'Connexion…' : printerConnected ? 'Utiliser Bluetooth' : 'Connecter Bluetooth'}
           </button>
           <span style={{ color: printerConnected ? '#176b45' : '#64748b', fontWeight: 700, fontSize: 13 }}>
-            {printerConnected ? 'Connectée' : 'Non connectée'}
+            Bluetooth : {printerConnected ? 'Connectée' : 'Non connectée'}
           </span>
+          <button type="button" style={printerMode === 'usb' && usbPrinterConnected ? { ...buttonStyle, background: '#176b45' } : secondaryStyle} onClick={connectUsbPrinter} disabled={usbPrinterBusy}>
+            {usbPrinterBusy ? 'Connexion USB…' : usbPrinterConnected ? 'Actualiser USB' : 'Connecter USB (XP-350B)'}
+          </button>
+          <span style={{ color: usbPrinterConnected ? '#176b45' : '#64748b', fontWeight: 700, fontSize: 13 }}>
+            USB : {usbPrinterConnected ? 'QZ Tray prêt' : 'Non connecté'}
+          </span>
+          {usbPrinters.length > 0 && <select
+            aria-label="Choisir l’imprimante USB Windows"
+            value={usbPrinterName}
+            onChange={event => { setUsbPrinterName(event.target.value); if (event.target.value) setPrinterMode('usb'); }}
+            style={{ ...fieldStyle, maxWidth: 320, width: '100%' }}
+          >
+            <option value="">— Choisir l’imprimante Windows —</option>
+            {usbPrinters.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>}
         </div>
         <div style={{ color: '#64748b', fontSize: 13, marginBottom: 8 }}>{catalogLoading ? 'Chargement du catalogue central…' : products.length + ' produit(s) chargés dans le catalogue partagé'}</div>
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par désignation…" style={fieldStyle} />
@@ -803,7 +925,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                         <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
                       </td>}
                       <td style={{ padding: 10 }}>
-                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || !printerConnected} onClick={() => printSearchProduct(product)}>
+                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || !activePrinterReady} onClick={() => printSearchProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
                         </button>
                       </td>
@@ -855,7 +977,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             <div style={{ marginTop: 10 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" style={buttonStyle} disabled={finalBusy} onClick={() => saveFinalRow(false)}>{finalBusy ? 'Enregistrement…' : 'Enregistrer'}</button>
-                <button type="button" style={secondaryStyle} disabled={finalBusy || !printerConnected} onClick={() => saveFinalRow(true)}>Enregistrer + imprimer ticket final</button>
+                <button type="button" style={secondaryStyle} disabled={finalBusy || !activePrinterReady} onClick={() => saveFinalRow(true)}>Enregistrer + imprimer ticket final</button>
               </div>
             </div>
           </div>
