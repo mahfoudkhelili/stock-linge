@@ -258,6 +258,10 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [recordsSearch, setRecordsSearch] = useState('');
   const [recordsCameraOpen, setRecordsCameraOpen] = useState(false);
   const [recordsCameraError, setRecordsCameraError] = useState('');
+  const [ticketLookupOpen, setTicketLookupOpen] = useState(false);
+  const [ticketLookupError, setTicketLookupError] = useState('');
+  const [ticketLookupResult, setTicketLookupResult] = useState(null);
+
   const [recordsPageSize, setRecordsPageSize] = useState(20);
   const [recordsPage, setRecordsPage] = useState(1);
   const [scanInput, setScanInput] = useState('');
@@ -274,6 +278,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [cameraError, setCameraError] = useState('');
   const videoRef = useRef(null);
   const recordsVideoRef = useRef(null);
+  const ticketLookupVideoRef = useRef(null);
+
   const printerDeviceRef = useRef(null);
   const printerCharacteristicRef = useRef(null);
   const printerSessionIdRef = useRef(null);
@@ -565,6 +571,50 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     return stopCamera;
   }, [recordsCameraOpen, recordsModal]);
 
+  useEffect(() => {
+    if (!ticketLookupOpen) return undefined;
+    let stream = null;
+    let timer = null;
+    let stopped = false;
+    let busy = false;
+    const stop = () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      if (ticketLookupVideoRef.current) ticketLookupVideoRef.current.srcObject = null;
+    };
+    const run = async () => {
+      if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+        setTicketLookupError('Scanner caméra non pris en charge. Fermez cette fenêtre et utilisez le lecteur QR externe.');
+        return;
+      }
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (stopped || !ticketLookupVideoRef.current) return;
+      ticketLookupVideoRef.current.srcObject = stream;
+      await ticketLookupVideoRef.current.play();
+      const loop = async () => {
+        if (stopped || !ticketLookupVideoRef.current || busy) return;
+        try {
+          const found = await detector.detect(ticketLookupVideoRef.current);
+          if (found?.length && found[0]?.rawValue) {
+            busy = true;
+            await lookupTicketByReference(found[0].rawValue);
+            setTicketLookupOpen(false);
+            stop();
+            return;
+          }
+        } catch (error) {
+          setTicketLookupError('Erreur de lecture QR : ' + (error?.message || 'inconnue'));
+        }
+        timer = setTimeout(loop, 250);
+      };
+      loop();
+    };
+    run().catch(error => setTicketLookupError('Impossible d’ouvrir la caméra : ' + (error?.message || 'autorisation refusée')));
+    return stop;
+  }, [ticketLookupOpen, warehouse, canScanTicketLookup]);
+
   async function openRecords(stage) {
     if (!warehouse || (stage === 'ticket' && !canViewTickets) || (stage === 'final' && !canViewFinalRecords)) return;
     setRecordsModal(stage);
@@ -811,6 +861,27 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
+  async function lookupTicketByReference(rawValue) {
+    const reference = String(rawValue || '').trim();
+    if (!reference || !canScanTicketLookup) return;
+    setTicketLookupError('');
+    setTicketLookupResult(null);
+    const { data, error } = await supabase.rpc('lookup_inventaire_printed_ticket', {
+      p_warehouse_id: warehouse,
+      p_reference_1: reference,
+    });
+    if (error) {
+      setTicketLookupError('Recherche impossible : ' + error.message);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) {
+      setTicketLookupError('Aucun ticket imprimé trouvé pour la référence ' + reference + ' dans ce dépôt.');
+      return;
+    }
+    setTicketLookupResult(row);
+  }
+
   async function matchScannedReference(rawValue) {
     if (!canScanInventory && !canRecordQuantity) return;
     const reference = String(rawValue || '').trim();
@@ -1012,7 +1083,12 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
             </p>
           </div>
         )}
-        {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+        {warehouse && canScanTicketLookup && <div style={{ marginTop: 12 }}>
+        <button type="button" style={secondaryStyle} onClick={() => { setTicketLookupError(''); setTicketLookupResult(null); setTicketLookupOpen(true); }}>Scanner QR — rechercher un ticket imprimé</button>
+        {ticketLookupResult && <p role="status" style={{ color: '#176b45', fontWeight: 600, marginBottom: 0 }}>Ticket trouvé · REFERENCE 1 : {ticketLookupResult.reference_1} · Imprimé le : {ticketLookupResult.printed_at ? new Date(ticketLookupResult.printed_at).toLocaleString('fr-FR') : '—'}</p>}
+        {ticketLookupError && <p role="alert" style={{ color: '#b42318', marginBottom: 0 }}>{ticketLookupError}</p>}
+      </div>}
+      {warehouse && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           {canViewTickets && <button type="button" onClick={() => openRecords('ticket')} style={{ border: '1px solid #b8c9dc', borderRadius: 10, padding: '10px 14px', background: '#f8fbff', color: '#102b46', textAlign: 'left', cursor: 'pointer', minWidth: 145 }}>
             <div style={{ color: '#64748b', fontSize: 12 }}>Ticket Imprimé</div>
             <strong style={{ fontSize: 20 }}>{counts.ticket == null ? '—' : counts.ticket}</strong>
@@ -1130,6 +1206,15 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
         {scanMessage && <p role="status" style={{ color: scanMessage.startsWith('Aucun') || scanMessage.startsWith('Enregistrement impossible') || scanMessage.startsWith('Saisissez') ? '#b42318' : '#176b45', fontWeight: 600 }}>{scanMessage}</p>}
       </section>}
       </>}
+      {ticketLookupOpen && <div role="dialog" aria-modal="true" aria-label="Scanner un ticket imprimé" style={{ position: 'fixed', inset: 0, zIndex: 10001, background: 'rgba(15,23,42,.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+        <div style={{ width: 'min(520px,100%)', background: 'var(--ls-card,#fff)', color: 'var(--ls-text,#102b46)', borderRadius: 14, padding: 16 }}>
+          <h2 style={{ marginTop: 0 }}>Scanner un ticket imprimé</h2>
+          <video ref={ticketLookupVideoRef} playsInline muted style={{ display: 'block', width: '100%', maxHeight: 320, objectFit: 'cover', background: '#111827', borderRadius: 10 }} />
+          <p className="ls-muted">وجّه الكاميرا نحو QR الخاص بالتذكرة.</p>
+          {ticketLookupError && <p role="alert" style={{ color: '#b42318' }}>{ticketLookupError}</p>}
+          <button type="button" style={secondaryStyle} onClick={() => setTicketLookupOpen(false)}>إغلاق</button>
+        </div>
+      </div>}
       {recordsModal && (
         <div role="dialog" aria-modal="true" aria-label={recordsModal === 'ticket' ? 'Historique des tickets imprimés' : 'Tableau inventaire final'} onClick={(event) => { if (event.target === event.currentTarget) setRecordsModal(''); }} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
           <div style={{ width: 'min(1100px, 100%)', maxHeight: '92vh', overflow: 'auto', background: 'var(--ls-card, #fff)', color: 'var(--ls-text, #102b46)', borderRadius: 14, padding: 16, boxShadow: '0 18px 55px rgba(0,0,0,.25)' }}>
