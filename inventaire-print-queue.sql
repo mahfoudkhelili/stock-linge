@@ -146,7 +146,7 @@ begin
   ) then
     raise exception 'Inventaire access is not enabled for this account' using errcode = '42501';
   end if;
-  if p_warehouse_id not in ('salle_de_bain','ortum','fouad','tapis','mag_1er_etage','mag_rdc')
+  if (p_warehouse_id is not null and p_warehouse_id not in ('salle_de_bain','ortum','fouad','tapis','mag_1er_etage','mag_rdc'))
      or coalesce(length(trim(p_device_id)), 0) = 0 then
     raise exception 'Invalid warehouse or device id' using errcode = '22023';
   end if;
@@ -155,7 +155,7 @@ begin
   with candidate as (
     select q.id
     from public.inventaire_print_queue q
-    where q.warehouse_id = p_warehouse_id
+    where (p_warehouse_id is null or q.warehouse_id = p_warehouse_id)
       and q.status = 'queued'
     order by q.created_at, q.id
     for update skip locked
