@@ -825,7 +825,8 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
       setScanMessage('Vérification du ticket impossible : ' + ticketLookupError.message);
       return;
     }
-    if (!printedTicket) {
+    const hasPrintedTicket = Array.isArray(printedTicket) ? printedTicket.length > 0 : Boolean(printedTicket);
+    if (!hasPrintedTicket) {
       setSelectedFinalProduct(null);
       setScanCandidates([]);
       setScanMessage('Refusé : ce ticket n’a pas été imprimé dans le dépôt sélectionné (' + (WAREHOUSES.find(item => item.id === warehouse)?.label || warehouse) + ').');
@@ -1069,7 +1070,7 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
                         <input type="number" min="0.001" step="any" value={ticketQuantities[key] ?? ''} placeholder="Vide" aria-label={'Quantité pour ' + product.name} onChange={event => setTicketQuantities(current => ({ ...current, [key]: event.target.value }))} style={{ ...fieldStyle, minWidth: 105, padding: '8px 9px' }} />
                       </td>}
                       <td style={{ padding: 10 }}>
-                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || !activePrinterReady} onClick={() => printSearchProduct(product)}>
+                        <button type="button" style={buttonStyle} disabled={printBusyKey === key || (isAdmin && !activePrinterReady)} onClick={() => printSearchProduct(product)}>
                           {printBusyKey === key ? 'Impression…' : 'Imprimer'}
                         </button>
                       </td>
