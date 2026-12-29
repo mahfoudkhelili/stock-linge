@@ -271,7 +271,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
   const [quantity, setQuantity] = useState('1');
   const [ticketQuantities, setTicketQuantities] = useState({});
   const [ticketQuantityEdits, setTicketQuantityEdits] = useState({});
-  const [finalQuantityEdits, setFinalQuantityEdits] = useState({});
   const [rowBusyId, setRowBusyId] = useState('');
   const [finalBusy, setFinalBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -983,28 +982,6 @@ export default function Inventaire({ catalogProducts = [], productMatchesSearch,
     }
   }
 
-  async function updateFinalRecordQuantity(row) {
-    if (!isAdmin || recordsModal !== 'final' || !row?.id || !warehouse) return;
-    const raw = String(finalQuantityEdits[row.id] ?? '').trim();
-    const nextQuantity = Number(raw);
-    if (!raw || !Number.isFinite(nextQuantity) || nextQuantity <= 0) {
-      setRecordsError('La quantité doit être un nombre supérieur à zéro.');
-      return;
-    }
-    setRowBusyId(row.id);
-    setRecordsError('');
-    try {
-      const { error } = await supabase.from(finalTable).update({ quantity: nextQuantity }).eq('id', row.id);
-      if (error) throw error;
-      setRecordsRows(current => current.map(item => item.id === row.id ? { ...item, quantity: nextQuantity } : item));
-      setFinalQuantityEdits(current => { const next = { ...current }; delete next[row.id]; return next; });
-      showMessage('Quantité du Tableau Inv Final mise à jour.', 'success');
-    } catch (error) {
-      setRecordsError('Modification impossible : ' + (error?.message || 'erreur inconnue'));
-    } finally {
-      setRowBusyId('');
-    }
-  }
 
   const buttonStyle = {
     border: 0,
