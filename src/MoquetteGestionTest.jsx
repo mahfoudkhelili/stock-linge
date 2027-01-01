@@ -55,7 +55,13 @@ function makeRollTicketTspl(roll,settings={}) {
 
 export default function MoquetteGestionTest({makeQr,printerConnected=false,onConnectPrinter,printTspl}) {
   const [page,setPage]=useState('MQT');
-  const [rolls,setRolls]=useState(initialRolls);
+  const [rolls,setRolls]=useState(()=>{
+    try{
+      const saved=window.localStorage.getItem('africha_mqt_msq_test_rolls_v1');
+      const parsed=saved?JSON.parse(saved):null;
+      return Array.isArray(parsed)?parsed:initialRolls;
+    }catch{return initialRolls;}
+  });
   const [search,setSearch]=useState('');
   const [message,setMessage]=useState('Données fictives de test — aucune connexion au stock réel.');
   const [draft,setDraft]=useState({kind:'MQT',model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
@@ -65,6 +71,10 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [syncRows,setSyncRows]=useState([]);
   const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
   const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
+  useEffect(()=>{
+    try{window.localStorage.setItem('africha_mqt_msq_test_rolls_v1',JSON.stringify(rolls));}
+    catch(error){setMessage('تعذر حفظ بيانات الاختبار في هذا المتصفح؛ تحقق من مساحة التخزين.');}
+  },[rolls]);
   const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
   useEffect(()=>{
     let active=true;
@@ -138,7 +148,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     const qr=String(Date.now()).slice(-12);
     setRolls(prev=>[{...draft,id,qr,length:Number(draft.length),remaining:Number(draft.length),width:Number(draft.width),price:Number(draft.price)||0,nfc:'',location:'warehouse'},...prev]);
     setDraft({kind:page,model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
-    setMessage('تمت إضافة رولو تجريبي محلياً فقط.');
+    setMessage('تمت إضافة الرولو وحفظه في قائمة الاختبار بهذا المتصفح فقط.');
   };
   const doSale=(r)=>{
     const amount=Number(sale[r.id]);
@@ -166,7 +176,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   return <section style={{paddingBottom:20,color:'var(--ls-text,inherit)'}}>
     <div style={{...css.panel,background:'rgba(245,158,11,.08)',borderColor:'#d6a64a'}}>
       <strong>وحدة تجريبية داخل موقع الإدارة</strong>
-      <div style={css.muted}>كل السجلات والعمليات هنا وهمية ومحلية داخل الصفحة، ولا تُحفظ في Supabase ولا تغيّر Tous les produits.</div>
+      <div style={css.muted}>قائمة تجريبية مستقلة: تُحفظ الرولات في هذا المتصفح فقط، ولا تُرسل إلى Supabase ولا تغيّر Tous les produits.</div>
       <div style={{marginTop:8,fontSize:13}}>{message}</div>
     </div>
     <div style={{display:'flex',gap:7,flexWrap:'wrap',marginBottom:14}}>
