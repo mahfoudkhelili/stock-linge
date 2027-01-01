@@ -65,7 +65,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [details,setDetails]=useState(null);
   const [nfcChoice,setNfcChoice]=useState({});
   const [nfcUidDraft,setNfcUidDraft]=useState({});
-  const [syncRows,setSyncRows]=useState([]);
+  const [syncRows,setSyncRows]=useState([]);\n  const [syncLoading,setSyncLoading]=useState(false),[syncLastAt,setSyncLastAt]=useState('');
   const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
   const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
   const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
@@ -179,6 +179,78 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     try{const settings={...(ticketSettings.ticket||{}),...(ticketSettings.ticketPrice||{})};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+(r.rollCode||r.id)+' مباشرة إلى طابعة Bluetooth.');}
     catch(error){setMessage('تعذرت طباعة التيكي: '+(error?.message||'خطأ غير معروف'));}
   };
+  const runSync=async()=>{
+    setSyncLoading(true);
+    try{
+      const allProducts=[];
+      for(let from=0;;from+=1000){
+        const {data,error}=await supabase.from('products').select('id,product_ref,reference_1,name,current_quantity').order('product_ref',{ascending:true}).range(from,from+999);
+        if(error)throw error;
+        allProducts.push(...(data||[]));
+        if(!data||data.length<1000)break;
+      }
+      const norm=value=>String(value??'').trim().toLocaleUpperCase();
+      const relevantProducts=allProducts.filter(p=>{
+        const name=norm(p.name),ref=norm(p.product_ref);
+        return name.includes('MOQUETTE')||name.includes('MOSQ')||ref.startsWith('MOQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
+      });
+      const grouped=new Map();
+      (rolls||[]).filter(r=>Number(r.remaining)>0).forEach(r=>{
+        const ref=norm(r.reference);
+        const key=ref?'REF:'+ref:'NOREF:'+r.id;
+        const old=grouped.get(key)||{key,reference:ref,kind:r.kind,model:r.model||'موديل غير محدد',rollArea:0,rollCount:0,rolls:[]};
+        old.rollArea+=Number(r.remaining||0)*(Number(r.width||0)/100);
+        old.rollCount+=1;
+        old.rolls.push(r.rollCode);
+        grouped.set(key,old);
+      });
+      const productByRef=new Map();
+      relevantProducts.forEach(p=>{
+        const ref=norm(p.product_ref);
+        if(ref&&!productByRef.has(ref))productByRef.set(ref,p);
+      });
+      const rows=[];
+      const matchedRefs=new Set();
+      for(const item of grouped.values()){
+        const product= item.reference ? productByRef.get(item.reference) : null;
+        if(product)matchedRefs.add(item.reference);
+        const stock=product?Number(product.current_quantity||0):null;
+        const difference=product?Number((item.rollArea-stock).toFixed(2)):null;
+        rows.push({
+          id:'roll:'+item.key,kind:item.kind,model:product?.name||item.model,reference:item.reference||'بدون مرجع',
+          rollArea:Number(item.rollArea.toFixed(2)),stockArea:stock,difference,rollCount:item.rollCount,
+          status:!item.reference?'أدخل مرجع المنتج':!product?'المرجع غير موجود في Tous les produits':Math.abs(difference)<0.01?'مطابق':difference>0?'الرولات أكثر':'كمية Tous les produits أكثر'
+        });
+      }
+      relevantProducts.forEach(product=>{
+        const ref=norm(product.product_ref);
+        if(!ref||matchedRefs.has(ref))return;
+        const isMosque=norm(product.name).includes('MOSQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
+        const stock=Number(product.current_quantity||0);
+        rows.push({
+          id:'product:'+product.id,kind:isMosque?'MSQ':'MQT',model:product.name,reference:ref,
+          rollArea:0,stockArea:stock,difference:Number((-stock).toFixed(2)),rollCount:0,
+          status:'لا توجد رولات مسجلة'
+        });
+      });
+      rows.sort((a,b)=>a.kind.localeCompare(b.kind)||a.model.localeCompare(b.model,'fr'));
+      setSyncRows(rows);
+      setSyncLastAt(new Date().toLocaleString('fr-FR'));
+      setMessage('تم تحديث مقارنة الرولات مع Tous les produits. المقارنة للقراءة فقط ولم يتم تعديل المخزون العام.');
+    }catch(error){
+      setMessage('تعذرت المزامنة: '+(error?.message||'خطأ غير معروف'));
+    }finally{setSyncLoading(false);}
+  };
+  useEffect(()=>{
+    if(loadingRolls)return;
+    runSync();
+  },[rolls,loadingRolls]);
+  useEffect(()=>{
+    const channel=supabase.channel('moquette-products-sync')
+      .on('postgres_changes',{event:'*',schema:'public',table:'products'},()=>runSync())
+      .subscribe();
+    return()=>{supabase.removeChannel(channel);};
+  },[rolls]);
   const nav=[['MQT','موكات MQT'],['MSQ','موكيت المساجد MSQ'],['diff','فروقات المزامنة'],['settings','الإعدادات']];
   const label=(r)=>r.kind==='MQT'?'موكات':'موكيت المساجد';
   return <section style={{paddingBottom:20,color:'var(--ls-text,inherit)'}}>
@@ -271,9 +343,13 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       </div>}
     </>}
     {page==='diff'&&<div style={css.panel}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>فروقات المزامنة</h2><button style={css.secondary} disabled>غير مفعّلة حالياً</button></div>
-      <p style={css.muted}>مقارنة الرولات مع Tous les produits لم تُربط بعد. بيانات المخزون العام تبقى دون أي تعديل من هذه الصفحة.</p>
-      <table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['النوع','الموديل','الفرق','الحالة','إجراء'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead><tbody>{syncRows.map(row=><tr key={row.id}><td style={{padding:9}}>{row.kind}</td><td style={{padding:9}}>{row.model}</td><td style={{padding:9,color:row.difference>0?'#15803d':row.difference<0?'#dc2626':'inherit'}}>{row.difference>0?'+':''}{fmt(row.difference)} m</td><td style={{padding:9}}>{row.status}</td><td style={{padding:9}}>{row.status==='Ouvert'&&<button style={css.secondary} onClick={()=>setSyncRows(prev=>prev.map(x=>x.id===row.id?{...x,status:'Résolu'}:x))}>تم حل المشكل</button>}</td></tr>)}</tbody></table>
+      <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>مزامنة ومقارنة المخزون</h2><button type="button" style={css.button} onClick={runSync} disabled={syncLoading}>{syncLoading?'جاري التحديث…':'⟳ مزامنة الآن'}</button></div>
+      <p style={css.muted}>تتم المطابقة حسب Référence produit مع product_ref في Tous les produits. مساحة الرولات = مجموع (الطول المتبقي × العرض بالمتر). المقارنة لا تغيّر أي كمية في المخزون العام.</p>
+      {syncLastAt&&<p style={css.muted}>آخر تحديث: {syncLastAt}</p>}
+      <div style={{overflowX:'auto'}}>
+      <table style={{width:'100%',borderCollapse:'collapse',minWidth:700}}><thead><tr>{['النوع','المنتج / الموديل','المرجع','مساحة الرولات م²','كمية Tous les produits م²','الفرق م²','الحالة'].map(x=><th key={x} style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead><tbody>{syncRows.map(row=><tr key={row.id}><td style={{padding:9}}>{row.kind}</td><td style={{padding:9}}>{row.model}</td><td style={{padding:9}}>{row.reference}</td><td style={{padding:9}}>{fmt(row.rollArea)}</td><td style={{padding:9}}>{row.stockArea==null?'—':fmt(row.stockArea)}</td><td style={{padding:9,color:row.difference>0?'#15803d':row.difference<0?'#dc2626':'inherit'}}>{row.difference==null?'—':(row.difference>0?'+':'')+fmt(row.difference)}</td><td style={{padding:9}}>{row.status}</td></tr>)}</tbody></table>
+      </div>
+      {!syncRows.length&&!syncLoading&&<p style={css.muted}>لا توجد نتائج للمقارنة حالياً. أضف الرولات الحقيقية واربط كل رولو بمرجع المنتج الموجود في Tous les produits.</p>}
     </div>}
     {page==='settings'&&<div style={css.panel}>
       <h2 style={{marginTop:0}}>إعدادات إدارة الرولات</h2>
