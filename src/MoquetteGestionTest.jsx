@@ -199,9 +199,9 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       const norm=value=>String(value??'').trim().toLocaleUpperCase();
       const relevantProducts=allProducts.filter(p=>{
         const name=norm(p.name),ref=norm(p.product_ref);
-        return name.includes('MOQUETTE')||name.includes('MOSQ')||ref.startsWith('MOQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
+        return name.includes('MOQUETTE')||name.includes('MOSQ')||name.startsWith('MQT')||name.startsWith('MSQ')||ref.startsWith('MQT')||ref.startsWith('MSQ')||ref.startsWith('MOQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
       });
-      const cleanModel=value=>norm(value).replace(/^(MQT|MSQ|MOQUETTE|TAPIS MOSQUEE|TAPIS MOSQUE)\\s*/,'').replace(/[^A-Z0-9]/g,'');
+      const cleanModel=value=>norm(value).replace(/^(MQT|MSQ|MOQUETTE|TAPIS MOSQUEE|TAPIS MOSQUE)\s*/,'').replace(/[^A-Z0-9]/g,'');
       const kindOf=product=>{const n=norm(product.name),r=norm(product.product_ref);return n.includes('MSQ')||n.includes('MOSQ')||n.includes('MOSQUE')||r.startsWith('MSQ')||r.startsWith('MOS')||r.startsWith('TAPMOS')?'MSQ':'MQT';};
       const grouped=new Map();
       (rolls||[]).filter(r=>Number(r.remaining)>0).forEach(r=>{
