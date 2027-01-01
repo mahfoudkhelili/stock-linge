@@ -1,14 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
 
-const initialRolls = [
-  {id:'R0001',qr:'910000000001',kind:'MQT',model:'ZINNIA',color:'GRIS FONCE',width:200,length:25,remaining:25,dessin:'10000',reference:'91000328746',location:'warehouse',nfc:'',price:2500},
-  {id:'R0002',qr:'910000000002',kind:'MQT',model:'VINCA',color:'BORDEAUX',width:200,length:24.5,remaining:18.5,dessin:'10012',reference:'91000328747',location:'shop',nfc:'A1',price:2800},
-  {id:'R0003',qr:'910000000003',kind:'MQT',model:'VINCA',color:'GRIS',width:300,length:30,remaining:30,dessin:'10012',reference:'91000328748',location:'warehouse',nfc:'',price:3100},
-  {id:'R0004',qr:'920000000001',kind:'MSQ',model:'NOUR',color:'VERT',width:200,length:25,remaining:25,dessin:'UNI',reference:'92000123456',location:'shop',nfc:'A2',price:3500},
-  {id:'R0005',qr:'920000000002',kind:'MSQ',model:'SAFA',color:'BLEU',width:400,length:20,remaining:17.5,dessin:'20001',reference:'92000123457',location:'warehouse',nfc:'',price:3900},
-  {id:'R0006',qr:'910000000006',kind:'MQT',model:'ZINNIA',color:'BEIGE',width:300,length:22,remaining:22,dessin:'10005',reference:'91000328749',location:'shop',nfc:'A3',price:2950},
-];
+const initialRolls = [];
 const nfcs = Array.from({length:9},(_,i)=>'A'+(i+1)).concat(Array.from({length:9},(_,i)=>'B'+(i+1)),Array.from({length:9},(_,i)=>'C'+(i+1)));
 const css = {
   panel:{background:'var(--ls-card,#fff)',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:14,padding:14,marginBottom:14},
@@ -69,11 +62,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [sale,setSale]=useState({});
   const [details,setDetails]=useState(null);
   const [nfcChoice,setNfcChoice]=useState({});
-  const [syncRows,setSyncRows]=useState([
-    {id:1,kind:'MQT',model:'ZINNIA',difference:-20,status:'Ouvert'},
-    {id:2,kind:'MQT',model:'VINCA',difference:0,status:'Résolu'},
-    {id:3,kind:'MSQ',model:'NOUR',difference:12.5,status:'Ouvert'}
-  ]);
+  const [syncRows,setSyncRows]=useState([]);
   const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
   const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
   const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
@@ -195,19 +184,31 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       </div>}
       <div style={{...css.panel,overflowX:'auto'}}>
         <h3 style={{marginTop:0}}>قائمة الرولات</h3>
-        <table className="ls-table" style={{width:'100%',minWidth:850,borderCollapse:'collapse'}}>
-          <thead><tr>{['الرولو','الموديل / اللون','العرض','الطول الأصلي','المتبقي','الموقع','NFC','العمليات'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
-          <tbody>{filtered.map(r=><tr key={r.id}>
-            <td style={{padding:9}}>{r.id}</td><td style={{padding:9}}><b>{r.model}</b><br/><small>{r.color} · {label(r)}</small></td><td style={{padding:9}}>{r.width} cm</td><td style={{padding:9}}>{fmt(r.length)} m</td><td style={{padding:9}}>{fmt(r.remaining)} m</td><td style={{padding:9}}>{r.location==='shop'?'المحل':'المخزن'}</td><td style={{padding:9}}>{r.nfc||'—'}</td>
-            <td style={{padding:9,minWidth:220}}>
-              <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
-                <button style={css.secondary} onClick={()=>setDetails(r)}>تفاصيل / QR</button>
-                <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة QR</button>
-              </div>
-            </td>
-          </tr>)}</tbody>
+        <table className="ls-table" style={{width:'100%',minWidth:650,borderCollapse:'collapse'}}>
+          <thead><tr>{['الموديل / اللون','الطول المتبقي','الموقع','رقم NFC','العمليات'].map(x=><th key={x} style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
+          <tbody>{(()=>{
+            const ordered=[...filtered].sort((a,b)=>(a.model+'|'+a.color).localeCompare(b.model+'|'+b.color)||a.id.localeCompare(b.id));
+            const counts=ordered.reduce((acc,r)=>{const key=(r.model||'').trim().toLocaleUpperCase()+'|'+(r.color||'').trim().toLocaleUpperCase();acc[key]=(acc[key]||0)+1;return acc;},{});
+            const seen={};
+            return ordered.map(r=>{
+              const key=(r.model||'').trim().toLocaleUpperCase()+'|'+(r.color||'').trim().toLocaleUpperCase();
+              const first=!seen[key];seen[key]=true;
+              return <tr key={r.id}>
+                {first&&<td rowSpan={counts[key]} style={{padding:10,verticalAlign:'middle',textAlign:'center',borderBottom:'1px solid var(--ls-border,#ddd)',borderLeft:'1px solid var(--ls-border,#ddd)'}}><b>{r.model}</b><br/><small>{r.color}</small></td>}
+                <td style={{padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{fmt(r.remaining)} m</td>
+                <td style={{padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{r.location==='shop'?'المحل':'المخزن'}</td>
+                <td style={{padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{r.nfc||'—'}</td>
+                <td style={{padding:9,minWidth:180,borderBottom:'1px solid var(--ls-border,#ddd)'}}>
+                  <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
+                    <button style={css.secondary} onClick={()=>setDetails(r)}>تفاصيل / QR</button>
+                    <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة QR</button>
+                  </div>
+                </td>
+              </tr>;
+            });
+          })()}</tbody>
         </table>
-        {!filtered.length&&<p style={css.muted}>لا توجد نتائج.</p>}
+        {!filtered.length&&<p style={css.muted}>لا توجد رولات بعد. أضف أول رولو من القسم الموجود أسفل الجدول.</p>}
       </div>
       <div style={css.panel}>
         <h3 style={{marginTop:0}}>شراء / إضافة رولو تجريبي</h3>
@@ -252,7 +253,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       <div style={{overflowX:'auto'}}>
         <table style={{width:'100%',borderCollapse:'collapse',minWidth:520}}>
           <thead><tr>{['رقم NFC','UID تجريبي','الرولو المرتبط','الموديل','الحالة'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
-          <tbody>{['A1','A2','A3'].map((tag,i)=>{const linked=rolls.find(r=>r.nfc===tag);const uid=['04A1F000000001','04A1F000000002','04A1F000000003'][i];return <tr key={tag}><td style={{padding:9,fontWeight:700}}>{tag}</td><td style={{padding:9,fontFamily:'monospace'}}>{uid}</td><td style={{padding:9}}>{linked?.id||'غير مربوط'}</td><td style={{padding:9}}>{linked?linked.model+' — '+linked.color:'—'}</td><td style={{padding:9}}>{linked?'مربوط':'متاح'}</td></tr>})}</tbody>
+          <tbody>{nfcs.map(tag=>{const linked=rolls.find(r=>r.nfc===tag);return <tr key={tag}><td style={{padding:9,fontWeight:700}}>{tag}</td><td style={{padding:9,fontFamily:'monospace'}}>—</td><td style={{padding:9}}>{linked?.id||'غير مربوط'}</td><td style={{padding:9}}>{linked?linked.model+' — '+linked.color:'—'}</td><td style={{padding:9}}>{linked?'مربوط':'متاح'}</td></tr>})}</tbody>
         </table>
       </div>
       <h3>صلاحيات الحسابات (محاكاة)</h3>{Object.entries(userPerms).map(([name,perms])=><div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}}><b>{name}</b>{Object.entries({view:'عرض',add:'إضافة',sell:'بيع',edit:'تعديل',nfc:'ربط NFC'}).map(([key,title])=><label><input type="checkbox" checked={perms[key]} onChange={e=>setUserPerms({...userPerms,[name]:{...perms,[key]:e.target.checked}})}/> {title}</label>)}</div>)}
