@@ -3405,6 +3405,14 @@ export default function App() {
     }
   }
 
+  async function printMoquetteTspl(bytes) {
+    const characteristic=couloirPrinterCharacteristicRef.current;
+    if(!characteristic)throw new Error('Connectez d’abord l’imprimante Bluetooth.');
+    const job=couloirPrintQueueRef.current.then(()=>sendCouloirToPrinter(characteristic,bytes));
+    couloirPrintQueueRef.current=job.catch(()=>{});
+    await job;
+  }
+
   async function connectCouloirPrinter() {
     if (!navigator.bluetooth) {
       showToast('Web Bluetooth indisponible. Ouvrez le site HTTPS avec Chrome sur Android.');
@@ -3465,7 +3473,7 @@ export default function App() {
     setCouloirPrintBusyKey(key);
     try {
       const bytes = makeCouloirTspl(product, width, height, quantity);
-      await sendCouloirToPrinter(couloirPrinterCharacteristicRef.current, bytes);
+      await printMoquetteTspl(bytes);
       showToast('Étiquette Prix couloir imprimée : ' + product.name + ' — ' + quantity + ' exemplaire(s).');
     } catch (error) {
       showToast('Impression Prix couloir impossible : ' + (error?.message || 'erreur inconnue'));
@@ -6129,7 +6137,7 @@ export default function App() {
               <InventaireSettings user={user} />
             )}
 
-            {activePage === 'gestion-mqt-msq-test' && isAdmin && <MoquetteGestionTest makeQr={makeReferenceQrDataUrl} />}
+            {activePage === 'gestion-mqt-msq-test' && isAdmin && <MoquetteGestionTest makeQr={makeReferenceQrDataUrl} printerConnected={couloirPrinterConnected} onConnectPrinter={connectCouloirPrinter} printTspl={printMoquetteTspl} />}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
