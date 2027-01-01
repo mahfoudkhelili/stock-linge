@@ -116,7 +116,20 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     return()=>{active=false;stop();};
   },[cameraOpen,rolls]);
   const [userPerms,setUserPerms]=useState({worker1:{view:true,add:false,sell:false,edit:false,nfc:false}});
-  const filtered=useMemo(()=>rolls.filter(r=>r.kind===page && (!search.trim() || [r.id,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ').toLowerCase().includes(search.trim().toLowerCase()))),[rolls,page,search]);
+  const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/[^a-z0-9\\u0600-\\u06ff]+/g,' ').trim();
+  const nearWord=(query,word)=>{
+    if(word.includes(query)||query.includes(word))return true;
+    if(Math.abs(query.length-word.length)>1||query.length<6)return false;
+    let i=0,j=0,edits=0;
+    while(i<query.length&&j<word.length){if(query[i]===word[j]){i++;j++;continue;}edits++;if(edits>1)return false;if(query.length>word.length)i++;else if(word.length>query.length)j++;else{i++;j++;}}
+    return edits+(query.length-i)+(word.length-j)<=1;
+  };
+  const filtered=useMemo(()=>rolls.filter(r=>{
+    if(r.kind!==page)return false;
+    const words=normalizeSearch([r.id,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ')).split(' ');
+    const terms=normalizeSearch(search).split(' ').filter(Boolean);
+    return terms.every(term=>words.some(word=>nearWord(term,word)));
+  }),[rolls,page,search]);
   const totals=filtered.reduce((a,r)=>({qty:a.qty+Number(r.remaining||0),count:a.count+1,warehouse:a.warehouse+(r.location==='warehouse'?1:0),shop:a.shop+(r.location==='shop'?1:0)}),{qty:0,count:0,warehouse:0,shop:0});
   const updateRoll=(id,patch)=>{setRolls(prev=>prev.map(r=>r.id===id?{...r,...patch}:r));setDetails(prev=>prev?.id===id?{...prev,...patch}:prev);setScanResult(prev=>prev?.id===id?{...prev,...patch}:prev);};
   const addRoll=()=>{
@@ -162,13 +175,16 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     {(page==='MQT'||page==='MSQ')&&<>
       <div style={css.panel}>
         <h2 style={{margin:'0 0 12px'}}>{page==='MQT'?'موكات MQT':'موكيت المساجد MSQ'}</h2>
-        <div style={{display:'flex',gap:8,alignItems:'center'}}>
-          <input style={{...css.field,flex:1,minWidth:0}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
-          <button type="button" style={css.secondary} onClick={()=>{setCameraError('');setCameraOpen(true);}}>📷 Scan QR</button>
+        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:10,alignItems:'stretch'}}>
+          <input style={{...css.field,minHeight:44}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
+          <button type="button" style={{...css.secondary,minHeight:44,whiteSpace:'nowrap'}} onClick={()=>{setCameraError('');setCameraOpen(true);}}>📷 Scan QR</button>
         </div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:12}}>
-          <span>الرولات: <b>{totals.count}</b></span><span>المجموع المتبقي: <b>{fmt(totals.qty)} م</b></span><span>المخزن: <b>{totals.warehouse}</b></span><span>المحل: <b>{totals.shop}</b></span>
-          <span style={css.muted}>الطابعة: {printerConnected?'متصلة':'غير متصلة'}</span>{!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:9,marginTop:12}}>
+          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>عدد الرولات</div><strong style={{fontSize:18}}>{totals.count}</strong></div>
+          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>المجموع المتبقي</div><strong style={{fontSize:18}}>{fmt(totals.qty)} م</strong></div>
+          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>في المخزن</div><strong style={{fontSize:18}}>{totals.warehouse}</strong></div>
+          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>في المحل</div><strong style={{fontSize:18}}>{totals.shop}</strong></div>
+          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><div><div style={css.muted}>حالة الطابعة</div><strong style={{fontSize:14}}>{printerConnected?'متصلة':'غير متصلة'}</strong></div>{!printerConnected&&<button type="button" style={{...css.secondary,padding:'7px 9px'}} onClick={onConnectPrinter}>ربط</button>}</div>
         </div>
       </div>
       {cameraOpen&&<div style={css.panel}>
