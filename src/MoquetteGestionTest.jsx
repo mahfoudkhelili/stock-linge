@@ -62,6 +62,13 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [message,setMessage]=useState('Chargement des données de la base officielle…');
   const [draft,setDraft]=useState({kind:'MQT',model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
   const [sale,setSale]=useState({});
+  const [actionOpen,setActionOpen]=useState('purchase');
+  const [saleRollId,setSaleRollId]=useState('');
+  const [saleAmount,setSaleAmount]=useState('');
+  const [transferRollId,setTransferRollId]=useState('');
+  const [transferLocation,setTransferLocation]=useState('shop');
+  const [transferTag,setTransferTag]=useState('');
+  const [transferUid,setTransferUid]=useState('');
   const [details,setDetails]=useState(null);
   const [nfcChoice,setNfcChoice]=useState({});
   const [nfcUidDraft,setNfcUidDraft]=useState({});
@@ -152,9 +159,8 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   };
   const addRoll=async()=>{
     if(!isAdmin){setMessage('الإضافة متاحة للأدمين فقط.');return;}
-    if(!draft.model.trim()||!draft.length||!draft.reference){setMessage('أدخل الموديل والطول والمرجع على الأقل.');return;}
-    const price=Number(draft.price)||0;
-    const payload={kind:page,model:draft.model.trim(),color:draft.color.trim(),width_cm:Number(draft.width)||200,original_length_m:Number(draft.length),remaining_length_m:Number(draft.length),dessin:draft.dessin.trim(),product_reference:draft.reference.trim(),retail_price:page==='MQT'?price:null,wholesale_price:page==='MSQ'?price:null,location:'warehouse'};
+    if(!draft.model.trim()||!draft.length||Number(draft.length)<=0){setMessage('أدخل الموديل والطول الصحيح على الأقل.');return;}
+    const payload={kind:page,model:draft.model.trim(),color:draft.color.trim(),width_cm:Number(draft.width)||200,original_length_m:Number(draft.length),remaining_length_m:Number(draft.length),dessin:draft.dessin.trim(),product_reference:draft.reference.trim()||null,retail_price:null,wholesale_price:null,location:'warehouse'};
     const {data,error}=await supabase.from('moquette_rolls').insert(payload).select('*').single();
     if(error){setMessage('تعذرت إضافة الرولو إلى قاعدة البيانات: '+error.message);return;}
     setRolls(prev=>[mapDbRoll(data),...prev]);
@@ -195,44 +201,26 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
         const name=norm(p.name),ref=norm(p.product_ref);
         return name.includes('MOQUETTE')||name.includes('MOSQ')||ref.startsWith('MOQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
       });
+      const cleanModel=value=>norm(value).replace(/^(MQT|MSQ|MOQUETTE|TAPIS MOSQUEE|TAPIS MOSQUE)\\s*/,'').replace(/[^A-Z0-9]/g,'');
+      const kindOf=product=>{const n=norm(product.name),r=norm(product.product_ref);return n.includes('MSQ')||n.includes('MOSQ')||n.includes('MOSQUE')||r.startsWith('MSQ')||r.startsWith('MOS')||r.startsWith('TAPMOS')?'MSQ':'MQT';};
       const grouped=new Map();
       (rolls||[]).filter(r=>Number(r.remaining)>0).forEach(r=>{
-        const ref=norm(r.reference);
-        const key=ref?'REF:'+ref:'NOREF:'+r.id;
-        const old=grouped.get(key)||{key,reference:ref,kind:r.kind,model:r.model||'موديل غير محدد',rollArea:0,rollCount:0,rolls:[]};
-        old.rollArea+=Number(r.remaining||0)*(Number(r.width||0)/100);
-        old.rollCount+=1;
-        old.rolls.push(r.rollCode);
-        grouped.set(key,old);
+        const model=String(r.model||'موديل غير محدد').trim(),key=r.kind+'|'+cleanModel(model);
+        const old=grouped.get(key)||{key,kind:r.kind,model,rollArea:0,rollCount:0,rolls:[]};
+        old.rollArea+=Number(r.remaining||0)*(Number(r.width||0)/100);old.rollCount+=1;old.rolls.push(r.rollCode);grouped.set(key,old);
       });
-      const productByRef=new Map();
-      relevantProducts.forEach(p=>{
-        const ref=norm(p.product_ref);
-        if(ref&&!productByRef.has(ref))productByRef.set(ref,p);
-      });
-      const rows=[];
-      const matchedRefs=new Set();
+      const rows=[],matchedProducts=new Set();
       for(const item of grouped.values()){
-        const product= item.reference ? productByRef.get(item.reference) : null;
-        if(product)matchedRefs.add(item.reference);
-        const stock=product?Number(product.current_quantity||0):null;
-        const difference=product?Number((item.rollArea-stock).toFixed(2)):null;
-        rows.push({
-          id:'roll:'+item.key,kind:item.kind,model:product?.name||item.model,reference:item.reference||'بدون مرجع',
-          rollArea:Number(item.rollArea.toFixed(2)),stockArea:stock,difference,rollCount:item.rollCount,
-          status:!item.reference?'أدخل مرجع المنتج':!product?'المرجع غير موجود في Tous les produits':Math.abs(difference)<0.01?'مطابق':difference>0?'الرولات أكثر':'كمية Tous les produits أكثر'
-        });
+        const product=relevantProducts.find(p=>kindOf(p)===item.kind&&cleanModel(p.name).includes(cleanModel(item.model)))||null;
+        if(product)matchedProducts.add(product.id);
+        const stock=product?Number(product.current_quantity||0):null,difference=product?Number((item.rollArea-stock).toFixed(2)):null;
+        rows.push({id:'roll:'+item.key,kind:item.kind,model:item.model,reference:product?.product_ref||'مطابقة باسم الموديل',rollArea:Number(item.rollArea.toFixed(2)),stockArea:stock,difference,rollCount:item.rollCount,status:!product?'لم يُعثر على نفس الموديل في Tous les produits':Math.abs(difference)<0.01?'مطابق':difference>0?'الرولات أكثر':'كمية Tous les produits أكثر'});
       }
       relevantProducts.forEach(product=>{
-        const ref=norm(product.product_ref);
-        if(!ref||matchedRefs.has(ref))return;
-        const isMosque=norm(product.name).includes('MOSQ')||ref.startsWith('MOS')||ref.startsWith('TAPMOS');
+        if(matchedProducts.has(product.id))return;
+        const kind=kindOf(product),model=String(product.name||'').trim();if(!model)return;
         const stock=Number(product.current_quantity||0);
-        rows.push({
-          id:'product:'+product.id,kind:isMosque?'MSQ':'MQT',model:product.name,reference:ref,
-          rollArea:0,stockArea:stock,difference:Number((-stock).toFixed(2)),rollCount:0,
-          status:'لا توجد رولات مسجلة'
-        });
+        rows.push({id:'product:'+product.id,kind,model,reference:product.product_ref||'—',rollArea:0,stockArea:stock,difference:Number((-stock).toFixed(2)),rollCount:0,status:'لا توجد رولات مسجلة لهذا المنتج'});
       });
       rows.sort((a,b)=>a.kind.localeCompare(b.kind)||a.model.localeCompare(b.model,'fr'));
       setSyncRows(rows);
@@ -317,17 +305,38 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
         {!filtered.length&&<p style={css.muted}>لا توجد رولات بعد. أضف أول رولو من القسم الموجود أسفل الجدول.</p>}
       </div>
       {isAdmin&&<div style={css.panel}>
-        <h3 style={{marginTop:0}}>شراء / إضافة رولو</h3>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
-          <input style={css.field} placeholder="الموديل" value={draft.model} onChange={e=>setDraft({...draft,model:e.target.value})}/>
-          <input style={css.field} placeholder="اللون" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
-          <input style={css.field} placeholder="العرض cm" type="number" value={draft.width} onChange={e=>setDraft({...draft,width:e.target.value})}/>
-          <input style={css.field} placeholder="الطول m" type="number" value={draft.length} onChange={e=>setDraft({...draft,length:e.target.value})}/>
-          <input style={css.field} placeholder="Dessin" value={draft.dessin} onChange={e=>setDraft({...draft,dessin:e.target.value})}/>
-          <input style={css.field} placeholder="Référence produit" value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/>
-          <input style={css.field} placeholder={page==='MQT'?'Prix détail DA':'Prix de gros DA'} type="number" value={draft.price} onChange={e=>setDraft({...draft,price:e.target.value})}/>
+        <h3 style={{marginTop:0}}>عمليات الرولات</h3>
+        <div style={{display:'grid',gap:8}}>
+          <div style={{border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10,overflow:'hidden'}}>
+            <button type="button" style={{...css.secondary,width:'100%',textAlign:'right',fontWeight:800}} onClick={()=>setActionOpen(actionOpen==='purchase'?'':'purchase')}>＋ شراء رولو {actionOpen==='purchase'?'－':'＋'}</button>
+            {actionOpen==='purchase'&&<div style={{padding:12,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+              <input style={css.field} placeholder="الموديل" value={draft.model} onChange={e=>setDraft({...draft,model:e.target.value})}/>
+              <input style={css.field} placeholder="اللون" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
+              <input style={css.field} placeholder="العرض cm" type="number" value={draft.width} onChange={e=>setDraft({...draft,width:e.target.value})}/>
+              <input style={css.field} placeholder="الطول m" type="number" value={draft.length} onChange={e=>setDraft({...draft,length:e.target.value})}/>
+              <input style={css.field} placeholder="Dessin (اختياري)" value={draft.dessin} onChange={e=>setDraft({...draft,dessin:e.target.value})}/>
+              <input style={css.field} placeholder="Référence (اختياري)" value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/>
+              <button style={css.button} onClick={addRoll}>تأكيد شراء وإضافة الرولو</button>
+            </div>}
+          </div>
+          <div style={{border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10,overflow:'hidden'}}>
+            <button type="button" style={{...css.secondary,width:'100%',textAlign:'right',fontWeight:800}} onClick={()=>setActionOpen(actionOpen==='sale'?'':'sale')}>− بيع رولو {actionOpen==='sale'?'－':'＋'}</button>
+            {actionOpen==='sale'&&<div style={{padding:12,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+              <select style={css.field} value={saleRollId} onChange={e=>setSaleRollId(e.target.value)}><option value="">اختر الرولو المراد بيعه</option>{rolls.filter(r=>r.kind===page&&r.remaining>0).map(r=><option key={r.id} value={r.id}>{r.rollCode} — {r.model} / {r.color} — {fmt(r.remaining)} م</option>)}</select>
+              <input style={css.field} type="number" min="0.01" step="0.01" placeholder="الكمية المباعة بالمتر" value={saleAmount} onChange={e=>setSaleAmount(e.target.value)}/>
+              <button style={css.button} onClick={async()=>{const r=rolls.find(x=>x.id===saleRollId);if(!r){setMessage('اختر الرولو أولاً.');return;}const amount=Number(saleAmount);if(!Number.isFinite(amount)||amount<=0||amount>r.remaining){setMessage('تحقق من الكمية المباعة.');return;}const left=Number((r.remaining-amount).toFixed(2));const saved=await updateRoll(r.id,{remaining:left});if(saved){setMessage(left===0?'تم بيع كامل الرولو وتحرير NFC تلقائياً.':'تم تسجيل البيع وتحديث الطول المتبقي.');setSaleAmount('');setSaleRollId('');}}}>تأكيد البيع</button>
+            </div>}
+          </div>
+          <div style={{border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10,overflow:'hidden'}}>
+            <button type="button" style={{...css.secondary,width:'100%',textAlign:'right',fontWeight:800}} onClick={()=>setActionOpen(actionOpen==='transfer'?'':'transfer')}>⇄ تحويل رولو {actionOpen==='transfer'?'－':'＋'}</button>
+            {actionOpen==='transfer'&&<div style={{padding:12,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+              <select style={css.field} value={transferRollId} onChange={e=>setTransferRollId(e.target.value)}><option value="">اختر الرولو المراد تحويله</option>{rolls.filter(r=>r.kind===page&&r.remaining>0).map(r=><option key={r.id} value={r.id}>{r.rollCode} — {r.model} / {r.color} — {r.location==='shop'?'المحل':'المخزن'}</option>)}</select>
+              <select style={css.field} value={transferLocation} onChange={e=>setTransferLocation(e.target.value)}><option value="shop">تحويل إلى المحل</option><option value="warehouse">تحويل إلى المخزن</option></select>
+              {transferLocation==='shop'&&<><select style={css.field} value={transferTag} onChange={e=>setTransferTag(e.target.value)}><option value="">اختر رقم NFC</option>{nfcs.filter(t=>!rolls.some(r=>r.nfc===t&&r.id!==transferRollId&&r.remaining>0)).map(t=><option key={t} value={t}>{t}</option>)}</select><input style={css.field} placeholder="NFC UID (اختياري)" value={transferUid} onChange={e=>setTransferUid(e.target.value)}/></>}
+              <button style={css.button} onClick={async()=>{const r=rolls.find(x=>x.id===transferRollId);if(!r){setMessage('اختر الرولو أولاً.');return;}if(transferLocation==='shop'&&!transferTag){setMessage('اختر رقم NFC لتحويل الرولو إلى المحل.');return;}const saved=await updateRoll(r.id,{location:transferLocation,nfc:transferLocation==='shop'?transferTag:'',nfcUid:transferLocation==='shop'?transferUid:''});if(saved){setMessage(transferLocation==='shop'?'تم تحويل الرولو إلى المحل وربط NFC.':'تم إرجاع الرولو إلى المخزن وتحرير NFC.');setTransferRollId('');setTransferTag('');setTransferUid('');}}}>تأكيد التحويل</button>
+            </div>}
+          </div>
         </div>
-        <button style={{...css.button,marginTop:10}} onClick={addRoll}>حفظ الرولو في قاعدة البيانات</button>
       </div>}
       {details&&<div style={css.panel}>
         <div style={{display:'flex',justifyContent:'space-between',gap:10}}><h3 style={{marginTop:0}}>تفاصيل الرولو {details.rollCode}</h3><button style={css.secondary} onClick={()=>setDetails(null)}>إغلاق</button></div>
@@ -345,7 +354,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     </>}
     {page==='diff'&&<div style={css.panel}>
       <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>مزامنة ومقارنة المخزون</h2><button type="button" style={css.button} onClick={runSync} disabled={syncLoading}>{syncLoading?'جاري التحديث…':'⟳ مزامنة الآن'}</button></div>
-      <p style={css.muted}>تتم المطابقة حسب Référence produit مع product_ref في Tous les produits. مساحة الرولات = مجموع (الطول المتبقي × العرض بالمتر). المقارنة لا تغيّر أي كمية في المخزون العام.</p>
+      <p style={css.muted}>المطابقة حسب اسم الموديل فقط، مع جمع كل الألوان والرسومات والرولات التابعة له. MQT وMSQ منفصلان. مساحة الرولات = مجموع (الطول المتبقي × العرض بالمتر). المزامنة للمقارنة وإظهار الفروقات فقط ولا تغيّر كميات Tous les produits.</p>
       {syncLastAt&&<p style={css.muted}>آخر تحديث: {syncLastAt}</p>}
       <div style={{overflowX:'auto'}}>
       <table style={{width:'100%',borderCollapse:'collapse',minWidth:700}}><thead><tr>{['النوع','المنتج / الموديل','المرجع','مساحة الرولات م²','كمية Tous les produits م²','الفرق م²','الحالة'].map(x=><th key={x} style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead><tbody>{syncRows.map(row=><tr key={row.id}><td style={{padding:9}}>{row.kind}</td><td style={{padding:9}}>{row.model}</td><td style={{padding:9}}>{row.reference}</td><td style={{padding:9}}>{fmt(row.rollArea)}</td><td style={{padding:9}}>{row.stockArea==null?'—':fmt(row.stockArea)}</td><td style={{padding:9,color:row.difference>0?'#15803d':row.difference<0?'#dc2626':'inherit'}}>{row.difference==null?'—':(row.difference>0?'+':'')+fmt(row.difference)}</td><td style={{padding:9}}>{row.status}</td></tr>)}</tbody></table>
