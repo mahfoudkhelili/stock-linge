@@ -173,18 +173,16 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       {nav.map(([id,title])=><button key={id} type="button" onClick={()=>{setPage(id);setSearch('');setDetails(null);}} style={page===id?css.button:css.secondary}>{title}</button>)}
     </div>
     {(page==='MQT'||page==='MSQ')&&<>
-      <div style={css.panel}>
-        <h2 style={{margin:'0 0 12px'}}>{page==='MQT'?'موكات MQT':'موكيت المساجد MSQ'}</h2>
-        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:10,alignItems:'stretch'}}>
-          <input style={{...css.field,minHeight:44}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
-          <button type="button" style={{...css.secondary,minHeight:44,whiteSpace:'nowrap'}} onClick={()=>{setCameraError('');setCameraOpen(true);}}>📷 Scan QR</button>
-        </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:9,marginTop:12}}>
-          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>عدد الرولات</div><strong style={{fontSize:18}}>{totals.count}</strong></div>
-          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>المجموع المتبقي</div><strong style={{fontSize:18}}>{fmt(totals.qty)} م</strong></div>
-          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>في المخزن</div><strong style={{fontSize:18}}>{totals.warehouse}</strong></div>
-          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10}}><div style={css.muted}>في المحل</div><strong style={{fontSize:18}}>{totals.shop}</strong></div>
-          <div style={{padding:'10px 12px',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:10,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><div><div style={css.muted}>حالة الطابعة</div><strong style={{fontSize:14}}>{printerConnected?'متصلة':'غير متصلة'}</strong></div>{!printerConnected&&<button type="button" style={{...css.secondary,padding:'7px 9px'}} onClick={onConnectPrinter}>ربط</button>}</div>
+      <div style={{...css.panel,padding:8,marginBottom:8}}>
+        <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'nowrap',overflowX:'auto',whiteSpace:'nowrap',paddingBottom:2}}>
+          <input style={{...css.field,minHeight:36,height:36,minWidth:190,flex:'1 1 230px',padding:'6px 9px'}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC..." />
+          <button type="button" style={{...css.secondary,minHeight:36,height:36,padding:'6px 9px',flex:'0 0 auto'}} onClick={()=>{setCameraError('');setCameraOpen(true);}}>📷 سكان QR</button>
+          <span style={{...css.muted,border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:8,padding:'7px 9px',flex:'0 0 auto'}}>الرولات: <b>{totals.count}</b></span>
+          <span style={{...css.muted,border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:8,padding:'7px 9px',flex:'0 0 auto'}}>المتبقي: <b>{fmt(totals.qty)} م</b></span>
+          <span style={{...css.muted,border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:8,padding:'7px 9px',flex:'0 0 auto'}}>المخزن: <b>{totals.warehouse}</b></span>
+          <span style={{...css.muted,border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:8,padding:'7px 9px',flex:'0 0 auto'}}>المحل: <b>{totals.shop}</b></span>
+          <span style={{...css.muted,border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:8,padding:'7px 9px',flex:'0 0 auto'}}>الطابعة: <b>{printerConnected?'متصلة':'غير متصلة'}</b></span>
+          {!printerConnected&&<button type="button" style={{...css.secondary,minHeight:36,height:36,padding:'6px 9px',flex:'0 0 auto'}} onClick={onConnectPrinter}>ربط</button>}
         </div>
       </div>
       {cameraOpen&&<div style={css.panel}>
