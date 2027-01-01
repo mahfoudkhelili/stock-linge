@@ -1,0 +1,140 @@
+import React, { useMemo, useState } from 'react';
+
+const initialRolls = [
+  {id:'R0001',qr:'910000000001',kind:'MQT',model:'ZINNIA',color:'GRIS FONCE',width:200,length:25,remaining:25,dessin:'10000',reference:'91000328746',location:'warehouse',nfc:'',price:2500},
+  {id:'R0002',qr:'910000000002',kind:'MQT',model:'VINCA',color:'BORDEAUX',width:200,length:24.5,remaining:18.5,dessin:'10012',reference:'91000328747',location:'shop',nfc:'A1',price:2800},
+  {id:'R0003',qr:'910000000003',kind:'MQT',model:'VINCA',color:'GRIS',width:300,length:30,remaining:30,dessin:'10012',reference:'91000328748',location:'warehouse',nfc:'',price:3100},
+  {id:'R0004',qr:'920000000001',kind:'MSQ',model:'NOUR',color:'VERT',width:200,length:25,remaining:25,dessin:'UNI',reference:'92000123456',location:'shop',nfc:'B1',price:3500},
+  {id:'R0005',qr:'920000000002',kind:'MSQ',model:'SAFA',color:'BLEU',width:400,length:20,remaining:17.5,dessin:'20001',reference:'92000123457',location:'warehouse',nfc:'',price:3900},
+];
+const nfcs = Array.from({length:9},(_,i)=>'A'+(i+1)).concat(Array.from({length:9},(_,i)=>'B'+(i+1)),Array.from({length:9},(_,i)=>'C'+(i+1)));
+const css = {
+  panel:{background:'var(--ls-card,#fff)',border:'1px solid var(--ls-border,#dbe3ec)',borderRadius:14,padding:14,marginBottom:14},
+  button:{border:0,borderRadius:9,padding:'10px 14px',background:'var(--ls-accent,#607A9B)',color:'#fff',fontWeight:700,cursor:'pointer'},
+  secondary:{border:'1px solid var(--ls-border,#d5dfeb)',borderRadius:9,padding:'9px 12px',background:'var(--ls-card,#fff)',color:'var(--ls-text,#18324d)',cursor:'pointer'},
+  field:{width:'100%',boxSizing:'border-box',border:'1px solid var(--ls-border,#cbd5e1)',borderRadius:9,padding:'10px 11px',background:'var(--ls-card,#fff)',color:'var(--ls-text,#18324d)',font:'inherit'},
+  muted:{color:'var(--ls-muted,#64748b)',fontSize:13}
+};
+const fmt=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+
+export default function MoquetteGestionTest({makeQr}) {
+  const [page,setPage]=useState('MQT');
+  const [rolls,setRolls]=useState(initialRolls);
+  const [search,setSearch]=useState('');
+  const [message,setMessage]=useState('Données fictives de test — aucune connexion au stock réel.');
+  const [draft,setDraft]=useState({kind:'MQT',model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
+  const [sale,setSale]=useState({});
+  const [details,setDetails]=useState(null);
+  const [nfcChoice,setNfcChoice]=useState({});
+  const [syncRows,setSyncRows]=useState([
+    {id:1,kind:'MQT',model:'ZINNIA',difference:-20,status:'Ouvert'},
+    {id:2,kind:'MQT',model:'VINCA',difference:0,status:'Résolu'},
+    {id:3,kind:'MSQ',model:'NOUR',difference:12.5,status:'Ouvert'}
+  ]);
+  const [printSettings,setPrintSettings]=useState({width:60,height:100});
+  const [userPerms,setUserPerms]=useState({worker1:{view:true,add:false,sell:false,edit:false,nfc:false}});
+  const filtered=useMemo(()=>rolls.filter(r=>r.kind===page && (!search.trim() || [r.id,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ').toLowerCase().includes(search.trim().toLowerCase()))),[rolls,page,search]);
+  const totals=filtered.reduce((a,r)=>({qty:a.qty+Number(r.remaining||0),count:a.count+1,warehouse:a.warehouse+(r.location==='warehouse'?1:0),shop:a.shop+(r.location==='shop'?1:0)}),{qty:0,count:0,warehouse:0,shop:0});
+  const updateRoll=(id,patch)=>setRolls(prev=>prev.map(r=>r.id===id?{...r,...patch}:r));
+  const addRoll=()=>{
+    if(!draft.model.trim()||!draft.length||!draft.reference){setMessage('أدخل الموديل والطول والمرجع على الأقل.');return;}
+    const id='R'+String(Math.max(0,...rolls.map(r=>Number(r.id.slice(1))||0))+1).padStart(4,'0');
+    const qr=String(Date.now()).slice(-12);
+    setRolls(prev=>[{...draft,id,qr,length:Number(draft.length),remaining:Number(draft.length),width:Number(draft.width),price:Number(draft.price)||0,nfc:'',location:'warehouse'},...prev]);
+    setDraft({kind:page,model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
+    setMessage('تمت إضافة رولو تجريبي محلياً فقط.');
+  };
+  const doSale=(r)=>{
+    const amount=Number(sale[r.id]);
+    if(!Number.isFinite(amount)||amount<=0||amount>Number(r.remaining)){setMessage('تحقق من الكمية المباعة.');return;}
+    const left=Number((Number(r.remaining)-amount).toFixed(2));
+    updateRoll(r.id,{remaining:left,location:left===0?r.location:r.location});
+    if(left===0)setMessage('اكتمل الرولو في بيانات الاختبار؛ احتفظنا بالسجل ولم نحذفه.');
+    else setMessage('تم تحديث الكمية المتبقية في بيانات الاختبار.');
+    setSale(prev=>({...prev,[r.id]:''}));
+  };
+  const transfer=(r)=>{
+    const tag=nfcChoice[r.id]||nfcs.find(t=>!rolls.some(x=>x.nfc===t));
+    if(!tag){setMessage('لا يوجد NFC تجريبي متاح.');return;}
+    if(rolls.some(x=>x.nfc===tag&&x.id!==r.id)){setMessage('هذا NFC مستعمل.');return;}
+    updateRoll(r.id,{location:'shop',nfc:tag});
+    setMessage('تم نقل الرولو للمحل في بيانات الاختبار دون تغيير الكمية.');
+  };
+  const printLabel=(r)=>{
+    const qrData=makeQr?.(r.qr);
+    const w=window.open('','_blank','width=500,height=700');
+    if(!w){setMessage('اسمح بالنوافذ المنبثقة للطباعة.');return;}
+    w.document.write('<html><head><title>Ticket '+r.id+'</title><style>@page{size:'+printSettings.width+'mm '+printSettings.height+'mm;margin:2mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#000}.label{width:'+printSettings.width+'mm;height:'+printSettings.height+'mm;border:1.2px solid #000;padding:3mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;overflow:hidden}.qr{width:48mm;height:48mm;object-fit:contain}.nfc{font-size:16pt;font-weight:bold}.designation{font-size:16pt;font-weight:bold;line-height:1.2}.price{font-size:20pt;font-weight:bold}</style></head><body><div class="label"><img class="qr" src="'+(qrData||'')+'"/><div class="nfc">'+(r.nfc||'NFC NON ATTRIBUÉ')+'</div><div class="designation">'+r.model+' — '+r.color+'</div><div class="price">'+fmt(r.price)+' DA</div></div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>');
+    w.document.close();
+  };
+  const nav=[['MQT','موكات MQT'],['MSQ','موكيت المساجد MSQ'],['diff','فروقات المزامنة'],['settings','الإعدادات']];
+  const label=(r)=>r.kind==='MQT'?'موكات':'موكيت المساجد';
+  return <section style={{paddingBottom:20,color:'var(--ls-text,inherit)'}}>
+    <div style={{...css.panel,background:'rgba(245,158,11,.08)',borderColor:'#d6a64a'}}>
+      <strong>وحدة تجريبية داخل موقع الإدارة</strong>
+      <div style={css.muted}>كل السجلات والعمليات هنا وهمية ومحلية داخل الصفحة، ولا تُحفظ في Supabase ولا تغيّر Tous les produits.</div>
+      <div style={{marginTop:8,fontSize:13}}>{message}</div>
+    </div>
+    <div style={{display:'flex',gap:7,flexWrap:'wrap',marginBottom:14}}>
+      {nav.map(([id,title])=><button key={id} type="button" onClick={()=>{setPage(id);setSearch('');setDetails(null);}} style={page===id?css.button:css.secondary}>{title}</button>)}
+    </div>
+    {(page==='MQT'||page==='MSQ')&&<>
+      <div style={css.panel}>
+        <h2 style={{margin:'0 0 12px'}}>{page==='MQT'?'موكات MQT':'موكيت المساجد MSQ'}</h2>
+        <input style={css.field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+          <span>الرولات: <b>{totals.count}</b></span><span>المجموع المتبقي: <b>{fmt(totals.qty)} م</b></span><span>المخزن: <b>{totals.warehouse}</b></span><span>المحل: <b>{totals.shop}</b></span>
+        </div>
+      </div>
+      <div style={css.panel}>
+        <h3 style={{marginTop:0}}>شراء / إضافة رولو تجريبي</h3>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+          <input style={css.field} placeholder="الموديل" value={draft.model} onChange={e=>setDraft({...draft,model:e.target.value})}/>
+          <input style={css.field} placeholder="اللون" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
+          <input style={css.field} placeholder="العرض cm" type="number" value={draft.width} onChange={e=>setDraft({...draft,width:e.target.value})}/>
+          <input style={css.field} placeholder="الطول m" type="number" value={draft.length} onChange={e=>setDraft({...draft,length:e.target.value})}/>
+          <input style={css.field} placeholder="Dessin" value={draft.dessin} onChange={e=>setDraft({...draft,dessin:e.target.value})}/>
+          <input style={css.field} placeholder="Référence produit" value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/>
+          <input style={css.field} placeholder="السعر DA" type="number" value={draft.price} onChange={e=>setDraft({...draft,price:e.target.value})}/>
+        </div>
+        <button style={{...css.button,marginTop:10}} onClick={addRoll}>إضافة رولو تجريبي</button>
+      </div>
+      <div style={{...css.panel,overflowX:'auto'}}>
+        <h3 style={{marginTop:0}}>قائمة الرولات</h3>
+        <table className="ls-table" style={{width:'100%',minWidth:850,borderCollapse:'collapse'}}>
+          <thead><tr>{['الرولو','الموديل / اللون','العرض','الطول الأصلي','المتبقي','الموقع','NFC','العمليات'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
+          <tbody>{filtered.map(r=><tr key={r.id}>
+            <td style={{padding:9}}>{r.id}</td><td style={{padding:9}}><b>{r.model}</b><br/><small>{r.color} · {label(r)}</small></td><td style={{padding:9}}>{r.width} cm</td><td style={{padding:9}}>{fmt(r.length)} m</td><td style={{padding:9}}>{fmt(r.remaining)} m</td><td style={{padding:9}}>{r.location==='shop'?'المحل':'المخزن'}</td><td style={{padding:9}}>{r.nfc||'—'}</td>
+            <td style={{padding:9,minWidth:220}}>
+              <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
+                <button style={css.secondary} onClick={()=>setDetails(r)}>تفاصيل / QR</button>
+                <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة 60×100</button>
+                {r.location==='warehouse'?<><select style={{...css.field,width:75,padding:5}} value={nfcChoice[r.id]||''} onChange={e=>setNfcChoice({...nfcChoice,[r.id]:e.target.value})}><option value="">NFC</option>{nfcs.filter(t=>!rolls.some(x=>x.nfc===t)).map(t=><option key={t}>{t}</option>)}</select><button style={css.secondary} onClick={()=>transfer(r)}>نقل للمحل</button></>:null}
+              </div>
+              <div style={{display:'flex',gap:5,marginTop:6}}><input style={{...css.field,width:90,padding:6}} type="number" placeholder="بيع بالمتر" value={sale[r.id]||''} onChange={e=>setSale({...sale,[r.id]:e.target.value})}/><button style={css.secondary} onClick={()=>doSale(r)}>تأكيد البيع</button></div>
+            </td>
+          </tr>)}</tbody>
+        </table>
+        {!filtered.length&&<p style={css.muted}>لا توجد نتائج.</p>}
+      </div>
+      {details&&<div style={css.panel}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:10}}><h3 style={{marginTop:0}}>تفاصيل الرولو {details.id}</h3><button style={css.secondary} onClick={()=>setDetails(null)}>إغلاق</button></div>
+        <div style={{display:'flex',gap:18,alignItems:'center',flexWrap:'wrap'}}>
+          {makeQr&&<img alt="QR unique du rouleau" src={makeQr(details.qr)} style={{width:150,height:150,imageRendering:'pixelated'}}/>}
+          <div><b>{details.model} — {details.color}</b><p>النوع: {label(details)} · العرض: {details.width} cm</p><p>الطول الأصلي: {details.length} m · المتبقي: {details.remaining} m</p><p>Dessin: {details.dessin} · المرجع: {details.reference}</p><p>الموقع: {details.location==='shop'?'المحل':'المخزن'} · NFC: {details.nfc||'غير مربوط'}</p><p>السعر: {fmt(details.price)} DA</p><p>QR: {details.qr}</p></div>
+        </div>
+      </div>}
+    </>}
+    {page==='diff'&&<div style={css.panel}>
+      <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>فروقات المزامنة</h2><button style={css.button} onClick={()=>setMessage('تمت مزامنة تجريبية فقط. لا يوجد اتصال بقاعدة Tous les produits.')}>Synchronisation</button></div>
+      <p style={css.muted}>مقارنة وهمية حسب الموديل، دون تعديل أي مخزون.</p>
+      <table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['النوع','الموديل','الفرق','الحالة','إجراء'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead><tbody>{syncRows.map(row=><tr key={row.id}><td style={{padding:9}}>{row.kind}</td><td style={{padding:9}}>{row.model}</td><td style={{padding:9,color:row.difference>0?'#15803d':row.difference<0?'#dc2626':'inherit'}}>{row.difference>0?'+':''}{fmt(row.difference)} m</td><td style={{padding:9}}>{row.status}</td><td style={{padding:9}}>{row.status==='Ouvert'&&<button style={css.secondary} onClick={()=>setSyncRows(prev=>prev.map(x=>x.id===row.id?{...x,status:'Résolu'}:x))}>تم حل المشكل</button>}</td></tr>)}</tbody></table>
+    </div>}
+    {page==='settings'&&<div style={css.panel}>
+      <h2 style={{marginTop:0}}>الإعدادات التجريبية</h2>
+      <h3>إعدادات التيكي</h3><div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><label>العرض mm <input style={{...css.field,width:90}} type="number" value={printSettings.width} onChange={e=>setPrintSettings({...printSettings,width:Number(e.target.value)})}/></label><label>الارتفاع mm <input style={{...css.field,width:90}} type="number" value={printSettings.height} onChange={e=>setPrintSettings({...printSettings,height:Number(e.target.value)})}/></label></div><p style={css.muted}>القيم الافتراضية 60 × 100 mm.</p>
+      <h3>صلاحيات الحسابات (محاكاة)</h3>{Object.entries(userPerms).map(([name,perms])=><div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}}><b>{name}</b>{Object.entries({view:'عرض',add:'إضافة',sell:'بيع',edit:'تعديل',nfc:'ربط NFC'}).map(([key,title])=><label><input type="checkbox" checked={perms[key]} onChange={e=>setUserPerms({...userPerms,[name]:{...perms,[key]:e.target.checked}})}/> {title}</label>)}</div>)}
+      <p style={css.muted}>إدارة NFC وسجل العمليات تظهر هنا في النسخة التالية؛ هذه الإعدادات لا تغيّر حسابات الموقع الحقيقية.</p>
+    </div>}
+  </section>;
+}
