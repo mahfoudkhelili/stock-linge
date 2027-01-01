@@ -18,36 +18,46 @@ const css = {
   muted:{color:'var(--ls-muted,#64748b)',fontSize:13}
 };
 const fmt=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
-const printerText=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\x20-\\x7E]/g,' ').replace(/"/g,"'").replace(/\\s+/g,' ').trim();
+const printerText=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x20-\x7E]/g,' ').replace(/"/g,"'").replace(/\s+/g,' ').trim();
 function makeRollTicketTspl(roll,settings={}) {
   const paperWidth=Math.max(20,Math.min(200,Number(settings.paperWidth)||100));
   const paperHeight=Math.max(20,Math.min(200,Number(settings.paperHeight)||60));
   const width=Math.round(paperWidth*8),height=Math.round(paperHeight*8);
   const qr=String(roll.qr||'').trim();
-  if(!/^\\d{1,41}$/.test(qr))throw new Error('Le QR du rouleau doit être un code numérique valide.');
+  if(!/^\d{1,41}$/.test(qr))throw new Error('Le QR du rouleau doit être un code numérique valide.');
   const scale=Math.max(2,Math.min(12,Number(settings.qrScale)||8));
-  const commands=[`SIZE ${paperWidth} mm,${paperHeight} mm`,`GAP ${Math.max(0,Number(settings.gap)||2)} mm,0 mm`,'DIRECTION 1','CODEPAGE 850','CLS',`BOX 12,12,${width-12},${height-12},3`];
-  const qrX=35,qrY=Math.max(28,Math.round(height*.10));
-  commands.push(`QRCODE ${qrX},${qrY},L,${scale},A,0,M2,S7,"${qr}"`);
-  commands.push(`TEXT ${qrX},${Math.min(height-48,qrY+29*scale+18)},"3",0,1,1,"${printerText(roll.nfc||'NFC NON ATTRIBUE')}"`);
-  const textX=Math.min(width-220,365);
-  let y=Math.max(145,Math.round(height*.32));
+  const qrDots=29*scale;
+  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+  const qrX=clamp(Number(settings.qrX??35),12,width-qrDots-12);
+  const qrY=clamp(Number(settings.qrY??55),12,height-qrDots-65);
+  const textX=clamp(Number(settings.textX??365),12,width-120);
+  const textY=clamp(Number(settings.textY??145),100,height-260);
   const lineGap=Math.max(30,Math.min(80,Number(settings.lineSpacing)||44));
+  const fontScale=Number(settings.fontSize)>2?2:1;
+  const commands=[
+    'SIZE '+paperWidth+' mm,'+paperHeight+' mm',
+    'GAP '+Math.max(0,Number(settings.gap)||2)+' mm,0 mm',
+    'DIRECTION 1','CODEPAGE 850','CLS',
+    'BOX 12,12,'+(width-12)+','+(height-12)+',3',
+    'QRCODE '+qrX+','+qrY+',L,'+scale+',A,0,M2,S7,"'+qr+'"'
+  ];
+  commands.push('TEXT '+qrX+','+Math.min(height-48,qrY+qrDots+18)+',"3",0,1,1,"'+printerText(roll.nfc||'NFC NON ATTRIBUE')+'"');
+  let y=textY;
   if(settings.showDesignation!==false){
-    if(roll.model)commands.push(`TEXT ${textX},${y},"4",0,1,1,"${printerText(roll.model)}"`);
+    if(roll.model)commands.push('TEXT '+textX+','+y+',"4",0,'+fontScale+','+fontScale+',"'+printerText(roll.model)+'"');
     y+=lineGap;
-    if(roll.color)commands.push(`TEXT ${textX},${y},"4",0,1,1,"${printerText(roll.color)}"`);
+    if(roll.color)commands.push('TEXT '+textX+','+y+',"4",0,'+fontScale+','+fontScale+',"'+printerText(roll.color)+'"');
   }
   const price=roll.kind==='MQT'?(roll.retailPrice??roll.price):(roll.wholesalePrice??roll.price);
-  const label=roll.kind==='MQT'?'PRIX DETAIL':'PRIX DE GROS';
+  const priceLabel=roll.kind==='MQT'?'PRIX DETAIL':'PRIX DE GROS';
   const boxWidth=Math.max(100,Math.min(300,width-textX-24)),boxHeight=112;
   const boxX=Math.max(textX,width-boxWidth-24),boxY=Math.max(y+36,height-boxHeight-24);
-  commands.push(`TEXT ${textX},${Math.max(y+18,boxY-34)},"2",0,1,1,"${label}"`);
-  commands.push(`BOX ${boxX},${boxY},${boxX+boxWidth},${boxY+boxHeight},4`);
+  commands.push('TEXT '+textX+','+Math.max(y+18,boxY-34)+',"2",0,1,1,"'+priceLabel+'"');
+  commands.push('BOX '+boxX+','+boxY+','+(boxX+boxWidth)+','+(boxY+boxHeight)+',4');
   const priceText=printerText(price==null||price===''?'—':fmt(price)+' DA');
-  commands.push(`TEXT ${boxX+Math.max(8,Math.round((boxWidth-priceText.length*32)/2))},${boxY+34},"3",0,2,2,"${priceText}"`);
+  commands.push('TEXT '+(boxX+Math.max(8,Math.round((boxWidth-priceText.length*32)/2)))+','+(boxY+34)+',"3",0,2,2,"'+priceText+'"');
   commands.push('PRINT 1,1');
-  return new TextEncoder().encode(commands.join('\\r\\n')+'\\r\\n');
+  return new TextEncoder().encode(commands.join('\r\n')+'\r\n');
 }
 
 export default function MoquetteGestionTest({makeQr,printerConnected=false,onConnectPrinter,printTspl}) {
@@ -146,7 +156,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   };
   const printLabel=async(r)=>{
     if(!printerConnected||!printTspl){setMessage('الطابعة غير متصلة. اربط طابعة Bluetooth ثم أعد الطباعة.');return;}
-    try{const settings=ticketSettings.ticketPrice||ticketSettings.ticket||{};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+r.id+' مباشرة إلى طابعة Bluetooth.');}
+    try{const settings={...(ticketSettings.ticket||{}),...(ticketSettings.ticketPrice||{})};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+r.id+' مباشرة إلى طابعة Bluetooth.');}
     catch(error){setMessage('تعذرت طباعة التيكي: '+(error?.message||'خطأ غير معروف'));}
   };
   const nav=[['MQT','موكات MQT'],['MSQ','موكيت المساجد MSQ'],['diff','فروقات المزامنة'],['settings','الإعدادات']];
@@ -192,7 +202,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
             <td style={{padding:9,minWidth:220}}>
               <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
                 <button style={css.secondary} onClick={()=>setDetails(r)}>تفاصيل / QR</button>
-                <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة 60×100</button>
+                <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة QR</button>
               </div>
             </td>
           </tr>)}</tbody>
