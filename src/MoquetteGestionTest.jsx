@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from './supabase';
 
 const initialRolls = [
   {id:'R0001',qr:'910000000001',kind:'MQT',model:'ZINNIA',color:'GRIS FONCE',width:200,length:25,remaining:25,dessin:'10000',reference:'91000328746',location:'warehouse',nfc:'',price:2500},
@@ -17,8 +18,39 @@ const css = {
   muted:{color:'var(--ls-muted,#64748b)',fontSize:13}
 };
 const fmt=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+const printerText=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\x20-\\x7E]/g,' ').replace(/"/g,"'").replace(/\\s+/g,' ').trim();
+function makeRollTicketTspl(roll,settings={}) {
+  const paperWidth=Math.max(20,Math.min(200,Number(settings.paperWidth)||100));
+  const paperHeight=Math.max(20,Math.min(200,Number(settings.paperHeight)||60));
+  const width=Math.round(paperWidth*8),height=Math.round(paperHeight*8);
+  const qr=String(roll.qr||'').trim();
+  if(!/^\\d{1,41}$/.test(qr))throw new Error('Le QR du rouleau doit être un code numérique valide.');
+  const scale=Math.max(2,Math.min(12,Number(settings.qrScale)||8));
+  const commands=[`SIZE ${paperWidth} mm,${paperHeight} mm`,`GAP ${Math.max(0,Number(settings.gap)||2)} mm,0 mm`,'DIRECTION 1','CODEPAGE 850','CLS',`BOX 12,12,${width-12},${height-12},3`];
+  const qrX=35,qrY=Math.max(28,Math.round(height*.10));
+  commands.push(`QRCODE ${qrX},${qrY},L,${scale},A,0,M2,S7,"${qr}"`);
+  commands.push(`TEXT ${qrX},${Math.min(height-48,qrY+29*scale+18)},"3",0,1,1,"${printerText(roll.nfc||'NFC NON ATTRIBUE')}"`);
+  const textX=Math.min(width-220,365);
+  let y=Math.max(145,Math.round(height*.32));
+  const lineGap=Math.max(30,Math.min(80,Number(settings.lineSpacing)||44));
+  if(settings.showDesignation!==false){
+    if(roll.model)commands.push(`TEXT ${textX},${y},"4",0,1,1,"${printerText(roll.model)}"`);
+    y+=lineGap;
+    if(roll.color)commands.push(`TEXT ${textX},${y},"4",0,1,1,"${printerText(roll.color)}"`);
+  }
+  const price=roll.kind==='MQT'?(roll.retailPrice??roll.price):(roll.wholesalePrice??roll.price);
+  const label=roll.kind==='MQT'?'PRIX DETAIL':'PRIX DE GROS';
+  const boxWidth=Math.max(100,Math.min(300,width-textX-24)),boxHeight=112;
+  const boxX=Math.max(textX,width-boxWidth-24),boxY=Math.max(y+36,height-boxHeight-24);
+  commands.push(`TEXT ${textX},${Math.max(y+18,boxY-34)},"2",0,1,1,"${label}"`);
+  commands.push(`BOX ${boxX},${boxY},${boxX+boxWidth},${boxY+boxHeight},4`);
+  const priceText=printerText(price==null||price===''?'—':fmt(price)+' DA');
+  commands.push(`TEXT ${boxX+Math.max(8,Math.round((boxWidth-priceText.length*32)/2))},${boxY+34},"3",0,2,2,"${priceText}"`);
+  commands.push('PRINT 1,1');
+  return new TextEncoder().encode(commands.join('\\r\\n')+'\\r\\n');
+}
 
-export default function MoquetteGestionTest({makeQr}) {
+export default function MoquetteGestionTest({makeQr,printerConnected=false,onConnectPrinter,printTspl}) {
   const [page,setPage]=useState('MQT');
   const [rolls,setRolls]=useState(initialRolls);
   const [search,setSearch]=useState('');
@@ -32,11 +64,62 @@ export default function MoquetteGestionTest({makeQr}) {
     {id:2,kind:'MQT',model:'VINCA',difference:0,status:'Résolu'},
     {id:3,kind:'MSQ',model:'NOUR',difference:12.5,status:'Ouvert'}
   ]);
-  const [printSettings,setPrintSettings]=useState({width:60,height:100});
+  const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
+  const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
+  const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
+  useEffect(()=>{
+    let active=true;
+    supabase.from('app_settings').select('value').eq('key','inventaire_ticket_settings').maybeSingle().then(({data,error})=>{
+      if(!active)return;
+      if(!error&&data?.value&&typeof data.value==='object'){
+        setTicketSettings({
+          ticket:{paperWidth:100,paperHeight:60,gap:2,qrScale:8,lineSpacing:48,showReference:true,showDesignation:true,showQuantity:true,...(data.value.ticket||{})},
+          ticketPrice:{paperWidth:100,paperHeight:60,gap:2,qrScale:8,lineSpacing:48,showReference:true,showDesignation:true,showQuantity:true,...(data.value.ticketPrice||{})}
+        });
+      }
+    });
+    return()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    if(!cameraOpen)return undefined;
+    let active=true;
+    const stop=()=>{
+      if(cameraTimerRef.current)window.clearTimeout(cameraTimerRef.current);
+      cameraTimerRef.current=null;
+      cameraStreamRef.current?.getTracks().forEach(track=>track.stop());
+      cameraStreamRef.current=null;
+      if(videoRef.current)videoRef.current.srcObject=null;
+    };
+    const scan=async()=>{
+      if(!active||!videoRef.current)return;
+      try{
+        const detector=new window.BarcodeDetector({formats:['qr_code']});
+        const codes=await detector.detect(videoRef.current),raw=String(codes?.[0]?.rawValue||'').trim();
+        if(raw){
+          const found=rolls.find(r=>String(r.qr)===raw||String(r.id).toUpperCase()===raw.toUpperCase());
+          if(found){setScanResult(found);setCameraOpen(false);return;}
+          setCameraError('QR مقروء لكن الرولو غير موجود في بيانات الاختبار: '+raw);
+        }
+      }catch(error){setCameraError('تعذرت قراءة QR: '+(error?.message||'خطأ غير معروف'));}
+      if(active)cameraTimerRef.current=window.setTimeout(scan,250);
+    };
+    (async()=>{
+      try{
+        if(!navigator.mediaDevices?.getUserMedia)throw new Error('الكاميرا غير متاحة.');
+        if(!('BarcodeDetector' in window))throw new Error('قارئ QR غير مدعوم. استعمل Chrome حديثاً على Android.');
+        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+        if(!active){stream.getTracks().forEach(track=>track.stop());return;}
+        cameraStreamRef.current=stream;
+        if(videoRef.current){videoRef.current.srcObject=stream;await videoRef.current.play();}
+        scan();
+      }catch(error){setCameraError(error?.message||'تعذر تشغيل الكاميرا.');}
+    })();
+    return()=>{active=false;stop();};
+  },[cameraOpen,rolls]);
   const [userPerms,setUserPerms]=useState({worker1:{view:true,add:false,sell:false,edit:false,nfc:false}});
   const filtered=useMemo(()=>rolls.filter(r=>r.kind===page && (!search.trim() || [r.id,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ').toLowerCase().includes(search.trim().toLowerCase()))),[rolls,page,search]);
   const totals=filtered.reduce((a,r)=>({qty:a.qty+Number(r.remaining||0),count:a.count+1,warehouse:a.warehouse+(r.location==='warehouse'?1:0),shop:a.shop+(r.location==='shop'?1:0)}),{qty:0,count:0,warehouse:0,shop:0});
-  const updateRoll=(id,patch)=>setRolls(prev=>prev.map(r=>r.id===id?{...r,...patch}:r));
+  const updateRoll=(id,patch)=>{setRolls(prev=>prev.map(r=>r.id===id?{...r,...patch}:r));setDetails(prev=>prev?.id===id?{...prev,...patch}:prev);setScanResult(prev=>prev?.id===id?{...prev,...patch}:prev);};
   const addRoll=()=>{
     if(!draft.model.trim()||!draft.length||!draft.reference){setMessage('أدخل الموديل والطول والمرجع على الأقل.');return;}
     const id='R'+String(Math.max(0,...rolls.map(r=>Number(r.id.slice(1))||0))+1).padStart(4,'0');
@@ -61,12 +144,10 @@ export default function MoquetteGestionTest({makeQr}) {
     updateRoll(r.id,{location:'shop',nfc:tag});
     setMessage('تم نقل الرولو للمحل في بيانات الاختبار دون تغيير الكمية.');
   };
-  const printLabel=(r)=>{
-    const qrData=makeQr?.(r.qr);
-    const w=window.open('','_blank','width=500,height=700');
-    if(!w){setMessage('اسمح بالنوافذ المنبثقة للطباعة.');return;}
-    w.document.write('<html><head><title>Ticket '+r.id+'</title><style>@page{size:'+printSettings.width+'mm '+printSettings.height+'mm;margin:2mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#000}.label{width:'+printSettings.width+'mm;height:'+printSettings.height+'mm;border:1.2px solid #000;padding:3mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;overflow:hidden}.qr{width:48mm;height:48mm;object-fit:contain}.nfc{font-size:16pt;font-weight:bold}.designation{font-size:16pt;font-weight:bold;line-height:1.2}.price{font-size:20pt;font-weight:bold}</style></head><body><div class="label"><img class="qr" src="'+(qrData||'')+'"/><div class="nfc">'+(r.nfc||'NFC NON ATTRIBUÉ')+'</div><div class="designation">'+r.model+' — '+r.color+'</div><div class="price">'+fmt(r.price)+' DA</div></div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>');
-    w.document.close();
+  const printLabel=async(r)=>{
+    if(!printerConnected||!printTspl){setMessage('الطابعة غير متصلة. اربط طابعة Bluetooth ثم أعد الطباعة.');return;}
+    try{const settings=ticketSettings.ticketPrice||ticketSettings.ticket||{};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+r.id+' مباشرة إلى طابعة Bluetooth.');}
+    catch(error){setMessage('تعذرت طباعة التيكي: '+(error?.message||'خطأ غير معروف'));}
   };
   const nav=[['MQT','موكات MQT'],['MSQ','موكيت المساجد MSQ'],['diff','فروقات المزامنة'],['settings','الإعدادات']];
   const label=(r)=>r.kind==='MQT'?'موكات':'موكيت المساجد';
@@ -82,24 +163,26 @@ export default function MoquetteGestionTest({makeQr}) {
     {(page==='MQT'||page==='MSQ')&&<>
       <div style={css.panel}>
         <h2 style={{margin:'0 0 12px'}}>{page==='MQT'?'موكات MQT':'موكيت المساجد MSQ'}</h2>
-        <input style={css.field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
-        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+        <div style={{display:'flex',gap:8,alignItems:'center'}}>
+          <input style={{...css.field,flex:1,minWidth:0}} value={search} onChange={e=>setSearch(e.target.value)} placeholder="بحث بالموديل، اللون، المرجع، dessin، NFC، رقم الرولو..." />
+          <button type="button" style={css.secondary} onClick={()=>{setCameraError('');setCameraOpen(true);}}>📷 Scan QR</button>
+        </div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:12}}>
           <span>الرولات: <b>{totals.count}</b></span><span>المجموع المتبقي: <b>{fmt(totals.qty)} م</b></span><span>المخزن: <b>{totals.warehouse}</b></span><span>المحل: <b>{totals.shop}</b></span>
+          <span style={css.muted}>الطابعة: {printerConnected?'متصلة':'غير متصلة'}</span>{!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}
         </div>
       </div>
-      <div style={css.panel}>
-        <h3 style={{marginTop:0}}>شراء / إضافة رولو تجريبي</h3>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
-          <input style={css.field} placeholder="الموديل" value={draft.model} onChange={e=>setDraft({...draft,model:e.target.value})}/>
-          <input style={css.field} placeholder="اللون" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
-          <input style={css.field} placeholder="العرض cm" type="number" value={draft.width} onChange={e=>setDraft({...draft,width:e.target.value})}/>
-          <input style={css.field} placeholder="الطول m" type="number" value={draft.length} onChange={e=>setDraft({...draft,length:e.target.value})}/>
-          <input style={css.field} placeholder="Dessin" value={draft.dessin} onChange={e=>setDraft({...draft,dessin:e.target.value})}/>
-          <input style={css.field} placeholder="Référence produit" value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/>
-          <input style={css.field} placeholder="السعر DA" type="number" value={draft.price} onChange={e=>setDraft({...draft,price:e.target.value})}/>
-        </div>
-        <button style={{...css.button,marginTop:10}} onClick={addRoll}>إضافة رولو تجريبي</button>
-      </div>
+      {cameraOpen&&<div style={css.panel}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><strong>مسح QR الرولو بالكاميرا</strong><button type="button" style={css.secondary} onClick={()=>setCameraOpen(false)}>إغلاق</button></div>
+        <video ref={videoRef} playsInline muted style={{width:'100%',maxHeight:300,marginTop:10,background:'#111',borderRadius:10}} />
+        {cameraError&&<p style={{color:'#b42318'}}>{cameraError}</p>}
+      </div>}
+      {scanResult&&<div style={css.panel}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><strong>الرولو المقروء: {scanResult.id}</strong><button type="button" style={css.secondary} onClick={()=>setScanResult(null)}>إغلاق</button></div>
+        <p><b>{scanResult.model}</b><br/>اللون: {scanResult.color}</p><p>الطول المتبقي: <b>{fmt(scanResult.remaining)} m</b></p>
+        <p>الموقع: <b>{scanResult.location==='shop'?'المحل':'المخزن'}</b> · NFC: <b>{scanResult.nfc||'غير مربوط'}</b></p>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" style={css.button} onClick={()=>printLabel(scanResult)} disabled={!printerConnected}>طباعة QR مباشرة عبر Bluetooth</button>{!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}</div>
+      </div>}
       <div style={{...css.panel,overflowX:'auto'}}>
         <h3 style={{marginTop:0}}>قائمة الرولات</h3>
         <table className="ls-table" style={{width:'100%',minWidth:850,borderCollapse:'collapse'}}>
@@ -110,19 +193,37 @@ export default function MoquetteGestionTest({makeQr}) {
               <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
                 <button style={css.secondary} onClick={()=>setDetails(r)}>تفاصيل / QR</button>
                 <button style={css.secondary} onClick={()=>printLabel(r)}>طباعة 60×100</button>
-                {r.location==='warehouse'?<><select style={{...css.field,width:75,padding:5}} value={nfcChoice[r.id]||''} onChange={e=>setNfcChoice({...nfcChoice,[r.id]:e.target.value})}><option value="">NFC</option>{nfcs.filter(t=>!rolls.some(x=>x.nfc===t)).map(t=><option key={t}>{t}</option>)}</select><button style={css.secondary} onClick={()=>transfer(r)}>نقل للمحل</button></>:null}
               </div>
-              <div style={{display:'flex',gap:5,marginTop:6}}><input style={{...css.field,width:90,padding:6}} type="number" placeholder="بيع بالمتر" value={sale[r.id]||''} onChange={e=>setSale({...sale,[r.id]:e.target.value})}/><button style={css.secondary} onClick={()=>doSale(r)}>تأكيد البيع</button></div>
             </td>
           </tr>)}</tbody>
         </table>
         {!filtered.length&&<p style={css.muted}>لا توجد نتائج.</p>}
       </div>
+      <div style={css.panel}>
+        <h3 style={{marginTop:0}}>شراء / إضافة رولو تجريبي</h3>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8}}>
+          <input style={css.field} placeholder="الموديل" value={draft.model} onChange={e=>setDraft({...draft,model:e.target.value})}/>
+          <input style={css.field} placeholder="اللون" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
+          <input style={css.field} placeholder="العرض cm" type="number" value={draft.width} onChange={e=>setDraft({...draft,width:e.target.value})}/>
+          <input style={css.field} placeholder="الطول m" type="number" value={draft.length} onChange={e=>setDraft({...draft,length:e.target.value})}/>
+          <input style={css.field} placeholder="Dessin" value={draft.dessin} onChange={e=>setDraft({...draft,dessin:e.target.value})}/>
+          <input style={css.field} placeholder="Référence produit" value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/>
+          <input style={css.field} placeholder={page==='MQT'?'Prix détail DA':'Prix de gros DA'} type="number" value={draft.price} onChange={e=>setDraft({...draft,price:e.target.value})}/>
+        </div>
+        <button style={{...css.button,marginTop:10}} onClick={addRoll}>إضافة رولو تجريبي</button>
+      </div>
       {details&&<div style={css.panel}>
         <div style={{display:'flex',justifyContent:'space-between',gap:10}}><h3 style={{marginTop:0}}>تفاصيل الرولو {details.id}</h3><button style={css.secondary} onClick={()=>setDetails(null)}>إغلاق</button></div>
         <div style={{display:'flex',gap:18,alignItems:'center',flexWrap:'wrap'}}>
           {makeQr&&<img alt="QR unique du rouleau" src={makeQr(details.qr)} style={{width:150,height:150,imageRendering:'pixelated'}}/>}
-          <div><b>{details.model} — {details.color}</b><p>النوع: {label(details)} · العرض: {details.width} cm</p><p>الطول الأصلي: {details.length} m · المتبقي: {details.remaining} m</p><p>Dessin: {details.dessin} · المرجع: {details.reference}</p><p>الموقع: {details.location==='shop'?'المحل':'المخزن'} · NFC: {details.nfc||'غير مربوط'}</p><p>السعر: {fmt(details.price)} DA</p><p>QR: {details.qr}</p></div>
+          <div><b>{details.model}</b><p>اللون: {details.color}</p><p>النوع: {label(details)} · العرض: {details.width} cm</p><p>الطول الأصلي: {details.length} m · المتبقي: {details.remaining} m</p><p>Dessin: {details.dessin} · المرجع: {details.reference}</p><p>الموقع: {details.location==='shop'?'المحل':'المخزن'} · NFC: {details.nfc||'غير مربوط'}</p><p>السعر المطبق على التيكي: {fmt(details.kind==='MQT'?(details.retailPrice??details.price):(details.wholesalePrice??details.price))} DA</p><p>QR: {details.qr}</p></div>
+        </div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:12}}>
+          <button type="button" style={css.button} onClick={()=>printLabel(details)} disabled={!printerConnected}>طباعة QR مباشرة عبر Bluetooth</button>
+          {!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}
+          {details.location==='warehouse'&&<><select style={{...css.field,width:110}} value={nfcChoice[details.id]||''} onChange={e=>setNfcChoice({...nfcChoice,[details.id]:e.target.value})}><option value="">اختر NFC</option>{nfcs.filter(t=>!rolls.some(x=>x.nfc===t&&x.id!==details.id)).map(t=><option key={t}>{t}</option>)}</select><button type="button" style={css.secondary} onClick={()=>transfer(details)}>نقل للمحل</button></>}
+          <input style={{...css.field,width:120}} type="number" min="0.01" step="0.01" placeholder="بيع بالمتر" value={sale[details.id]||''} onChange={e=>setSale({...sale,[details.id]:e.target.value})}/>
+          <button type="button" style={css.secondary} onClick={()=>doSale(details)}>تأكيد البيع</button>
         </div>
       </div>}
     </>}
@@ -133,7 +234,9 @@ export default function MoquetteGestionTest({makeQr}) {
     </div>}
     {page==='settings'&&<div style={css.panel}>
       <h2 style={{marginTop:0}}>الإعدادات التجريبية</h2>
-      <h3>إعدادات التيكي</h3><div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><label>العرض mm <input style={{...css.field,width:90}} type="number" value={printSettings.width} onChange={e=>setPrintSettings({...printSettings,width:Number(e.target.value)})}/></label><label>الارتفاع mm <input style={{...css.field,width:90}} type="number" value={printSettings.height} onChange={e=>setPrintSettings({...printSettings,height:Number(e.target.value)})}/></label></div><p style={css.muted}>القيم الافتراضية 60 × 100 mm.</p>
+      <h3>إعدادات التيكي المشتركة</h3><p style={css.muted}>تُقرأ إعدادات Ticket Imprimé المحفوظة في Inventaire فقط، دون تعديلها من هذه الصفحة.</p>
+      <p><b>المقاس:</b> {ticketSettings.ticketPrice?.paperWidth||100} × {ticketSettings.ticketPrice?.paperHeight||60} mm</p>
+      <p style={css.muted}>الطابعة: {printerConnected?'متصلة':'غير متصلة'}</p>{!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}
       <h3>سجل بطاقات NFC التجريبية</h3>
       <p style={css.muted}>UIDs التالية وهمية للاختبار فقط. كل بطاقة مرتبطة برولو واحد، ويمكن تغيير الربط من عمليات الرولات.</p>
       <div style={{overflowX:'auto'}}>
