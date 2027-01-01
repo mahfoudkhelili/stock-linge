@@ -4,8 +4,9 @@ const initialRolls = [
   {id:'R0001',qr:'910000000001',kind:'MQT',model:'ZINNIA',color:'GRIS FONCE',width:200,length:25,remaining:25,dessin:'10000',reference:'91000328746',location:'warehouse',nfc:'',price:2500},
   {id:'R0002',qr:'910000000002',kind:'MQT',model:'VINCA',color:'BORDEAUX',width:200,length:24.5,remaining:18.5,dessin:'10012',reference:'91000328747',location:'shop',nfc:'A1',price:2800},
   {id:'R0003',qr:'910000000003',kind:'MQT',model:'VINCA',color:'GRIS',width:300,length:30,remaining:30,dessin:'10012',reference:'91000328748',location:'warehouse',nfc:'',price:3100},
-  {id:'R0004',qr:'920000000001',kind:'MSQ',model:'NOUR',color:'VERT',width:200,length:25,remaining:25,dessin:'UNI',reference:'92000123456',location:'shop',nfc:'B1',price:3500},
+  {id:'R0004',qr:'920000000001',kind:'MSQ',model:'NOUR',color:'VERT',width:200,length:25,remaining:25,dessin:'UNI',reference:'92000123456',location:'shop',nfc:'A2',price:3500},
   {id:'R0005',qr:'920000000002',kind:'MSQ',model:'SAFA',color:'BLEU',width:400,length:20,remaining:17.5,dessin:'20001',reference:'92000123457',location:'warehouse',nfc:'',price:3900},
+  {id:'R0006',qr:'910000000006',kind:'MQT',model:'ZINNIA',color:'BEIGE',width:300,length:22,remaining:22,dessin:'10005',reference:'91000328749',location:'shop',nfc:'A3',price:2950},
 ];
 const nfcs = Array.from({length:9},(_,i)=>'A'+(i+1)).concat(Array.from({length:9},(_,i)=>'B'+(i+1)),Array.from({length:9},(_,i)=>'C'+(i+1)));
 const css = {
@@ -133,6 +134,14 @@ export default function MoquetteGestionTest({makeQr}) {
     {page==='settings'&&<div style={css.panel}>
       <h2 style={{marginTop:0}}>الإعدادات التجريبية</h2>
       <h3>إعدادات التيكي</h3><div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><label>العرض mm <input style={{...css.field,width:90}} type="number" value={printSettings.width} onChange={e=>setPrintSettings({...printSettings,width:Number(e.target.value)})}/></label><label>الارتفاع mm <input style={{...css.field,width:90}} type="number" value={printSettings.height} onChange={e=>setPrintSettings({...printSettings,height:Number(e.target.value)})}/></label></div><p style={css.muted}>القيم الافتراضية 60 × 100 mm.</p>
+      <h3>سجل بطاقات NFC التجريبية</h3>
+      <p style={css.muted}>UIDs التالية وهمية للاختبار فقط. كل بطاقة مرتبطة برولو واحد، ويمكن تغيير الربط من عمليات الرولات.</p>
+      <div style={{overflowX:'auto'}}>
+        <table style={{width:'100%',borderCollapse:'collapse',minWidth:520}}>
+          <thead><tr>{['رقم NFC','UID تجريبي','الرولو المرتبط','الموديل','الحالة'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
+          <tbody>{['A1','A2','A3'].map((tag,i)=>{const linked=rolls.find(r=>r.nfc===tag);const uid=['04A1F000000001','04A1F000000002','04A1F000000003'][i];return <tr key={tag}><td style={{padding:9,fontWeight:700}}>{tag}</td><td style={{padding:9,fontFamily:'monospace'}}>{uid}</td><td style={{padding:9}}>{linked?.id||'غير مربوط'}</td><td style={{padding:9}}>{linked?linked.model+' — '+linked.color:'—'}</td><td style={{padding:9}}>{linked?'مربوط':'متاح'}</td></tr>})}</tbody>
+        </table>
+      </div>
       <h3>صلاحيات الحسابات (محاكاة)</h3>{Object.entries(userPerms).map(([name,perms])=><div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}}><b>{name}</b>{Object.entries({view:'عرض',add:'إضافة',sell:'بيع',edit:'تعديل',nfc:'ربط NFC'}).map(([key,title])=><label><input type="checkbox" checked={perms[key]} onChange={e=>setUserPerms({...userPerms,[name]:{...perms,[key]:e.target.checked}})}/> {title}</label>)}</div>)}
       <p style={css.muted}>إدارة NFC وسجل العمليات تظهر هنا في النسخة التالية؛ هذه الإعدادات لا تغيّر حسابات الموقع الحقيقية.</p>
     </div>}
