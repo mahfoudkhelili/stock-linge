@@ -57,15 +57,9 @@ const mapDbRoll = row => ({id:row.id,rollNumber:row.roll_number,rollCode:'R'+Str
 
 export default function MoquetteGestionTest({makeQr,printerConnected=false,onConnectPrinter,printTspl,isAdmin=false}) {
   const [page,setPage]=useState('MQT');
-  const [rolls,setRolls]=useState(()=>{
-    try{
-      const saved=window.localStorage.getItem('africha_mqt_msq_test_rolls_v1');
-      const parsed=saved?JSON.parse(saved):null;
-      return Array.isArray(parsed)?parsed:initialRolls;
-    }catch{return initialRolls;}
-  });
+  const [rolls,setRolls]=useState(initialRolls);
   const [search,setSearch]=useState('');
-  const [message,setMessage]=useState('Données fictives de test — aucune connexion au stock réel.');
+  const [message,setMessage]=useState('Chargement des données de la base officielle…');
   const [draft,setDraft]=useState({kind:'MQT',model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
   const [sale,setSale]=useState({});
   const [details,setDetails]=useState(null);
@@ -74,10 +68,6 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [syncRows,setSyncRows]=useState([]);
   const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
   const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
-  useEffect(()=>{
-    try{window.localStorage.setItem('africha_mqt_msq_test_rolls_v1',JSON.stringify(rolls));}
-    catch(error){setMessage('تعذر حفظ بيانات الاختبار في هذا المتصفح؛ تحقق من مساحة التخزين.');}
-  },[rolls]);
   const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
   const [loadingRolls,setLoadingRolls]=useState(true);
   useEffect(()=>{let active=true;(async()=>{setLoadingRolls(true);const {data,error}=await supabase.from('moquette_rolls').select('*').order('roll_number',{ascending:false});if(!active)return;if(error)setMessage('تعذر تحميل الرولات من قاعدة البيانات: '+error.message);else{setRolls((data||[]).map(mapDbRoll));setMessage('الرولات محفوظة في قاعدة البيانات الرسمية، ومستقلة عن مخزون Tous les produits.');}setLoadingRolls(false);})();return()=>{active=false;};},[]);
@@ -141,7 +131,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   };
   const filtered=useMemo(()=>rolls.filter(r=>{
     if(r.kind!==page)return false;
-    const words=normalizeSearch([r.id,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ')).split(' ');
+    const words=normalizeSearch([r.id,r.rollCode,r.qr,r.model,r.color,r.width,r.length,r.remaining,r.dessin,r.reference,r.nfc,r.location].join(' ')).split(' ');
     const terms=normalizeSearch(search).split(' ').filter(Boolean);
     return terms.every(term=>words.some(word=>nearWord(term,word)));
   }),[rolls,page,search]);
@@ -194,7 +184,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const label=(r)=>r.kind==='MQT'?'موكات':'موكيت المساجد';
   return <section style={{paddingBottom:20,color:'var(--ls-text,inherit)'}}>
     <div style={{...css.panel,background:'rgba(245,158,11,.08)',borderColor:'#d6a64a'}}>
-      <strong>وحدة تجريبية داخل موقع الإدارة</strong>
+      <strong>إدارة رولات الموكيت MQT / MSQ</strong>
       <div style={css.muted}>قاعدة بيانات رسمية مستقلة للرولات والحركات؛ لا تعدّل كميات Tous les produits تلقائياً.</div>
       <div style={{marginTop:8,fontSize:13}}>{message}</div>
     </div>
