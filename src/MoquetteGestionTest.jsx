@@ -161,7 +161,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     setDraft({kind:page,model:'',color:'',width:'200',length:'',dessin:'',reference:'',price:'',location:'warehouse'});
     setMessage('تمت إضافة الرولو وحفظه في قاعدة البيانات الرسمية.');
   };
-  const doSale=(r)=>{
+  const doSale=async(r)=>{
     const amount=Number(sale[r.id]);
     if(!Number.isFinite(amount)||amount<=0||amount>Number(r.remaining)){setMessage('تحقق من الكمية المباعة.');return;}
     const left=Number((Number(r.remaining)-amount).toFixed(2));
@@ -169,7 +169,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     if(left===0)setMessage('اكتمل الرولو؛ بقي سجله محفوظاً وتحرر رقم NFC تلقائياً.');else setMessage('تم حفظ الكمية المتبقية في قاعدة البيانات.');
     setSale(prev=>({...prev,[r.id]:''}));
   };
-  const transfer=(r)=>{
+  const transfer=async(r)=>{
     const tag=nfcChoice[r.id]||nfcs.find(t=>!rolls.some(x=>x.nfc===t&&x.remaining>0));
     if(!tag){setMessage('لا يوجد NFC تجريبي متاح.');return;}
     if(rolls.some(x=>x.nfc===tag&&x.id!==r.id&&x.remaining>0)){setMessage('هذا NFC مستعمل.');return;}
