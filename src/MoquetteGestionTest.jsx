@@ -120,7 +120,6 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
     })();
     return()=>{active=false;stop();};
   },[cameraOpen,rolls]);
-  const [userPerms,setUserPerms]=useState({worker1:{view:true,add:false,sell:false,edit:false,nfc:false}});
   const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/[^a-z0-9\\u0600-\\u06ff]+/g,' ').trim();
   const nearWord=(query,word)=>{
     if(word.includes(query)||query.includes(word))return true;
@@ -177,7 +176,7 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   };
   const printLabel=async(r)=>{
     if(!printerConnected||!printTspl){setMessage('الطابعة غير متصلة. اربط طابعة Bluetooth ثم أعد الطباعة.');return;}
-    try{const settings={...(ticketSettings.ticket||{}),...(ticketSettings.ticketPrice||{})};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+r.id+' مباشرة إلى طابعة Bluetooth.');}
+    try{const settings={...(ticketSettings.ticket||{}),...(ticketSettings.ticketPrice||{})};await printTspl(makeRollTicketTspl(r,settings));setMessage('تم إرسال تيكي '+(r.rollCode||r.id)+' مباشرة إلى طابعة Bluetooth.');}
     catch(error){setMessage('تعذرت طباعة التيكي: '+(error?.message||'خطأ غير معروف'));}
   };
   const nav=[['MQT','موكات MQT'],['MSQ','موكيت المساجد MSQ'],['diff','فروقات المزامنة'],['settings','الإعدادات']];
@@ -272,25 +271,24 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
       </div>}
     </>}
     {page==='diff'&&<div style={css.panel}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>فروقات المزامنة</h2><button style={css.button} onClick={()=>setMessage('تمت مزامنة تجريبية فقط. لا يوجد اتصال بقاعدة Tous les produits.')}>Synchronisation</button></div>
-      <p style={css.muted}>قسم المقارنة مع Tous les produits لم يُفعّل بعد؛ لن يتم تعديل مخزون المنتجات من هذه الصفحة.</p>
+      <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap'}}><h2 style={{margin:0}}>فروقات المزامنة</h2><button style={css.secondary} disabled>غير مفعّلة حالياً</button></div>
+      <p style={css.muted}>مقارنة الرولات مع Tous les produits لم تُربط بعد. بيانات المخزون العام تبقى دون أي تعديل من هذه الصفحة.</p>
       <table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['النوع','الموديل','الفرق','الحالة','إجراء'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead><tbody>{syncRows.map(row=><tr key={row.id}><td style={{padding:9}}>{row.kind}</td><td style={{padding:9}}>{row.model}</td><td style={{padding:9,color:row.difference>0?'#15803d':row.difference<0?'#dc2626':'inherit'}}>{row.difference>0?'+':''}{fmt(row.difference)} m</td><td style={{padding:9}}>{row.status}</td><td style={{padding:9}}>{row.status==='Ouvert'&&<button style={css.secondary} onClick={()=>setSyncRows(prev=>prev.map(x=>x.id===row.id?{...x,status:'Résolu'}:x))}>تم حل المشكل</button>}</td></tr>)}</tbody></table>
     </div>}
     {page==='settings'&&<div style={css.panel}>
-      <h2 style={{marginTop:0}}>الإعدادات التجريبية</h2>
+      <h2 style={{marginTop:0}}>إعدادات إدارة الرولات</h2>
       <h3>إعدادات التيكي المشتركة</h3><p style={css.muted}>تُقرأ إعدادات Ticket Imprimé المحفوظة في Inventaire فقط، دون تعديلها من هذه الصفحة.</p>
       <p><b>المقاس:</b> {ticketSettings.ticketPrice?.paperWidth||100} × {ticketSettings.ticketPrice?.paperHeight||60} mm</p>
       <p style={css.muted}>الطابعة: {printerConnected?'متصلة':'غير متصلة'}</p>{!printerConnected&&<button type="button" style={css.secondary} onClick={onConnectPrinter}>ربط طابعة Bluetooth</button>}
-      <h3>سجل بطاقات NFC التجريبية</h3>
-      <p style={css.muted}>UIDs التالية وهمية للاختبار فقط. كل بطاقة مرتبطة برولو واحد، ويمكن تغيير الربط من عمليات الرولات.</p>
+      <h3>سجل بطاقات NFC</h3>
+      <p style={css.muted}>الأرقام A1 إلى C9 مشتركة بين MQT وMSQ. يظهر UID الحقيقي بعد ربط البطاقة برولو؛ ويُحرر الرقم تلقائياً عند نفاد الرولو.</p>
       <div style={{overflowX:'auto'}}>
         <table style={{width:'100%',borderCollapse:'collapse',minWidth:520}}>
           <thead><tr>{['رقم NFC','UID تجريبي','الرولو المرتبط','الموديل','الحالة'].map(x=><th style={{textAlign:'right',padding:9,borderBottom:'1px solid var(--ls-border,#ddd)'}}>{x}</th>)}</tr></thead>
           <tbody>{nfcs.map(tag=>{const linked=rolls.find(r=>r.nfc===tag&&r.remaining>0);return <tr key={tag}><td style={{padding:9,fontWeight:700}}>{tag}</td><td style={{padding:9,fontFamily:'monospace'}}>{linked?.nfcUid||'—'}</td><td style={{padding:9}}>{linked?.rollCode||'غير مربوط'}</td><td style={{padding:9}}>{linked?linked.model+' — '+linked.color:'—'}</td><td style={{padding:9}}>{linked?'مربوط':'متاح'}</td></tr>})}</tbody>
         </table>
       </div>
-      {isAdmin&&<><h3>صلاحيات الحسابات (محاكاة)</h3>{Object.entries(userPerms).map(([name,perms])=><div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}}><b>{name}</b>{Object.entries({view:'عرض',add:'إضافة',sell:'بيع',edit:'تعديل',nfc:'ربط NFC'}).map(([key,title])=><label><input type="checkbox" checked={perms[key]} onChange={e=>setUserPerms({...userPerms,[name]:{...perms,[key]:e.target.checked}})}/> {title}</label>)}</div>)}
-      <p style={css.muted}>سجل الحركات محفوظ تلقائياً في قاعدة البيانات. إدارة صلاحيات المستخدمين ستُربط بإعدادات الحسابات الرسمية في مرحلة مستقلة.</p></>}
+      <p style={css.muted}>العرض متاح للمستخدمين النشطين. إضافة الرولات وبيعها ونقلها وتعديل ربط NFC متاح للأدمين فقط.</p><p style={css.muted}>سجل الحركات محفوظ تلقائياً في قاعدة البيانات.</p>
     </div>}
   </section>;
 }
