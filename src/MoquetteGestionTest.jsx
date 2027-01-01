@@ -65,7 +65,8 @@ export default function MoquetteGestionTest({makeQr,printerConnected=false,onCon
   const [details,setDetails]=useState(null);
   const [nfcChoice,setNfcChoice]=useState({});
   const [nfcUidDraft,setNfcUidDraft]=useState({});
-  const [syncRows,setSyncRows]=useState([]);\n  const [syncLoading,setSyncLoading]=useState(false),[syncLastAt,setSyncLastAt]=useState('');
+  const [syncRows,setSyncRows]=useState([]);
+  const [syncLoading,setSyncLoading]=useState(false),[syncLastAt,setSyncLastAt]=useState('');
   const [ticketSettings,setTicketSettings]=useState({ticket:{},ticketPrice:{}});
   const [cameraOpen,setCameraOpen]=useState(false),[cameraError,setCameraError]=useState(''),[scanResult,setScanResult]=useState(null);
   const videoRef=useRef(null),cameraStreamRef=useRef(null),cameraTimerRef=useRef(null);
