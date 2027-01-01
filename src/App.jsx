@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import AIAnalysis from './AIAnalysis';
 import Inventaire from './Inventaire';
 import InventaireSettings from './InventaireSettings';
+import MoquetteGestionTest from './MoquetteGestionTest';
 
 const APP_SESSION_STARTED_AT_KEY = 'africha_app_session_started_at';
 const APP_ACTIVE_PAGE_KEY = 'africha_active_page';
@@ -4508,6 +4509,12 @@ export default function App() {
       adminOnly: true,
     },
     {
+      id: 'gestion-mqt-msq-test',
+      label: 'Gestion MQT / MSQ',
+      icon: '▧',
+      adminOnly: true,
+    },
+    {
       id: 'statistics',
       label: language === 'ar' ? 'الإحصائيات' : 'Statistiques',
       icon: '▥',
@@ -6121,6 +6128,8 @@ export default function App() {
             {activePage === 'inventaire-settings' && isAdmin && (
               <InventaireSettings user={user} />
             )}
+
+            {activePage === 'gestion-mqt-msq-test' && isAdmin && <MoquetteGestionTest makeQr={makeReferenceQrDataUrl} />}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
