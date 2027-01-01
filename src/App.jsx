@@ -4520,7 +4520,6 @@ export default function App() {
       id: 'gestion-mqt-msq-test',
       label: 'Gestion MQT / MSQ',
       icon: '▧',
-      adminOnly: true,
     },
     {
       id: 'statistics',
@@ -6137,7 +6136,7 @@ export default function App() {
               <InventaireSettings user={user} />
             )}
 
-            {activePage === 'gestion-mqt-msq-test' && isAdmin && <MoquetteGestionTest makeQr={makeReferenceQrDataUrl} printerConnected={couloirPrinterConnected} onConnectPrinter={connectCouloirPrinter} printTspl={printMoquetteTspl} />}
+            {activePage === 'gestion-mqt-msq-test' && <MoquetteGestionTest makeQr={makeReferenceQrDataUrl} printerConnected={couloirPrinterConnected} onConnectPrinter={connectCouloirPrinter} printTspl={printMoquetteTspl} isAdmin={isAdmin} />}
 
             {activePage === 'ai-analysis' && canViewPage('ai-analysis') && <AIAnalysis />}
 
